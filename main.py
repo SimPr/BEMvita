@@ -14,11 +14,11 @@ from matplotlib import pyplot
 
 # PREPROCESSING #
 
-testcase = 'ductQuadMesh.msh'
+#testcase = 'ductQuadMesh.msh'
 evaluateFieldPoints = True
 
 ## FREQUENCY INDEPENDENT CONFIGURATION DATA ##
-mat = "air" # choose material
+mat = 'air' # choose material
 conf = config(mat)
 
 ## READ INPUT ##
@@ -76,8 +76,8 @@ for f in range(len(conf['freqList'])):
             c0[0,cp] += c_el # sum up integral free term for every cp over all elements (=1/0/0.5 inside domain/outside domain/on boundary)
             
         #if conf['IntExt'] == -1: c0[0,cp] = 1-c0[0,cp] # complementary for exterior problems
-        #outputMsgC0 = 'Sum over ' + str(geoB['numElements']) + ' elements at collocation point (' + str(cp+1) + '/' + str(geoB['numNodes']) + '): c0 =' + str(np.round(c0[0,cp],8))
-        #print(outputMsgC0) # output message to check singularity
+        outputMsgC0 = 'Sum over ' + str(geoB['numElements']) + ' elements at collocation point (' + str(cp+1) + '/' + str(geoB['numNodes']) + '): c0 =' + str(np.round(c0[0,cp],8))
+        print(outputMsgC0) # output message to check singularity
  
     H += np.diag(c0[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
 
@@ -187,6 +187,12 @@ ax3.set_xlabel('duct length (m)',fontsize = fs)
 ax3.set_ylabel('duct height (m)',fontsize = fs)
 pyplot.subplots_adjust(hspace=0.5)
 pyplot.show()
+
+
+
+if __name__ == "__main__":
+    import sys
+    testcase = sys.argv[1]
 
 
 
