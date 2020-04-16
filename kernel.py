@@ -120,7 +120,7 @@ def regularIntegration(A,B,conf,cpCoord,el):
             tvec2 = J[1, :]
             nvec = np.cross(tvec1,tvec2) # normal vector in cont nodes
             Jdet = np.linalg.norm(nvec)
-            nvec_unit = nvec/Jdet#*conf['IntExt'] # unit normal vector
+            nvec_unit = nvec/Jdet*conf['IntExt'] # unit normal vector
 
             # Green's function (fundamental solution)
             r_vec = GPcoord[0]-cpCoord
@@ -136,10 +136,8 @@ def regularIntegration(A,B,conf,cpCoord,el):
             g_el += G*IntFunc*Jdet*weight1*weight2
             h_el += G_gradnGP*IntFunc*Jdet*weight1*weight2
             
-            if conf['IntExt'] == 1: # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
-                c_el += 1/(4*np.pi*r**2)*r_gradnGP*Jdet*weight1*weight2
-            else: # might be wrong here
-                c_el += 1-1/(4*np.pi*r**2)*r_gradnGP*Jdet*weight1*weight2
+            # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
+            c_el += 1/(4*np.pi*r**2)*r_gradnGP*Jdet*weight1*weight2
 
     return g_el,h_el,c_el
 
@@ -180,7 +178,7 @@ def singularIntegration(A,B,conf,cpCoord,el,DOF,etaCP):
                 tvec2 = J[1, :]
                 nvec = np.cross(tvec1,tvec2) # normal vector in cont nodes
                 Jdet = np.linalg.norm(nvec)
-                nvec_unit = nvec/Jdet#*conf['IntExt'] # unit normal vector
+                nvec_unit = nvec/Jdet*conf['IntExt'] # unit normal vector
                 
                 # Green's function (fundamental solution)
                 r_vec = GPcoord-cpCoord
@@ -196,9 +194,7 @@ def singularIntegration(A,B,conf,cpCoord,el,DOF,etaCP):
                 g_el += G*IntFunc*Jdet*weight1*weight2*JdetTri
                 h_el += G_gradnGP*IntFunc*Jdet*weight1*weight2*JdetTri
 
-                if conf['IntExt'] == 1: # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
-                    c_el += 1/(4*np.pi*r**2)*r_gradnGP*Jdet*weight1*weight2*JdetTri
-                else: # might be wrong here
-                    c_el += 1-1/(4*np.pi*r**2)*r_gradnGP*Jdet*weight1*weight2*JdetTri
+                # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
+                c_el -= -1/(4*np.pi*r**2)*r_gradnGP*Jdet*weight1*weight2*JdetTri
 
     return g_el,h_el,c_el

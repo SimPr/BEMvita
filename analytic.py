@@ -16,7 +16,7 @@ def planeWave1Dduct(conf,evalx):
     A = np.zeros((len(evalx),1),dtype=complex)
     B = np.zeros((len(evalx),1),dtype=complex)
     Y0 = conf['rho']*conf['c']*conf['YBC_x0']
-    Yl = -conf['rho']*conf['c']*conf['YBC_xMax']
+    Yl = conf['rho']*conf['c']*conf['YBC_xMax']
     v0 = conf['vBC_x0']
     vl = conf['vBC_xMax']
 

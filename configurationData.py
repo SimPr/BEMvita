@@ -25,15 +25,15 @@ def config(mat):
         conf['YBC_x0'] = 0.
     
     # field point coordinates
-    conf['FPcoord'] = np.array([1,0.1,0.1,2,0.1,0.1]).reshape(2,3)
+    conf['FPcoord'] = np.array([-0.1,0.1,0.1,2,0.1,0.1]).reshape(2,3)
     
     # frequency 
-    conf['freqList'] = np.arange(50,110,50) # frequency as ints
+    conf['freqList'] = np.arange(100,110,50) # frequency as ints
     
     # boundary conditions
-    conf['vBC_x0'] = 0.001 # [m/s] structural velocity
+    conf['vBC_x0'] = 1. # [m/s] structural velocity
     conf['vBC_xMax'] = 0.
-    conf['IntExt'] = 1 # interior (1) or exterior (-1) problem
+    conf['IntExt'] = -1 # interior (1) or exterior (-1) problem
     
     # integration properties
     conf['DiscElementOrder'] = 1 # order of discontinuous elements

@@ -5,6 +5,7 @@ Created on Thu Apr  9 09:28:52 2020
 
 @author: simonep
 """
+
 from configurationData import config, configFreq
 from readInput import readMesh, discMesh, evalLocCoord
 from kernel import regularIntegration, singularIntegration
@@ -14,7 +15,7 @@ from matplotlib import pyplot
 
 # PREPROCESSING #
 
-#testcase = 'ductQuadMesh.msh'
+testcase = 'ductQuadMesh.msh'
 evaluateFieldPoints = True
 
 ## FREQUENCY INDEPENDENT CONFIGURATION DATA ##
@@ -61,6 +62,7 @@ for f in range(len(conf['freqList'])):
                     isSingular = True
                     
             # ... choose then the relevant integration technique
+            isSingular == False
             if isSingular:
                 # Singular integration via polar coordinate transformation
                 g_el,h_el,c_el = singularIntegration(geoA,geoB,conf,cpCoord,el,DOF,eta)
@@ -75,9 +77,9 @@ for f in range(len(conf['freqList'])):
             H[cp,geoB['numNodPerEl']*el:geoB['numNodPerEl']*(el+1)] = h_el.T
             c0[0,cp] += c_el # sum up integral free term for every cp over all elements (=1/0/0.5 inside domain/outside domain/on boundary)
             
-        #if conf['IntExt'] == -1: c0[0,cp] = 1-c0[0,cp] # complementary for exterior problems
-        outputMsgC0 = 'Sum over ' + str(geoB['numElements']) + ' elements at collocation point (' + str(cp+1) + '/' + str(geoB['numNodes']) + '): c0 =' + str(np.round(c0[0,cp],8))
-        print(outputMsgC0) # output message to check singularity
+        if conf['IntExt'] == -1: c0[0,cp] = 1+c0[0,cp] # complementary for exterior problems
+        #outputMsgC0 = 'Sum over ' + str(geoB['numElements']) + ' elements at collocation point (' + str(cp+1) + '/' + str(geoB['numNodes']) + '): c0 =' + str(np.round(c0[0,cp],8))
+        #print(outputMsgC0) # output message to check singularity
  
     H += np.diag(c0[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
 
@@ -92,7 +94,7 @@ for f in range(len(conf['freqList'])):
     eBid = np.where(np.absolute(geoB['nodes'][:,0]- 3.4)<10**(-8))[0] # Node indices end side of duct
     # fill in vector entries
     vs[fBid] = conf['vBC_x0']
-    Y[0,eBid] = -conf['YBC_xMax'] # column vector for velocity || TO DO: Discuss difference to COMSOL solution due to neg. admittance ||
+    Y[0,eBid] = 0#conf['YBC_xMax'] # column vector for velocity || TO DO: Discuss difference to COMSOL solution due to neg. admittance ||
     Y = np.diag(Y[0]) # diagonal matriz for admittance
 
     ## SOLVER ##
@@ -159,7 +161,7 @@ fig, (ax1, ax2, ax3) = pyplot.subplots(nrows=3, figsize=(16, 9))
 fs = 16
 cmap = 'viridis'
 y_vec = np.linspace(0.0, 0.2, 10)
-cntr1 = ax1.imshow(p_analytic.real.T,
+cntr1 = ax1.imshow(p[idx,:].real.T,
                    interpolation='nearest',
                    cmap=cmap,
                    extent=[evalx.min(), evalx.max(), y_vec.min(), y_vec.max()],
@@ -168,7 +170,7 @@ cntr1 = ax1.imshow(p_analytic.real.T,
 fig.colorbar(cntr1, ax=ax1)
 ax1.set_ylabel('duct height (m)',fontsize = fs)
 ax1.set_title('acoustic sound pressure real part for ' + str(conf['frq']) + 'Hz in [Pa]',fontsize = fs)
-cntr2 = ax2.imshow(p_analytic.imag.T,
+cntr2 = ax2.imshow(p[idx,:].imag.T,
                    interpolation='nearest',
                    cmap=cmap,
                    extent=[evalx.min(), evalx.max(), y_vec.min(), y_vec.max()],
@@ -176,7 +178,7 @@ cntr2 = ax2.imshow(p_analytic.imag.T,
 fig.colorbar(cntr2, ax=ax2)
 ax2.set_ylabel('duct height (m)',fontsize = fs)
 ax2.set_title('... imaginary part [Pa]',fontsize = fs)
-cntr3 = ax3.imshow(np.absolute(p_analytic).T,
+cntr3 = ax3.imshow(np.absolute(p[idx,:]).T,
                    interpolation='nearest',
                    cmap=cmap,
                    extent=[evalx.min(), evalx.max(), y_vec.min(), y_vec.max()],
@@ -188,11 +190,8 @@ ax3.set_ylabel('duct height (m)',fontsize = fs)
 pyplot.subplots_adjust(hspace=0.5)
 pyplot.show()
 
-
-
-if __name__ == "__main__":
-    import sys
-    testcase = sys.argv[1]
-
-
+#if __name__ == "__main__": # to call from terminal with arguments  (only possible if script is built of functions)
+#    import sys
+#    testcase = sys.argv[1]
+#    main(testcase)
 
