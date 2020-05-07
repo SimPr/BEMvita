@@ -8,6 +8,21 @@ Created on Thu Apr  9 10:22:03 2020
 import numpy as np
 from shapeIntFunc import NiX, NigradX, NiXDiscSurf
 
+def singularityCheck(geoA,el,cp):
+    """
+    check if collocation point is on element (is equal to one of the DOF of element) 
+    so that 3D Green Func is singular
+    """
+
+    elindices = geoA['elements'][el,:] # cont node ids of the current element       
+    isSingular = False
+    
+    for DOF in range(geoA['numNodPerEl']):
+        if cp == elindices[DOF]:
+            isSingular = True
+            
+    return isSingular,DOF
+
 def EvalDecisionCriterion(nodesPerElem,coordElemNodes,coordCollocPoint):
     """
     Evaluate the center-point of the element

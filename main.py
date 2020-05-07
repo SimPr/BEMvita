@@ -3,24 +3,29 @@
 """
 Created on Thu Apr  9 09:28:52 2020
 
-@author: simonep
+@author: Simone Preuss <simone.preuss@tum.de>
 """
 
-from configurationData import config, configFreq
+from configurationData import config, matConfig, confFieldPoints
 from readInput import readMesh, discMesh, evalLocCoord
-from kernel import regularIntegration, singularIntegration
+from kernel import regularIntegration, singularIntegration, singularityCheck
 from analytic import planeWave1Dduct
+from plotResults import linePlot, contourPlot, gridPlotFP
+
 import numpy as np
-from matplotlib import pyplot
+
 
 # PREPROCESSING #
 
-testcase = 'ductQuadMesh.msh'
+testcase = 'LossyDuctLin.nas'#'ductQuadMesh.msh'
+material = 'air'
 evaluateFieldPoints = True
+evaluateAnalytic = False
+considerLosses = False
 
 ## FREQUENCY INDEPENDENT CONFIGURATION DATA ##
-mat = 'air' # choose material
-conf = config(mat)
+conf = config()
+
 
 ## READ INPUT ##
 
@@ -32,15 +37,33 @@ eta = evalLocCoord(conf['DiscAlpha'],conf['DiscElementOrder']) # isoparametric s
 geoB = discMesh(geoA,eta) # returns dic
 
 ## INITIALIZE SOLUTION MATRIZES ##
-evalx,idx = np.unique(np.round(geoB['nodes'][:,0],6),return_index=True)
+
+# get model dimension by minimal/maximal coord of model boundary
+bounds = [[geoB['nodes'][:,i].min(),geoB['nodes'][:,i].max()] for i in range(3)]
+xMinMax,yMinMax,zMinMax = [*bounds]
+
+# create grid of fielpoints
+if evaluateFieldPoints:
+    confFieldPoints(conf,xMinMax,yMinMax,zMinMax)
+    p_fp_array = np.zeros((conf['numFP'],len(conf['freqList'])),dtype=complex)
+    
+# get boundary indices and unique x coord+according index (for BC/plotting/validation)
+fBid = np.where(np.absolute(geoB['nodes'][:,0]- xMinMax[0])<10**(-8))[0] # Node indices front of duct
+eBid = np.where(np.absolute(geoB['nodes'][:,0]- xMinMax[1])<10**(-8))[0] # Node indices end side of duct
+rBid = np.where(np.absolute(geoB['nodes'][:,1]- yMinMax[0])<10**(-8))[0] # Node indices left side of duct
+lBid = np.where(np.absolute(geoB['nodes'][:,1]- yMinMax[1])<10**(-8))[0] # Node indices right side of duct
+bBid = np.where(np.absolute(geoB['nodes'][:,2]- zMinMax[0])<10**(-8))[0] # Node indices bottom side of duct
+tBid = np.where(np.absolute(geoB['nodes'][:,2]- zMinMax[1])<10**(-8))[0] # Node indices top side of duct
+evalx,tmpIdx = np.unique(np.round(geoB['nodes'][rBid,0],6),return_index=True)
+evalIdx = rBid[tmpIdx]
 p_array = np.zeros((geoB['numNodes'],len(conf['freqList'])),dtype=complex)
 p_analytic_array = np.zeros ((len(evalx),len(conf['freqList'])),dtype=complex)
-p_fp_array = np.zeros((conf['FPcoord'].shape[0],len(conf['freqList'])),dtype=complex)
+
 
 for f in range(len(conf['freqList'])):
     
-    ## FREQUENCY DEPENDENT CONFIG DATA##
-    configFreq(conf,f)
+    ## MATERIAL PROPERTIES (PARTIALLY FREQUENCY DEPENDENT) ##
+    matConfig(conf,material,f,considerLosses)
     
     ## INITIALIZE ##
     G = np.zeros((geoB['numNodes'],geoB['numNodes']),dtype=complex) # single layer potential
@@ -54,23 +77,19 @@ for f in range(len(conf['freqList'])):
     for cp in range(geoB['numNodes']): # collocation point loop
         cpCoord = geoB['nodes'][cp,:] # cp coordinates
         for el in range(geoB['numElements']): # element loop
-            elindices = geoA['elements'][el,:] # cont node ids of the current element       
-            isSingular = False
             
-            for DOF in range(geoB['numNodPerEl']): # check if collocation point is on element (is equal to one of the DOF of element) so that 3D Green Func is singular
-                if cp == elindices[DOF]:
-                    isSingular = True
+            # singularity check
+            isSingular,DOF = singularityCheck(geoA,el,cp)
                     
-            # ... choose then the relevant integration technique
-            isSingular == False
+            # ... choose then the relevant integration technique *tbd: near singularity treatment)
             if isSingular:
-                # Singular integration via polar coordinate transformation
+                # singular integration via polar coordinate transformation
                 g_el,h_el,c_el = singularIntegration(geoA,geoB,conf,cpCoord,el,DOF,eta)
-                #countSing += 1
+                countSing += 1
             else:
-                # Regular Gauss integration
+                # regular Gauss integration
                 g_el,h_el,c_el = regularIntegration(geoA,geoB,conf,cpCoord,el)
-                #countReg += 1
+                countReg += 1
             
             # fill matrices with element vectors
             G[cp,geoB['numNodPerEl']*el:geoB['numNodPerEl']*(el+1)] = sk*g_el.T
@@ -88,13 +107,10 @@ for f in range(len(conf['freqList'])):
     # initialize Robin Boundary boundary condition # 
     vs = np.zeros((geoB['numNodes'],1),dtype=float) 
     Y = np.zeros((1,geoB['numNodes']),dtype=float)
-    #lBid = np.where(np.absolute(geoB['nodes'][:,1]- 0)<10**(-8))[0] # Node indices left side of duct
-    #rBid = np.where(np.absolute(geoB['nodes'][:,0]- 0.2)<10**(-8))[0] # Node indices right side of duct
-    fBid = np.where(np.absolute(geoB['nodes'][:,0]- 0)<10**(-8))[0] # Node indices front of duct
-    eBid = np.where(np.absolute(geoB['nodes'][:,0]- 3.4)<10**(-8))[0] # Node indices end side of duct
+    
     # fill in vector entries
-    vs[fBid] = conf['vBC_x0']
-    Y[0,eBid] = 0#conf['YBC_xMax'] # column vector for velocity || TO DO: Discuss difference to COMSOL solution due to neg. admittance ||
+    vs[fBid] = conf['vBC_x0'] # column vector for velocity
+    Y[0,eBid] = conf['YBC_xMax'] # alternative: np.concatenate((rBid,lBid,fBid,eBid,bBid,tBid)) tbd: freq dependent Y|nodewise discretization|discuss diff to COMSOL/OpenBEM sol due to neg Y
     Y = np.diag(Y[0]) # diagonal matriz for admittance
 
     ## SOLVER ##
@@ -107,14 +123,13 @@ for f in range(len(conf['freqList'])):
     ## FIELD POINT EVALUATION ## 
 
     if evaluateFieldPoints:
-        numFP = conf['FPcoord'].shape[0]
         
         # initialize
-        g = np.zeros((numFP,geoB['numNodes']),dtype=complex) # single layer potential
-        h = np.zeros((numFP,geoB['numNodes']),dtype=complex) # double layer potential
+        g = np.zeros((conf['numFP'],geoB['numNodes']),dtype=complex) # single layer potential
+        h = np.zeros((conf['numFP'],geoB['numNodes']),dtype=complex) # double layer potential
 
         # matriz assembly
-        for fp in range(numFP): # field point loop
+        for fp in range(conf['numFP']): # field point loop
             for el in range(geoB['numElements']): # element loop
                 # Regular Gauss integration
                 g_el,h_el,__ = regularIntegration(geoA,geoB,conf,conf['FPcoord'][fp,:],el)
@@ -125,7 +140,7 @@ for f in range(len(conf['freqList'])):
                 
         # solver
         # BEM FP equation: p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
-        p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p)
+        p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p)    
         p_fp_array[:,f] = p_fp[:,0]
 
 
@@ -134,61 +149,19 @@ for f in range(len(conf['freqList'])):
     #p_abs = np.absolute(p) #Check: should be close to rho*c for Y=1/rho*c and 0 for standing wave at Y=0
     
     ## VALIDATION ##
-    p_analytic = planeWave1Dduct(conf,evalx)
+    if evaluateAnalytic:
+        p_analytic = planeWave1Dduct(conf,evalx)
+        p_analytic_array[:,f] = p_analytic[:,0]
 
     ## SAVE RESULTS ##
     p_array[:,f] = p[:,0]  
-    p_analytic_array[:,f] = p_analytic[:,0]
+
     
 # POSTPROCESSING #
 
-p_abs_array = np.absolute(p_array)
-p_abs_anal_array = np.absolute(p_analytic_array)
-
-# 2D line plot for all frequencies 
-figName = 'Acoustic pressure'# for ' + str(conf['frq']) + 'Hz'
-pyplot.plot(evalx,p_array[idx,:].real,'r',evalx,p_array[idx,:].imag,'b',evalx,p_abs_array[idx,:],'g')
-pyplot.plot(evalx,p_analytic_array.real,'ro',evalx,p_analytic_array.imag,'bo',evalx,p_abs_anal_array,'go')
-pyplot.plot(conf['FPcoord'][:,0],p_fp_array.real,'rx',conf['FPcoord'][:,0],p_fp_array.imag,'bx',conf['FPcoord'][:,0],np.absolute(p_fp_array),'gx')
-pyplot.xlabel('duct length x [m]')
-pyplot.ylabel('acoustic pressure pa [Pa]')
-pyplot.title(figName)                                               
-#pyplot.legend(('Real(pa)','Imag(pa)','abs(pa)','fieldpoint'))
-pyplot.show()
-
-# 2D colorbar for one frequency
-fig, (ax1, ax2, ax3) = pyplot.subplots(nrows=3, figsize=(16, 9))
-fs = 16
-cmap = 'viridis'
-y_vec = np.linspace(0.0, 0.2, 10)
-cntr1 = ax1.imshow(p[idx,:].real.T,
-                   interpolation='nearest',
-                   cmap=cmap,
-                   extent=[evalx.min(), evalx.max(), y_vec.min(), y_vec.max()],
-                   origin='lower', aspect='auto')
-
-fig.colorbar(cntr1, ax=ax1)
-ax1.set_ylabel('duct height (m)',fontsize = fs)
-ax1.set_title('acoustic sound pressure real part for ' + str(conf['frq']) + 'Hz in [Pa]',fontsize = fs)
-cntr2 = ax2.imshow(p[idx,:].imag.T,
-                   interpolation='nearest',
-                   cmap=cmap,
-                   extent=[evalx.min(), evalx.max(), y_vec.min(), y_vec.max()],
-                   origin='lower', aspect='auto')
-fig.colorbar(cntr2, ax=ax2)
-ax2.set_ylabel('duct height (m)',fontsize = fs)
-ax2.set_title('... imaginary part [Pa]',fontsize = fs)
-cntr3 = ax3.imshow(np.absolute(p[idx,:]).T,
-                   interpolation='nearest',
-                   cmap=cmap,
-                   extent=[evalx.min(), evalx.max(), y_vec.min(), y_vec.max()],
-                   origin='lower', aspect='auto')
-fig.colorbar(cntr3, ax=ax3)
-ax3.set_title('... absolute value [Pa]',fontsize = fs)
-ax3.set_xlabel('duct length (m)',fontsize = fs)
-ax3.set_ylabel('duct height (m)',fontsize = fs)
-pyplot.subplots_adjust(hspace=0.5)
-pyplot.show()
+linePlot(conf,evalx,evalIdx,p_array,p_analytic_array)
+contourPlot(conf,f,evalx,evalIdx,np.linspace(0.0, 0.2, 10),p_array)
+gridPlotFP(conf,f,p_fp_array,xMinMax,yMinMax,zMinMax)
 
 #if __name__ == "__main__": # to call from terminal with arguments  (only possible if script is built of functions)
 #    import sys

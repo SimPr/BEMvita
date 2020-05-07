@@ -3,7 +3,7 @@
 """
 Created on Wed Apr  8 16:50:35 2020
 
-@author: simonep
+@author: Simone Preuss <simone.preuss@tum.de>
 """
 
 import numpy as np
@@ -55,6 +55,8 @@ def readMesh(file,intExt):
     mesh = meshio.read(file,)   
     elTypesName = [*mesh.cells_dict.keys()] # element types in mesh file | alt: [key for key in mesh.cells_dict.keys()]
     if len(elTypesName) > 1: "Warning: More than one element type in mesh file. Mesh properties are not unique and cannot be handeled!"
+    assert elTypesName[0] == 'quad', 'Element type yet not supported'
+    
     nodes = mesh.points # node coordinates
     elements = np.array(*mesh.cells_dict.values()) # node IDs on elements
     numElements = elements.shape[0] # total number of elements
@@ -131,7 +133,7 @@ def readMesh(file,intExt):
 def discMesh(A,eta):
     """
     map in isoparametric space
-    transfer continous Lagrangian elements into discontinous elements (no shared nodes)
+    transfer continous Lagrangian elements into discontinous elements of same order (no shared nodes)
     """
 
     # initialize
@@ -145,7 +147,7 @@ def discMesh(A,eta):
     nodaltvec2 = np.zeros((numNodes,3),dtype=float)
 
     counter = 0
-    counter2 = 0;
+    counter2 = 0
 
     for el in range(A['numElements']): # element loop
 
