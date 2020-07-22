@@ -3,24 +3,26 @@
 """
 Created on Thu Apr  9 10:22:03 2020
 
-@author: simonep
+@author: Simone Preuss <simone.preuss@tum.de>
 """
 import numpy as np
 from shapeIntFunc import NiX, NigradX, NiXDiscSurf
 
-def singularityCheck(geoA,el,cp):
+def singularityCheck(contMesh,el,cp):
     """
     check if collocation point is on element (is equal to one of the DOF of element) 
     so that 3D Green Func is singular
     """
 
-    elindices = geoA['elements'][el,:] # cont node ids of the current element       
+    elindices = contMesh['elements'][el,:] # cont node ids of the current element       
     isSingular = False
+    DOF = 0
     
-    for DOF in range(geoA['numNodPerEl']):
-        if cp == elindices[DOF]:
+    for node in range(contMesh['numNodPerEl']): # check if collocation point is on element (is equal to one of the DOF of element) so that 3D Green Func is singular
+        if cp == elindices[node]:
             isSingular = True
-            
+            DOF = node
+        
     return isSingular,DOF
 
 def EvalDecisionCriterion(nodesPerElem,coordElemNodes,coordCollocPoint):
@@ -103,20 +105,21 @@ def polarTrafoTri(etaCP,etaGP,numTri):
     return np.array(etaTri),JdetTri
 
 
-def regularIntegration(A,B,conf,cpCoord,el):
+def regularIntegration(contMesh,discMesh,conf,cp,el):
     """
     regular integration routine to evaluate system matrices 
     of isentropic collocation BEM
     """
-    elindices = A['elements'][el,:] # cont node ids of the current element
-    elCoord = A['nodes'][elindices, :] # cont nodal coordinates of the current element
-    relDist = EvalDecisionCriterion(A['numNodPerEl'],elCoord,cpCoord)
+    elindices = contMesh['elements'][el,:] # cont node ids of the current element
+    elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+    cpCoord = discMesh['nodes'][cp,:] # cp coordinates
+    relDist = EvalDecisionCriterion(contMesh['numNodPerEl'],elCoord,cpCoord)
     numGP = NumberOfGaussPoints(relDist) # get number of gauss points depending on relative distance
     GP,w = np.polynomial.legendre.leggauss(numGP) # get gauss points and weights on standard interval -1,1
 
     # initialize
-    g_el = np.zeros((A['numNodPerEl'],1),dtype=complex)
-    h_el = np.zeros((A['numNodPerEl'],1),dtype=complex)
+    g_el = np.zeros((contMesh['numNodPerEl'],1),dtype=complex)
+    h_el = np.zeros((contMesh['numNodPerEl'],1),dtype=complex)
     c_el = 0.
 
     for m in range(numGP): # gauss point loop m
@@ -125,11 +128,11 @@ def regularIntegration(A,B,conf,cpCoord,el):
             eta = np.array([GP[n],GP[m]])
             weight1 = w[n]
             weight2 = w[m]
-            shapeFunc = NiX(A['elTypesNum'][0], eta) # linear lagrangian polynomial 
+            shapeFunc = NiX(contMesh['elTypesNum'][0], eta) # linear lagrangian polynomial 
             GPcoord = np.matmul(shapeFunc.T,elCoord) # discontinous nodal coordinates of the mapped element
 
             # determinante (Wu p. 53)
-            shapeFuncDeriv = NigradX(A['elTypesNum'][0], eta)
+            shapeFuncDeriv = NigradX(contMesh['elTypesNum'][0], eta)
             J = np.matmul(shapeFuncDeriv.T,elCoord)
             tvec1 = J[0, :] # tangential vector in cont nodes
             tvec2 = J[1, :]
@@ -145,7 +148,7 @@ def regularIntegration(A,B,conf,cpCoord,el):
             G_gradnGP = G*(1j*conf['k']-1/r)*r_gradnGP
 
             # interpolation function       
-            IntFunc = NiXDiscSurf(B['numNodPerEl'],conf['DiscAlpha'],conf['DiscIntOrder'],eta)
+            IntFunc = NiXDiscSurf(discMesh['numNodPerEl'],conf['DiscAlpha'],conf['DiscIntOrder'],eta)
 
             # element matrices
             g_el += G*IntFunc*Jdet*weight1*weight2
@@ -156,20 +159,21 @@ def regularIntegration(A,B,conf,cpCoord,el):
 
     return g_el,h_el,c_el
 
-def singularIntegration(A,B,conf,cpCoord,el,DOF,etaCP):
+def singularIntegration(contMesh,discMesh,conf,cp,el,DOF,etaCP):
     """
     singular integration routine to evaluate system matrices 
     of isentropic collocation BEM
     """
-    elindices = A['elements'][el,:] # cont node ids of the current element
-    elCoord = A['nodes'][elindices, :] # cont nodal coordinates of the current element
-    relDist = EvalDecisionCriterion(A['numNodPerEl'],elCoord,cpCoord)
+    elindices = contMesh['elements'][el,:] # cont node ids of the current element
+    elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+    cpCoord = discMesh['nodes'][cp,:] # cp coordinates
+    relDist = EvalDecisionCriterion(contMesh['numNodPerEl'],elCoord,cpCoord)
     numGP = NumberOfGaussPoints(relDist) # get number of gauss points depending on relative distance
     GP,w = np.polynomial.legendre.leggauss(numGP) # get gauss points and weights on standard interval -1,1
 
     # initialize
-    g_el = np.zeros((A['numNodPerEl'],1),dtype=complex)
-    h_el = np.zeros((A['numNodPerEl'],1),dtype=complex)
+    g_el = np.zeros((contMesh['numNodPerEl'],1),dtype=complex)
+    h_el = np.zeros((contMesh['numNodPerEl'],1),dtype=complex)
     c_el = 0.
     numTri = 4 # number triangles on (quadrilaterial) element
 
@@ -183,11 +187,11 @@ def singularIntegration(A,B,conf,cpCoord,el,DOF,etaCP):
                 
                 etaTri,JdetTri = polarTrafoTri(etaCP[DOF,:],etaGP,tri) # polar transformation on triangle elements
 
-                shapeFunc = NiX(A['elTypesNum'][0], etaTri) # linear lagrangian polynomial 
+                shapeFunc = NiX(contMesh['elTypesNum'][0], etaTri) # linear lagrangian polynomial 
                 GPcoord = np.matmul(shapeFunc.T,elCoord) # discontinous nodal coordinates of the mapped element
 
                 # determinante (Wu p. 53)
-                shapeFuncDeriv = NigradX(A['elTypesNum'][0], etaTri)
+                shapeFuncDeriv = NigradX(contMesh['elTypesNum'][0], etaTri)
                 J = np.matmul(shapeFuncDeriv.T,elCoord)
                 tvec1 = J[0, :] # tangential vector in cont nodes
                 tvec2 = J[1, :]
@@ -203,7 +207,7 @@ def singularIntegration(A,B,conf,cpCoord,el,DOF,etaCP):
                 G_gradnGP = G*(1j*conf['k']-1/r)*r_gradnGP
                 
                 # interpolation function       
-                IntFunc = NiXDiscSurf(B['numNodPerEl'],conf['DiscAlpha'],conf['DiscIntOrder'],etaTri)
+                IntFunc = NiXDiscSurf(discMesh['numNodPerEl'],conf['DiscAlpha'],conf['DiscIntOrder'],etaTri)
 
                 # element matrices
                 g_el += G*IntFunc*Jdet*weight1*weight2*JdetTri

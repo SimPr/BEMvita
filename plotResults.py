@@ -3,11 +3,10 @@
 """
 Created on Tue Apr 21 15:59:53 2020
 
-@author: simonep
+@author: Simone Preuss <simone.preuss@tum.de>
 """
 import numpy as np
 from matplotlib import pyplot
-from mpl_toolkits import mplot3d
 from matplotlib import cm
 #import seaborn as sns
 

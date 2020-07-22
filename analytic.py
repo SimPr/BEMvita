@@ -3,7 +3,7 @@
 """
 Created on Tue Apr 14 17:03:20 2020
 
-@author: simonep
+@author: Simone Preuss <simone.preuss@tum.de>
 """
 import numpy as np
 

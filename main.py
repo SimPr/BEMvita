@@ -17,10 +17,10 @@ import numpy as np
 
 # PREPROCESSING #
 
-testcase = 'LossyDuctLin.nas'#'ductQuadMesh.msh'
+testcase = 'ductQuadMesh.msh' #'LossyDuctLin.nas'
 material = 'air'
-evaluateFieldPoints = True
-evaluateAnalytic = False
+evaluateFieldPoints = False
+evaluateAnalytic = True
 considerLosses = False
 
 ## FREQUENCY INDEPENDENT CONFIGURATION DATA ##
@@ -30,16 +30,16 @@ conf = config()
 ## READ INPUT ##
 
 # import and check physical mesh, calc normals and tangentials ###
-geoA = readMesh(testcase,conf['IntExt']) # returns dic
+contMesh = readMesh(testcase,conf['IntExt']) # returns dic
 
 # map to parameter space, convert to discontinous mesh ###
 eta = evalLocCoord(conf['DiscAlpha'],conf['DiscElementOrder']) # isoparametric space coord for 4-node quadrangle
-geoB = discMesh(geoA,eta) # returns dic
+discMesh = discMesh(contMesh,eta) # returns dic
 
 ## INITIALIZE SOLUTION MATRIZES ##
 
 # get model dimension by minimal/maximal coord of model boundary
-bounds = [[geoB['nodes'][:,i].min(),geoB['nodes'][:,i].max()] for i in range(3)]
+bounds = [[discMesh['nodes'][:,i].min(),discMesh['nodes'][:,i].max()] for i in range(3)]
 xMinMax,yMinMax,zMinMax = [*bounds]
 
 # create grid of fielpoints
@@ -48,15 +48,15 @@ if evaluateFieldPoints:
     p_fp_array = np.zeros((conf['numFP'],len(conf['freqList'])),dtype=complex)
     
 # get boundary indices and unique x coord+according index (for BC/plotting/validation)
-fBid = np.where(np.absolute(geoB['nodes'][:,0]- xMinMax[0])<10**(-8))[0] # Node indices front of duct
-eBid = np.where(np.absolute(geoB['nodes'][:,0]- xMinMax[1])<10**(-8))[0] # Node indices end side of duct
-rBid = np.where(np.absolute(geoB['nodes'][:,1]- yMinMax[0])<10**(-8))[0] # Node indices left side of duct
-lBid = np.where(np.absolute(geoB['nodes'][:,1]- yMinMax[1])<10**(-8))[0] # Node indices right side of duct
-bBid = np.where(np.absolute(geoB['nodes'][:,2]- zMinMax[0])<10**(-8))[0] # Node indices bottom side of duct
-tBid = np.where(np.absolute(geoB['nodes'][:,2]- zMinMax[1])<10**(-8))[0] # Node indices top side of duct
-evalx,tmpIdx = np.unique(np.round(geoB['nodes'][rBid,0],6),return_index=True)
+fBid = np.where(np.absolute(discMesh['nodes'][:,0]- xMinMax[0])<10**(-8))[0] # Node indices front of duct
+eBid = np.where(np.absolute(discMesh['nodes'][:,0]- xMinMax[1])<10**(-8))[0] # Node indices end side of duct
+rBid = np.where(np.absolute(discMesh['nodes'][:,1]- yMinMax[0])<10**(-8))[0] # Node indices left side of duct
+lBid = np.where(np.absolute(discMesh['nodes'][:,1]- yMinMax[1])<10**(-8))[0] # Node indices right side of duct
+bBid = np.where(np.absolute(discMesh['nodes'][:,2]- zMinMax[0])<10**(-8))[0] # Node indices bottom side of duct
+tBid = np.where(np.absolute(discMesh['nodes'][:,2]- zMinMax[1])<10**(-8))[0] # Node indices top side of duct
+evalx,tmpIdx = np.unique(np.round(discMesh['nodes'][rBid,0],6),return_index=True)
 evalIdx = rBid[tmpIdx]
-p_array = np.zeros((geoB['numNodes'],len(conf['freqList'])),dtype=complex)
+p_array = np.zeros((discMesh['numNodes'],len(conf['freqList'])),dtype=complex)
 p_analytic_array = np.zeros ((len(evalx),len(conf['freqList'])),dtype=complex)
 
 
@@ -66,47 +66,46 @@ for f in range(len(conf['freqList'])):
     matConfig(conf,material,f,considerLosses)
     
     ## INITIALIZE ##
-    G = np.zeros((geoB['numNodes'],geoB['numNodes']),dtype=complex) # single layer potential
-    H = np.zeros((geoB['numNodes'],geoB['numNodes']),dtype=complex) # double layer potential
-    c0 = np.zeros((1,geoB['numNodes']),dtype=float) # intialize integral free term for every cp
+    G = np.zeros((discMesh['numNodes'],discMesh['numNodes']),dtype=complex) # single layer potential
+    H = np.zeros((discMesh['numNodes'],discMesh['numNodes']),dtype=complex) # double layer potential
+    c0 = np.zeros((1,discMesh['numNodes']),dtype=float) # intialize integral free term for every cp
     countSing = 0 # counter to check total number of regular/singular integrations
     countReg = 0
     sk = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
 
     ## MATRIX ASSEMBLY ##
-    for cp in range(geoB['numNodes']): # collocation point loop
-        cpCoord = geoB['nodes'][cp,:] # cp coordinates
-        for el in range(geoB['numElements']): # element loop
+    for cp in range(discMesh['numNodes']): # collocation point loop
+        for el in range(discMesh['numElements']): # element loop
             
             # singularity check
-            isSingular,DOF = singularityCheck(geoA,el,cp)
+            isSingular,DOF = singularityCheck(contMesh,el,cp)
                     
             # ... choose then the relevant integration technique *tbd: near singularity treatment)
             if isSingular:
                 # singular integration via polar coordinate transformation
-                g_el,h_el,c_el = singularIntegration(geoA,geoB,conf,cpCoord,el,DOF,eta)
+                g_el,h_el,c_el = singularIntegration(contMesh,discMesh,conf,cp,el,DOF,eta)
                 countSing += 1
             else:
                 # regular Gauss integration
-                g_el,h_el,c_el = regularIntegration(geoA,geoB,conf,cpCoord,el)
+                g_el,h_el,c_el = regularIntegration(contMesh,discMesh,conf,cp,el)
                 countReg += 1
             
             # fill matrices with element vectors
-            G[cp,geoB['numNodPerEl']*el:geoB['numNodPerEl']*(el+1)] = sk*g_el.T
-            H[cp,geoB['numNodPerEl']*el:geoB['numNodPerEl']*(el+1)] = h_el.T
+            G[cp,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = sk*g_el.T
+            H[cp,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = h_el.T
             c0[0,cp] += c_el # sum up integral free term for every cp over all elements (=1/0/0.5 inside domain/outside domain/on boundary)
             
         if conf['IntExt'] == -1: c0[0,cp] = 1+c0[0,cp] # complementary for exterior problems
-        #outputMsgC0 = 'Sum over ' + str(geoB['numElements']) + ' elements at collocation point (' + str(cp+1) + '/' + str(geoB['numNodes']) + '): c0 =' + str(np.round(c0[0,cp],8))
-        #print(outputMsgC0) # output message to check singularity
+        outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation point (' + str(cp+1) + '/' + str(discMesh['numNodes']) + '): c0 =' + str(np.round(c0[0,cp],8))
+        print(outputMsgC0) # output message to check singularity
  
     H += np.diag(c0[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
 
     ## BOUNDARY CONDITIONS ##
     
     # initialize Robin Boundary boundary condition # 
-    vs = np.zeros((geoB['numNodes'],1),dtype=float) 
-    Y = np.zeros((1,geoB['numNodes']),dtype=float)
+    vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
+    Y = np.zeros((1,discMesh['numNodes']),dtype=float)
     
     # fill in vector entries
     vs[fBid] = conf['vBC_x0'] # column vector for velocity
@@ -125,18 +124,18 @@ for f in range(len(conf['freqList'])):
     if evaluateFieldPoints:
         
         # initialize
-        g = np.zeros((conf['numFP'],geoB['numNodes']),dtype=complex) # single layer potential
-        h = np.zeros((conf['numFP'],geoB['numNodes']),dtype=complex) # double layer potential
+        g = np.zeros((conf['numFP'],discMesh['numNodes']),dtype=complex) # single layer potential
+        h = np.zeros((conf['numFP'],discMesh['numNodes']),dtype=complex) # double layer potential
 
         # matriz assembly
         for fp in range(conf['numFP']): # field point loop
-            for el in range(geoB['numElements']): # element loop
+            for el in range(discMesh['numElements']): # element loop
                 # Regular Gauss integration
-                g_el,h_el,__ = regularIntegration(geoA,geoB,conf,conf['FPcoord'][fp,:],el)
+                g_el,h_el,__ = regularIntegration(contMesh,discMesh,conf,conf['FPcoord'][fp,:],el)
 
                 # fill matrices with element vectors
-                g[fp,geoB['numNodPerEl']*el:geoB['numNodPerEl']*(el+1)] = sk*g_el.T
-                h[fp,geoB['numNodPerEl']*el:geoB['numNodPerEl']*(el+1)] = h_el.T
+                g[fp,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = sk*g_el.T
+                h[fp,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = h_el.T
                 
         # solver
         # BEM FP equation: p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
