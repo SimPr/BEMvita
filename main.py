@@ -7,7 +7,7 @@ Created on Thu Apr  9 09:28:52 2020
 """
 
 from configurationData import config, matConfig, confFieldPoints
-from readInput import readMesh, discMesh, evalLocCoord
+from readInput import readMesh, discMesh
 from kernel import regularIntegration, singularIntegration, singularityCheck
 from analytic import planeWave1Dduct
 from plotResults import linePlot, contourPlot, gridPlotFP
@@ -17,7 +17,7 @@ import numpy as np
 
 # PREPROCESSING #
 
-testcase = 'ductQuadMesh.msh' #'LossyDuctLin.nas'
+testcase = 'ductTriMesh.msh' #'LossyDuctLin.nas'
 material = 'air'
 evaluateFieldPoints = False
 evaluateAnalytic = True
@@ -29,12 +29,11 @@ conf = config()
 
 ## READ INPUT ##
 
-# import and check physical mesh, calc normals and tangentials ###
+# import and check physical mesh, calc normals and tangentials
 contMesh = readMesh(testcase,conf['IntExt']) # returns dic
 
-# map to parameter space, convert to discontinous mesh ###
-eta = evalLocCoord(conf['DiscAlpha'],conf['DiscElementOrder']) # isoparametric space coord for 4-node quadrangle
-discMesh = discMesh(contMesh,eta) # returns dic
+# convert to discontinous mesh  by mapping into parameter space
+discMesh = discMesh(contMesh,conf['DiscAlpha']) # returns dic
 
 ## INITIALIZE SOLUTION MATRIZES ##
 
@@ -78,12 +77,12 @@ for f in range(len(conf['freqList'])):
         for el in range(discMesh['numElements']): # element loop
             
             # singularity check
-            isSingular,DOF = singularityCheck(contMesh,el,cp)
+            isSingular,DOF = singularityCheck(discMesh,el,cp)
                     
             # ... choose then the relevant integration technique *tbd: near singularity treatment)
             if isSingular:
                 # singular integration via polar coordinate transformation
-                g_el,h_el,c_el = singularIntegration(contMesh,discMesh,conf,cp,el,DOF,eta)
+                g_el,h_el,c_el = singularIntegration(contMesh,discMesh,conf,cp,el,DOF)
                 countSing += 1
             else:
                 # regular Gauss integration

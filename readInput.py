@@ -8,40 +8,8 @@ Created on Wed Apr  8 16:50:35 2020
 
 import numpy as np
 import meshio #install: conda install -c conda-forge meshio
-from shapeIntFunc import NiX, NigradX
-
-def getLocalCoordinates(eltype):
-    """
-    get loca coordinates of continous mesh
-
-    """
-    # http://gmsh.info/doc/texinfo/gmsh.html
-    eltypes ={
-        # 1D
-        1:np.array([[-1,0,0],[1,0,0]]), # 2-node line
-        8:np.array([[-1,0,0],[1,0,0],[0,0,0]]), # 3-node second order line (2 nodes associated with the vertices and 1 with the edge)
-        # 2D
-        2:np.array([[0,0,0],[1,0,0],[0,1,0]]), # 3-node triangle
-        3:np.array([[-1,-1,0],[1,-1,0],[1,1,0],[-1,1,0]]) # 4-node quadrangle
-        #remaining tbd
-    }
-    return eltypes.get(eltype, 'Not supported type')
-
-def evalLocCoord(alpha,elementOrder):
-    """
-    Evaluate the local coordinates of the current collocation point
-    """
-    assert elementOrder in (0,1,2), "Not supported order"
-    if elementOrder == 2:
-        localCoord = [-1+alpha,0,1-alpha]
-        eta = [localCoord[0],localCoord[0]],[localCoord[2],localCoord[0]],[localCoord[2],localCoord[2]],[localCoord[0],localCoord[2]],[localCoord[1],localCoord[0]],[localCoord[2],localCoord[1]],[localCoord[1],localCoord[2]],[localCoord[0],localCoord[1]],[localCoord[1],localCoord[1]],
-    elif elementOrder == 1:
-        localCoord = [-1+alpha, 1-alpha]
-        eta = [localCoord[0],localCoord[0]],[localCoord[1],localCoord[0]],[localCoord[1],localCoord[1]],[localCoord[0],localCoord[1]],
-    elif elementOrder == 0:
-        eta = [0.0,0.0]
-        
-    return np.array(eta)
+from localCoordinates import evalContLocCoord, evalDiscLocCoord
+from shapeIntFunc import Ni, dNi
 
 def readMesh(file,intExt):
     """
@@ -53,9 +21,8 @@ def readMesh(file,intExt):
     
     # read mesh file, extract necessary information
     mesh = meshio.read(file,)   
-    elTypesName = [*mesh.cells_dict.keys()] # element types in mesh file | alt: [key for key in mesh.cells_dict.keys()]
-    if len(elTypesName) > 1: "Warning: More than one element type in mesh file. Mesh properties are not unique and cannot be handeled!"
-    assert elTypesName[0] == 'quad', 'Element type yet not supported'
+    elTypes = [*mesh.cells_dict.keys()] # element types in mesh file | alt: [key for key in mesh.cells_dict.keys()]
+    assert len(elTypes) == 1, "Warning: More than one element type in mesh file. Mesh properties are not unique and cannot be handeled!"
     
     nodes = mesh.points # node coordinates
     elements = np.array(*mesh.cells_dict.values()) # node IDs on elements
@@ -94,13 +61,13 @@ def readMesh(file,intExt):
         elCoord = nodes[elindices, :] # nodal coordinates of the current element
 
         # parameter space coordinates
-        if elTypesName[0] == 'quad':elTypesNum = [3] # tbd: extract type number from mesh file
-        elxietazeta = getLocalCoordinates(elTypesNum[0])
+        eta = evalContLocCoord(elTypes[0])
 
         # calc Jacobian
         J = np.zeros((2, 3, numNodPerEl),dtype=float)
         for nd in range(numNodPerEl): # for each node
-            J[:, :, nd] = np.matmul(NigradX(elTypesNum[0], elxietazeta[nd, :]).T,elCoord)
+            shapeFuncDeriv = dNi(elTypes[0], eta[nd, :])
+            J[:, :, nd] = np.matmul(shapeFuncDeriv.T,elCoord)
             # Wu - Boundary Element Acoustics, p. 53-54
             tvec1 = J[0, :, nd] # tangential vector in cont nodes
             tvec2 = J[1, :, nd]
@@ -114,13 +81,12 @@ def readMesh(file,intExt):
             elnodaltang1[nd, :, el] = tvec1
             elnodaltang2[nd, :, el] = tvec2
         
-    geoA = {'nodes':nodes,
+    contMesh = {'nodes':nodes,
             'elements':elements,
             'numNodes':numNodes,
             'numElements':numElements,
             'numNodPerEl':numNodPerEl,
-            'elTypesName':elTypesName,
-            'elTypesNum':elTypesNum,
+            'elTypes':elTypes,
             'elcenterpoint':elcenterpoint, #necessary? 
             'elnormalvector':elnormalvector, #necessary? 
             'elnodalnvec':elnodalnormals,
@@ -128,18 +94,19 @@ def readMesh(file,intExt):
             'elnodaltvec2':elnodaltang2         
            }
     
-    return geoA
+    return contMesh
 
-def discMesh(A,eta):
+def discMesh(contMesh,alpha):
     """
     map in isoparametric space
     transfer continous Lagrangian elements into discontinous elements of same order (no shared nodes)
     """
 
     # initialize
-    numNodes = A['numElements']*A['numNodPerEl'] # number discontinous nodes
-    numElements = A['numElements'] # number elements (doesn't change for disc mesh)
-    numNodPerEl = A['numNodPerEl'] # number nodes per elements (doesn't change for disc mesh)
+    eta = evalDiscLocCoord(contMesh['elTypes'][0],alpha) # isoparametric space coord
+    numNodes = contMesh['numElements']*contMesh['numNodPerEl'] # number discontinous nodes
+    numElements = contMesh['numElements'] # number elements (doesn't change for disc mesh)
+    numNodPerEl = contMesh['numNodPerEl'] # number nodes per elements (doesn't change for disc mesh)
     nodes = np.zeros((numNodes, 3),dtype=float) 
     elements = np.zeros((numElements, numNodPerEl),dtype=float)
     nodalnvec = np.zeros((numNodes,3),dtype=float)
@@ -149,21 +116,21 @@ def discMesh(A,eta):
     counter = 0
     counter2 = 0
 
-    for el in range(A['numElements']): # element loop
+    for el in range(contMesh['numElements']): # element loop
 
         # extract nodal information on physical continous mesh
-        elindices = A['elements'][el,:] # cont node ids of the current element
-        elCoord = A['nodes'][elindices, :] # cont nodal coordinates of the current element
-        nvecCont = A['elnodalnvec'][:,:,el] # nodal normal vectors
-        tvec1Cont = A['elnodaltvec1'][:,:,el] # nodal tangential vectors
-        tvec2Cont = A['elnodaltvec2'][:,:,el]
-        elements[el,:] = range(counter,counter + A['numNodPerEl']) # new sortet node ids for disc mesh
+        elindices = contMesh['elements'][el,:] # cont node ids of the current element
+        elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+        nvecCont = contMesh['elnodalnvec'][:,:,el] # nodal normal vectors
+        tvec1Cont = contMesh['elnodaltvec1'][:,:,el] # nodal tangential vectors
+        tvec2Cont = contMesh['elnodaltvec2'][:,:,el]
+        elements[el,:] = range(counter,counter + contMesh['numNodPerEl']) # new sortet node ids for disc mesh
 
-        counter += A['numNodPerEl']
+        counter += contMesh['numNodPerEl']
 
-        for DOF in range(A['numNodPerEl']): # node loop on every element
+        for DOF in range(contMesh['numNodPerEl']): # node loop on every element
 
-            shapeFunc = NiX(A['elTypesNum'][0], eta[DOF,:]) # linear lagrangian polynomial 
+            shapeFunc = Ni(contMesh['elTypes'][0], eta[DOF,:]) # linear lagrangian polynomial 
             discCoord = np.matmul(shapeFunc.T,elCoord) # discontinous nodal coordinates of the mapped element
 
             # Get mapped local coordinate system in discontinous nodes        
@@ -179,7 +146,7 @@ def discMesh(A,eta):
 
             counter2 += 1
                                                                    
-    geoB = {'nodes':nodes,
+    discMesh = {'nodes':nodes,
         'elements':elements,
         'numNodes':numNodes,
         'numElements':numElements,
@@ -189,4 +156,4 @@ def discMesh(A,eta):
         'nodaltvec2':nodaltvec2         
        }
                                                                     
-    return geoB
+    return discMesh

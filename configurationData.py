@@ -25,9 +25,9 @@ def config():
     conf['IntExt'] = 1 # interior (1) or exterior (-1) problem
     
     # integration properties
-    conf['DiscElementOrder'] = 1 # order of discontinuous elements (same as for cont mesh)
-    conf['DiscIntOrder'] = 1 # order of interpolation functions
-    conf['DiscAlpha'] = 0.4226497308103743 # optimal position of isoparametric coord in zeros of lin. lagrangian polynomials, only for pure Neumann prob, tbd: varible freq dependent alpha
+    #conf['DiscIntOrder'] = 1 # order of interpolation functions
+    #conf['DiscAlpha'] = 0.4226497308103743 # optimal position of quad isoparametric coord in zeros of lin. lagrangian polynomials, only for pure Neumann prob, tbd: variable freq dependent alpha
+    conf['DiscAlpha'] = 0.16667 # optimal position of triangle isoparametric coord
 
     # field point coordinates
     #conf['FPcoord'] = np.array([-0.1,0.1,0.1,2,0.1,0.1]).reshape(2,3)
