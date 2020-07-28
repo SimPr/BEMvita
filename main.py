@@ -6,8 +6,9 @@ Created on Thu Apr  9 09:28:52 2020
 @author: Simone Preuss <simone.preuss@tum.de>
 """
 
-from configurationData import config, matConfig, confFieldPoints
-from readInput import readMesh, discMesh
+from configurationData import config, matConfig
+from configurationFunctions import create3DCartesianFieldPointGrid, get3DCartesianBoundaryIndices, getUnique1DIndices
+from readInput import readMesh, discMeshConversion
 from kernel import regularIntegration, singularIntegration, singularityCheck
 from analytic import planeWave1Dduct
 from plotResults import linePlot, contourPlot, gridPlotFP
@@ -17,10 +18,10 @@ import numpy as np
 
 # PREPROCESSING #
 
-testcase = 'ductTriMesh.msh' #'LossyDuctLin.nas'
+testcase = 'sphereTriMeshLin.msh' #'LossyDuctLin.nas'
 material = 'air'
 evaluateFieldPoints = False
-evaluateAnalytic = True
+evaluateAnalytic = False
 considerLosses = False
 
 ## FREQUENCY INDEPENDENT CONFIGURATION DATA ##
@@ -33,30 +34,25 @@ conf = config()
 contMesh = readMesh(testcase,conf['IntExt']) # returns dic
 
 # convert to discontinous mesh  by mapping into parameter space
-discMesh = discMesh(contMesh,conf['DiscAlpha']) # returns dic
+discMesh = discMeshConversion(contMesh,conf['DiscAlpha']) # returns dic
 
 ## INITIALIZE SOLUTION MATRIZES ##
 
-# get model dimension by minimal/maximal coord of model boundary
-bounds = [[discMesh['nodes'][:,i].min(),discMesh['nodes'][:,i].max()] for i in range(3)]
-xMinMax,yMinMax,zMinMax = [*bounds]
-
 # create grid of fielpoints
 if evaluateFieldPoints:
-    confFieldPoints(conf,xMinMax,yMinMax,zMinMax)
-    p_fp_array = np.zeros((conf['numFP'],len(conf['freqList'])),dtype=complex)
+    numFP, FPcoord = create3DCartesianFieldPointGrid(conf,discMesh['nodes'])
+    p_fp_array = np.zeros((numFP,len(conf['freqList'])),dtype=complex)
     
-# get boundary indices and unique x coord+according index (for BC/plotting/validation)
-fBid = np.where(np.absolute(discMesh['nodes'][:,0]- xMinMax[0])<10**(-8))[0] # Node indices front of duct
-eBid = np.where(np.absolute(discMesh['nodes'][:,0]- xMinMax[1])<10**(-8))[0] # Node indices end side of duct
-rBid = np.where(np.absolute(discMesh['nodes'][:,1]- yMinMax[0])<10**(-8))[0] # Node indices left side of duct
-lBid = np.where(np.absolute(discMesh['nodes'][:,1]- yMinMax[1])<10**(-8))[0] # Node indices right side of duct
-bBid = np.where(np.absolute(discMesh['nodes'][:,2]- zMinMax[0])<10**(-8))[0] # Node indices bottom side of duct
-tBid = np.where(np.absolute(discMesh['nodes'][:,2]- zMinMax[1])<10**(-8))[0] # Node indices top side of duct
-evalx,tmpIdx = np.unique(np.round(discMesh['nodes'][rBid,0],6),return_index=True)
-evalIdx = rBid[tmpIdx]
+# get indices for boundary conditions
+veloIdx,admIdx = get3DCartesianBoundaryIndices('top','all',discMesh['nodes'])
+
+# get unique x coord+according index for plotting/analytic validation
+evalX, evalXIdx = getUnique1DIndices (0,'right',discMesh['nodes'])
+
+
+# initialize solution arrays
 p_array = np.zeros((discMesh['numNodes'],len(conf['freqList'])),dtype=complex)
-p_analytic_array = np.zeros ((len(evalx),len(conf['freqList'])),dtype=complex)
+p_analytic_array = np.zeros ((len(evalX),len(conf['freqList'])),dtype=complex)
 
 
 for f in range(len(conf['freqList'])):
@@ -107,8 +103,8 @@ for f in range(len(conf['freqList'])):
     Y = np.zeros((1,discMesh['numNodes']),dtype=float)
     
     # fill in vector entries
-    vs[fBid] = conf['vBC_x0'] # column vector for velocity
-    Y[0,eBid] = conf['YBC_xMax'] # alternative: np.concatenate((rBid,lBid,fBid,eBid,bBid,tBid)) tbd: freq dependent Y|nodewise discretization|discuss diff to COMSOL/OpenBEM sol due to neg Y
+    vs[veloIdx] = conf['vBC_x0'] # column vector for velocity
+    Y[0,admIdx] = conf['YBC_xMax'] # alternative:  tbd: freq dependent Y|nodewise discretization|discuss diff to COMSOL/OpenBEM sol due to neg Y
     Y = np.diag(Y[0]) # diagonal matriz for admittance
 
     ## SOLVER ##
@@ -123,14 +119,14 @@ for f in range(len(conf['freqList'])):
     if evaluateFieldPoints:
         
         # initialize
-        g = np.zeros((conf['numFP'],discMesh['numNodes']),dtype=complex) # single layer potential
-        h = np.zeros((conf['numFP'],discMesh['numNodes']),dtype=complex) # double layer potential
+        g = np.zeros((numFP,discMesh['numNodes']),dtype=complex) # single layer potential
+        h = np.zeros((numFP,discMesh['numNodes']),dtype=complex) # double layer potential
 
         # matriz assembly
-        for fp in range(conf['numFP']): # field point loop
+        for fp in range(numFP): # field point loop
             for el in range(discMesh['numElements']): # element loop
                 # Regular Gauss integration
-                g_el,h_el,__ = regularIntegration(contMesh,discMesh,conf,conf['FPcoord'][fp,:],el)
+                g_el,h_el,__ = regularIntegration(contMesh,discMesh,conf,FPcoord[fp,:],el)
 
                 # fill matrices with element vectors
                 g[fp,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = sk*g_el.T
@@ -148,7 +144,7 @@ for f in range(len(conf['freqList'])):
     
     ## VALIDATION ##
     if evaluateAnalytic:
-        p_analytic = planeWave1Dduct(conf,evalx)
+        p_analytic = planeWave1Dduct(conf,evalX)
         p_analytic_array[:,f] = p_analytic[:,0]
 
     ## SAVE RESULTS ##
@@ -157,9 +153,9 @@ for f in range(len(conf['freqList'])):
     
 # POSTPROCESSING #
 
-linePlot(conf,evalx,evalIdx,p_array,p_analytic_array)
-contourPlot(conf,f,evalx,evalIdx,np.linspace(0.0, 0.2, 10),p_array)
-gridPlotFP(conf,f,p_fp_array,xMinMax,yMinMax,zMinMax)
+linePlot(conf,evalX,evalXIdx,p_array,p_analytic_array)
+contourPlot(conf,f,evalX,evalXIdx,np.linspace(0.0, 0.2, 10),p_array)
+gridPlotFP(conf,f,p_fp_array)
 
 #if __name__ == "__main__": # to call from terminal with arguments  (only possible if script is built of functions)
 #    import sys

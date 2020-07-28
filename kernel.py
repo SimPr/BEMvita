@@ -136,7 +136,7 @@ def regularIntegration(contMesh,discMesh,conf,cp,el):
     elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
     cpCoord = discMesh['nodes'][cp,:] # cp coordinates
     relDist = evalDecisionCriterion(contMesh['numNodPerEl'],elCoord,cpCoord)
-    numGP = numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance
+    numGP = 4#numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance
     GP,w = np.polynomial.legendre.leggauss(numGP) # get gauss points and weights on standard interval -1,1
 
     # initialize
@@ -202,7 +202,7 @@ def singularIntegration(contMesh,discMesh,conf,cp,el,DOF):
     elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
     cpCoord = discMesh['nodes'][cp,:] # cp coordinates
     relDist = evalDecisionCriterion(contMesh['numNodPerEl'],elCoord,cpCoord)
-    numGP = numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance
+    numGP = 4#numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance
     GP,w = np.polynomial.legendre.leggauss(numGP) # get gauss points and weights on standard interval -1,1
 
     # initialize

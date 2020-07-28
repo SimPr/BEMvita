@@ -5,6 +5,7 @@ Created on Tue Apr 21 15:59:53 2020
 
 @author: Simone Preuss <simone.preuss@tum.de>
 """
+from configurationFunctions import evaluateModelDimensions
 import numpy as np
 from matplotlib import pyplot
 from matplotlib import cm
@@ -64,11 +65,14 @@ def contourPlot(conf,freq,evalx,idx,y_vec,p_array):
     pyplot.subplots_adjust(hspace=0.5)
     pyplot.show()
     
-def gridPlotFP(conf,freq,p_fp_array,xMinMax,yMinMax,zMinMax):
+def gridPlotFP(conf,freq,p_fp_array,discCoord):
     """
     Plot real, imaginary and absolute acoustic pressure along x direction for one frequency.
     Plot fieldpoint values as contourplot in interior/exterior domain
     """
+    
+    xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
+    
     zPos = (zMinMax[0]+zMinMax[1])/2
     curFreq = conf['freqList'][freq]
     fs = 16

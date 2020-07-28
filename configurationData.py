@@ -27,12 +27,13 @@ def config():
     # integration properties
     #conf['DiscIntOrder'] = 1 # order of interpolation functions
     #conf['DiscAlpha'] = 0.4226497308103743 # optimal position of quad isoparametric coord in zeros of lin. lagrangian polynomials, only for pure Neumann prob, tbd: variable freq dependent alpha
-    conf['DiscAlpha'] = 0.16667 # optimal position of triangle isoparametric coord
+    conf['DiscAlpha'] = 0.16667 # optimal position of linear triangle isoparametric coord
 
     # field point coordinates
     #conf['FPcoord'] = np.array([-0.1,0.1,0.1,2,0.1,0.1]).reshape(2,3)
     
     return conf
+
 
 def matConfig(conf,mat,curFreq,lossy):
     """
@@ -95,51 +96,4 @@ def matConfig(conf,mat,curFreq,lossy):
             conf['YBC_xMax'] = -1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance (negative to match COMSOL results) 
             conf['YBC_x0'] = 0.
   
-    return conf
-
-def confFieldPoints(conf,xMinMax,yMinMax,zMinMax):
-    """
-    generate x,y grid of fieldpoints to analyze domain solution
-    z coordinate chosen at midpoint in z direction
-    resolution according to an minimum of 6 elements per wavelength
-    if this results in less than 2 field points per direction, resolution will be doubled
-    exterior domains will be 8 times the system dimensions
-    """
-    # number of FPs per wavelength
-    minDis = .025 # tbd: implement near singularity treatment to allow integration closer to boundary
-    lambdaMin = 343./conf['freqList'].max() # tbd: use correct c accord to material 
-    spacingFP = lambdaMin/6  # spacing of field points
-    
-    # get model dim in x,y direction
-    xRange = xMinMax[1]-xMinMax[0]
-    yRange = yMinMax[1]-yMinMax[0]
-    
-    if conf['IntExt'] == 1: # generate grid of FPs in interior domain       
-        
-        factor = (1, 2)[spacingFP > 0.5*(xRange-2*minDis)] # if-else statement to avoid less than 2 FPs per dir
-        xFP = np.arange(xMinMax[0]+.025, xMinMax[1]-.025, spacingFP/factor)
-        factor = (1, 2)[spacingFP > 0.5*(yRange-2*minDis)]
-        yFP = np.arange(yMinMax[0]+.025, yMinMax[1]-.025, spacingFP/factor)
-        
-    else: # generate grid of FPs in exterior domain 
-        
-        xMP = (xMinMax[0]+xMinMax[1])/2 # center domain in model midpoint
-        xRange = xRange*4 # set ext domain size to 8x model dim
-        yMP = (yMinMax[0]+yMinMax[1])/2
-        yRange = yRange*4
-        xFP = np.arange(xMP-xRange, xMP+xRange, spacingFP)
-        yFP = np.arange(yMP-yRange, yMP+yRange, spacingFP)      
-    
-    # combine x,y spacing as grid and store coord
-    xx, yy = np.meshgrid(xFP, yFP, sparse=False)
-    numFP = xx.shape[0]*xx.shape[1]
-    FPcoord = np.zeros((numFP,3),dtype=float)
-    FPcoord[:,0] = xx.T.reshape(numFP,)
-    FPcoord[:,1] = yy.T.reshape(numFP,)
-    FPcoord[:,2] = (zMinMax[0]+zMinMax[1])/2 
-    
-    # add to conf dictionary
-    conf['numFP'] = numFP
-    conf['FPcoord'] = FPcoord
-        
     return conf

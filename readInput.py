@@ -96,7 +96,7 @@ def readMesh(file,intExt):
     
     return contMesh
 
-def discMesh(contMesh,alpha):
+def discMeshConversion(contMesh,alpha):
     """
     map in isoparametric space
     transfer continous Lagrangian elements into discontinous elements of same order (no shared nodes)

@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Created on Wed Apr 15 12:02:50 2020
+
+@author: Simone Preuss <simone.preuss@tum.de>
+"""
+import numpy as np
+
+def evaluateModelDimensions(discCoord):
+    
+    bounds = [[discCoord[:,i].min(),discCoord.max()] for i in range(3)]
+    xMinMax,yMinMax,zMinMax = [*bounds]
+
+    return xMinMax,yMinMax,zMinMax
+
+def get3DCartesianBoundaryIndices(veloSurf,admittanceSurf,discCoord):
+    
+    xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
+    
+    BCindices = {
+        'front': np.where(np.absolute(discCoord[:,0]- xMinMax[0])<10**(-8))[0], # Node indices front of duct
+        'end':  np.where(np.absolute(discCoord[:,0]- xMinMax[1])<10**(-8))[0], # Node indices end side of duct
+        'right': np.where(np.absolute(discCoord[:,1]- yMinMax[0])<10**(-8))[0], # Node indices left side of duct
+        'left': np.where(np.absolute(discCoord[:,1]- yMinMax[1])<10**(-8))[0], # Node indices right side of duct
+        'bottom': np.where(np.absolute(discCoord[:,2]- zMinMax[0])<10**(-8))[0], # Node indices bottom side of duct
+        'top': np.where(np.absolute(discCoord[:,2]- zMinMax[1])<10**(-8))[0], # Node indices top side of duct
+        'all': range(len(discCoord))
+    }
+    
+    # np.concatenate((rBid,lBid,fBid,eBid,bBid,tBid))
+    
+    veloIdx = BCindices.get(veloSurf, 'Not supported boundary surface for structural velocity')
+    admIdx = BCindices.get(admittanceSurf, 'Not supported boundary surface for admittance')
+    
+    return veloIdx,admIdx
+
+
+def getUnique1DIndices (coordDir,evaluationSurf,discCoord):
+    
+    
+    IdxOnSurf,__ = get3DCartesianBoundaryIndices(evaluationSurf,'',discCoord)    
+    evalCoord,tmpIdx = np.unique(np.round(discCoord[IdxOnSurf,coordDir],6),return_index=True)
+    evalIdx = IdxOnSurf[tmpIdx]
+
+    return evalCoord, evalIdx
+
+
+def create3DCartesianFieldPointGrid(conf,discCoord):
+    """
+    generate x,y grid of fieldpoints to analyze domain solution
+    z coordinate chosen at midpoint in z direction
+    resolution according to an minimum of 6 elements per wavelength
+    if this results in less than 2 field points per direction, resolution will be doubled
+    exterior domains will be 8 times the system dimensions
+    """
+    
+    xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
+
+    # number of FPs per wavelength
+    minDis = .025 # tbd: implement near singularity treatment to allow integration closer to boundary
+    lambdaMin = 343./conf['freqList'].max() # tbd: use correct c accord to material 
+    spacingFP = lambdaMin/6  # spacing of field points
+    
+    # get model dim in x,y direction
+    xRange = xMinMax[1]-xMinMax[0]
+    yRange = yMinMax[1]-yMinMax[0]
+    
+    if conf['IntExt'] == 1: # generate grid of FPs in interior domain       
+        
+        factor = (1, 2)[spacingFP > 0.5*(xRange-2*minDis)] # if-else statement to avoid less than 2 FPs per dir
+        xFP = np.arange(xMinMax[0]+.025, xMinMax[1]-.025, spacingFP/factor)
+        factor = (1, 2)[spacingFP > 0.5*(yRange-2*minDis)]
+        yFP = np.arange(yMinMax[0]+.025, yMinMax[1]-.025, spacingFP/factor)
+        
+    else: # generate grid of FPs in exterior domain 
+        
+        xMP = (xMinMax[0]+xMinMax[1])/2 # center domain in model midpoint
+        xRange = xRange*4 # set ext domain size to 8x model dim
+        yMP = (yMinMax[0]+yMinMax[1])/2
+        yRange = yRange*4
+        xFP = np.arange(xMP-xRange, xMP+xRange, spacingFP)
+        yFP = np.arange(yMP-yRange, yMP+yRange, spacingFP)      
+    
+    # combine x,y spacing as grid and store coord
+    xx, yy = np.meshgrid(xFP, yFP, sparse=False)
+    numFP = xx.shape[0]*xx.shape[1]
+    FPcoord = np.zeros((numFP,3),dtype=float)
+    FPcoord[:,0] = xx.T.reshape(numFP,)
+    FPcoord[:,1] = yy.T.reshape(numFP,)
+    FPcoord[:,2] = (zMinMax[0]+zMinMax[1])/2 
+        
+    return numFP, FPcoord
