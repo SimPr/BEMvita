@@ -36,7 +36,7 @@ def readMesh(file,intExt):
     elcenterpoint = np.zeros((numElements,3),dtype=float)
 
     for el in range(numElements):
-        # Find the position and the normal vector at the center of the element        
+        # Find the position of the center of the element and its normal vector    
         elcenterpoint[el,:] = np.mean(nodes[elements[el,:],:], axis=0)
         tmpVectora = nodes[elements[el,0],:] - nodes[elements[el,1],:] #Diff coord nodes 1-2
         tmpVectorb = nodes[elements[el,2],:] - nodes[elements[el,1],:] #Diff coord nodes 3-2
@@ -63,21 +63,20 @@ def readMesh(file,intExt):
         # parameter space coordinates
         eta = evalContLocCoord(elTypes[0])
 
-        # calc Jacobian
-        J = np.zeros((2, 3, numNodPerEl),dtype=float)
         for nd in range(numNodPerEl): # for each node
             shapeFuncDeriv = dNi(elTypes[0], eta[nd, :])
-            J[:, :, nd] = np.matmul(shapeFuncDeriv.T,elCoord)
+            J = np.matmul(shapeFuncDeriv.T,elCoord)
             # Wu - Boundary Element Acoustics, p. 53-54
-            tvec1 = J[0, :, nd] # tangential vector in cont nodes
-            tvec2 = J[1, :, nd]
+            tvec1 = J[0, :] # tangential vector in cont nodes
+            tvec2 = J[1, :]
             nvec = np.cross(tvec1,tvec2) # normal vector in cont nodes
             Jdet = np.linalg.norm(nvec)
-            nvec = nvec/Jdet # unit normal vector
+            nvec = nvec/Jdet * intExt # unit normal vector
             tvec1 = tvec1/np.linalg.norm(tvec1) # unit tangential vector
             tvec2 = tvec2/np.linalg.norm(tvec2)
+            
             # assemble
-            elnodalnormals[nd, :, el] = intExt * nvec
+            elnodalnormals[nd, :, el] = nvec
             elnodaltang1[nd, :, el] = tvec1
             elnodaltang2[nd, :, el] = tvec2
         
@@ -87,8 +86,8 @@ def readMesh(file,intExt):
             'numElements':numElements,
             'numNodPerEl':numNodPerEl,
             'elTypes':elTypes,
-            'elcenterpoint':elcenterpoint, #necessary? 
-            'elnormalvector':elnormalvector, #necessary? 
+            'elcenterpoint':elcenterpoint, # not necessary 
+            'elnormalvector':elnormalvector, # not necessary 
             'elnodalnvec':elnodalnormals,
             'elnodaltvec1':elnodaltang1,
             'elnodaltvec2':elnodaltang2         

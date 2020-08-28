@@ -7,7 +7,7 @@ Created on Wed Apr 15 12:02:50 2020
 """
 import numpy as np
 
-def config():
+def config(elType,analysisType):
     """
     Define frequency independent configuration data.
     
@@ -20,17 +20,23 @@ def config():
     conf['freqList'] = np.arange(100,120,70) # frequency as ints
     
     # boundary conditions
-    conf['vBC_x0'] = .001 # [m/s] structural velocity
+    conf['vBC_x0'] = .1 # [m/s] structural velocity
     conf['vBC_xMax'] = 0.
-    conf['IntExt'] = 1 # interior (1) or exterior (-1) problem
+    
+    intExt = {
+        "interior": 1,
+        "exterior": -1 
+        }
+    conf['IntExt'] = intExt.get(analysisType, 'Choose either interior or exterior')
     
     # integration properties
     #conf['DiscIntOrder'] = 1 # order of interpolation functions
-    #conf['DiscAlpha'] = 0.4226497308103743 # optimal position of quad isoparametric coord in zeros of lin. lagrangian polynomials, only for pure Neumann prob, tbd: variable freq dependent alpha
-    conf['DiscAlpha'] = 0.16667 # optimal position of linear triangle isoparametric coord
-
-    # field point coordinates
-    #conf['FPcoord'] = np.array([-0.1,0.1,0.1,2,0.1,0.1]).reshape(2,3)
+    
+    alpha = {
+        "tri": 0.16667, # optimal position of linear triangle isoparametric coord
+        "quad": 0.4226497308103743 # optimal position of quad isoparametric coord in zeros of lin. lagrangian polynomials, only for pure Neumann prob, tbd: variable freq dependent alpha
+        }
+    conf['DiscAlpha'] = alpha.get(elType, 'Not supported type')
     
     return conf
 
@@ -93,7 +99,7 @@ def matConfig(conf,mat,curFreq,lossy):
             conf['rho'] = 1.2041 # [kg/m^3] density
             conf['lambda'] = conf['c']/conf['frq'] # [m] wave length
             conf['k'] = conf['omega']/conf['c'] # [1/m] wave number
-            conf['YBC_xMax'] = -1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance (negative to match COMSOL results) 
+            conf['YBC_xMax'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance (negative to match COMSOL results) 
             conf['YBC_x0'] = 0.
   
     return conf

@@ -46,7 +46,7 @@ def numberOfGaussPoints(D):
     boundary elements based on the relative distance D to the collocation
     point
     """
-    assert D >.05, 'Warning: Relative distance is too small. Please use a finer mesh.'
+    #assert D >.05, 'Warning: Relative distance is too small. Please use a finer mesh.'
     
     if D > 20.:
         ngp = 4
@@ -60,7 +60,7 @@ def numberOfGaussPoints(D):
         ngp = 12
     elif .4<D and D<=1.2:
         ngp = 24
-    elif .05<D and D<=.4:
+    elif D<=.4:# .05<D and 
         ngp = 36
     return ngp
 
@@ -127,16 +127,15 @@ def mappingQuadTri(GP):
     gamma = np.array([gammaX,gammaY])
     return gamma
 
-def regularIntegration(contMesh,discMesh,conf,cp,el):
+def regularIntegration(contMesh,discMesh,conf,cpCoord,el):
     """
     regular integration routine to evaluate system matrices 
     of isentropic collocation BEM
     """
     elindices = contMesh['elements'][el,:] # cont node ids of the current element
     elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
-    cpCoord = discMesh['nodes'][cp,:] # cp coordinates
     relDist = evalDecisionCriterion(contMesh['numNodPerEl'],elCoord,cpCoord)
-    numGP = 4#numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance
+    numGP = numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance
     GP,w = np.polynomial.legendre.leggauss(numGP) # get gauss points and weights on standard interval -1,1
 
     # initialize
@@ -152,7 +151,6 @@ def regularIntegration(contMesh,discMesh,conf,cp,el):
             if contMesh['elTypes'][0] in ['triangle','triangle6']:
                 # mapping between triangle and iso quad element
                 # coordinate transformation leads to change in shape function derivate
-
                 shapeFuncDeriv = dNi_MappedTri(contMesh['elTypes'][0], eta) # shape function derivative for jacobian (since coord transform included, orginal GP coord has to be taken)           
                 eta = mappingQuadTri(eta) # overwrite eta with local quad gauss point coordinates mapped onto triangle element
             else:              
@@ -189,7 +187,7 @@ def regularIntegration(contMesh,discMesh,conf,cp,el):
 
     return g_el,h_el,c_el
 
-def singularIntegration(contMesh,discMesh,conf,cp,el,DOF):
+def singularIntegration(contMesh,discMesh,conf,cpCoord,el,DOF):
     """
     singular integration routine to evaluate system matrices 
     of isentropic collocation BEM
@@ -200,9 +198,8 @@ def singularIntegration(contMesh,discMesh,conf,cp,el,DOF):
         
     elindices = contMesh['elements'][el,:] # cont node ids of the current element
     elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
-    cpCoord = discMesh['nodes'][cp,:] # cp coordinates
     relDist = evalDecisionCriterion(contMesh['numNodPerEl'],elCoord,cpCoord)
-    numGP = 4#numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance
+    numGP = numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance
     GP,w = np.polynomial.legendre.leggauss(numGP) # get gauss points and weights on standard interval -1,1
 
     # initialize

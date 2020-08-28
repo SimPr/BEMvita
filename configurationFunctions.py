@@ -9,7 +9,7 @@ import numpy as np
 
 def evaluateModelDimensions(discCoord):
     
-    bounds = [[discCoord[:,i].min(),discCoord.max()] for i in range(3)]
+    bounds = [[discCoord[:,i].min(),discCoord[:,i].max()] for i in range(3)]
     xMinMax,yMinMax,zMinMax = [*bounds]
 
     return xMinMax,yMinMax,zMinMax
@@ -25,7 +25,7 @@ def get3DCartesianBoundaryIndices(veloSurf,admittanceSurf,discCoord):
         'left': np.where(np.absolute(discCoord[:,1]- yMinMax[1])<10**(-8))[0], # Node indices right side of duct
         'bottom': np.where(np.absolute(discCoord[:,2]- zMinMax[0])<10**(-8))[0], # Node indices bottom side of duct
         'top': np.where(np.absolute(discCoord[:,2]- zMinMax[1])<10**(-8))[0], # Node indices top side of duct
-        'all': range(len(discCoord))
+        'all': np.arange(len(discCoord))
     }
     
     # np.concatenate((rBid,lBid,fBid,eBid,bBid,tBid))
@@ -68,9 +68,9 @@ def create3DCartesianFieldPointGrid(conf,discCoord):
     
     if conf['IntExt'] == 1: # generate grid of FPs in interior domain       
         
-        factor = (1, 2)[spacingFP > 0.5*(xRange-2*minDis)] # if-else statement to avoid less than 2 FPs per dir
+        factor = (1, 4)[spacingFP > 0.5*(xRange-2*minDis)] # if-else statement to avoid less than 2 FPs per dir
         xFP = np.arange(xMinMax[0]+.025, xMinMax[1]-.025, spacingFP/factor)
-        factor = (1, 2)[spacingFP > 0.5*(yRange-2*minDis)]
+        factor = (1, 4)[spacingFP > 0.5*(yRange-2*minDis)]
         yFP = np.arange(yMinMax[0]+.025, yMinMax[1]-.025, spacingFP/factor)
         
     else: # generate grid of FPs in exterior domain 
@@ -91,3 +91,31 @@ def create3DCartesianFieldPointGrid(conf,discCoord):
     FPcoord[:,2] = (zMinMax[0]+zMinMax[1])/2 
         
     return numFP, FPcoord
+
+
+
+def create3DSphericalFieldPointGrid(R,numRadialPts,numTangentialPts,zeroPlane,intExt):
+    
+    # calculate angle spacing inside the sphere
+    dteta=360./numTangentialPts				
+    teta = np.arange(0.,360.,dteta)
+    teta = teta*np.pi/180.	
+    
+    if intExt == 1: # generate grid of FPs in interior domain
+        dRadius = R/numRadialPts
+        radius = np.arange(R,0.,-dRadius)
+    else:
+        dRadius = 9*R/numRadialPts
+        radius = np.arange(R,10*R+dRadius,dRadius)
+    	
+    numFP = numRadialPts*numTangentialPts
+    FPcoord = np.zeros((3,numFP),dtype=float)
+    FPcoord[zeroPlane,:] = 0 # 
+    remainingIdx = np.where(np.array([0,1,2]) != zeroPlane)[0]
+    
+    # calculating coordinates of field points
+    for i in range(numRadialPts):
+        FPcoord[remainingIdx[0],i*numTangentialPts:(i+1)*numTangentialPts] = radius[i]*np.cos(teta)
+        FPcoord[remainingIdx[1],i*numTangentialPts:(i+1)*numTangentialPts] = radius[i]*np.sin(teta)
+
+    return numFP, FPcoord.T
