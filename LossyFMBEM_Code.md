@@ -12,6 +12,10 @@
 
   ![image-20200828112013445](file:///Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200828112013445.png?lastModify=1598626071)
 
+  Fig.: duct with linear quadrilateral elements, 100 Hz, 0.001 m/s excitation at front, characteristic impedance at end, back: exterior problem with fieldpoints outside duct, front: interior problem with fieldpoints inside
+
+  ![image-20200901201107177](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200901201107177.png)
+
   Fig.: sphere with linear triangle elements, 100 Hz, 0.1 m/s, right: interior problem with fieldpoints at boundary and inside domain, excitation at front, characteristic impedance on all elements, left: exterior problem with fieldpoints at boundary and outside domain, sound hard, excitation in all disc nodes
 
   ![image-20200828162018126](file:///Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200828162018126.png?lastModify=1598626071)
@@ -32,7 +36,9 @@ Marburg/Kaltenbacher 2018
 
 <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200827145317012.png" alt="image-20200827145317012" style="zoom:90%;" />
 
-...
+- delete considerLosses query --> extra branch for lossy implementation
+- add "none" as option for boundary conditions
+- duct int ext meshes erzeugen
 
 ## To be discussed:
 
@@ -102,14 +108,22 @@ Marburg/Kaltenbacher 2018
 
 - variational form of integral eq. from Hamdi/Pierce 1993 same as hadamard regularisation for hypersingular integrals?
 
+- nodewise discretization of Y: already implemented or does formulation change?
+
+  Marburg/Kaltenbacher 2018
+
+  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200901115452989.png" alt="image-20200901115452989" style="zoom: 50%;" />
+
+  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200901115549817.png" alt="image-20200901115549817" style="zoom:50%;" />
+
 ## To be done:
 
-- ##duct int ext meshes erzeugen (tri duct different coord origin)
+- ##translate tri duct mesh into same origin as quad mesh
 - ##implement mesh check (e.g. trimesh library) to check for holes and fieldpoints, which are outside considered domain >> adapt fieldpoint calculation (p_fp/c0 not possible if c0 at some nodes ~0)
 
 - ##test code for car cabin
 
-- restructure main script into function calls (partially done)
+- ##restructure main script into function calls (partially done)
 
 - accelerate code by elimating for loops (based on Kirkup python git code)
 
@@ -118,6 +132,8 @@ Marburg/Kaltenbacher 2018
 - ##implement analytic solution sphere + according plotting routine for numerical solution (surface pressure already correct)
 
   <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/sphereExt100Hz01mPs_lineFP.png" alt="sphereExt100Hz01mPs_lineFP" style="zoom: 67%;" />
+
+- ##add zeroPlane option to duct plotting routines
 
 - ##source term integration
 
@@ -133,7 +149,7 @@ Marburg/Kaltenbacher 2018
 
 - ##include vtk handling into spyder
 
-- nodewise discretization of Y + add 'none' as option for BC domain
+- nodewise discretization of Y
 
 - ##extract domains for boundary conditions from input mesh
 

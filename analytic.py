@@ -15,10 +15,10 @@ def planeWave1Dduct(conf,evalx):
     p_analytic = np.zeros((len(evalx),1),dtype=complex)
     A = np.zeros((len(evalx),1),dtype=complex)
     B = np.zeros((len(evalx),1),dtype=complex)
-    Y0 = conf['rho']*conf['c']*conf['YBC_x0']
-    Yl = conf['rho']*conf['c']*conf['YBC_xMax']
-    v0 = conf['vBC_x0']
-    vl = conf['vBC_xMax']
+    Y0 = 0
+    Yl = conf['rho']*conf['c']*conf['YBC']
+    v0 = conf['vBC']
+    vl = 0
 
     for x in range(len(evalx)):
         A[x,0] = -conf['rho']*conf['c']*(v0*(1+Yl)*np.exp(-1j*conf['k']*evalx[x] + vl*(1-Y0)))/((1+Y0+Yl+Y0*Yl)*np.exp(-1j*conf['k']*evalx[x])-(1-Y0-Yl+Y0*Yl)*np.exp(1j*conf['k']*evalx[x]))

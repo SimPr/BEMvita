@@ -19,13 +19,14 @@ def get3DCartesianBoundaryIndices(veloSurf,admittanceSurf,discCoord):
     xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
     
     BCindices = {
-        'front': np.where(np.absolute(discCoord[:,0]- xMinMax[0])<10**(-8))[0], # Node indices front of duct
-        'end':  np.where(np.absolute(discCoord[:,0]- xMinMax[1])<10**(-8))[0], # Node indices end side of duct
-        'right': np.where(np.absolute(discCoord[:,1]- yMinMax[0])<10**(-8))[0], # Node indices left side of duct
-        'left': np.where(np.absolute(discCoord[:,1]- yMinMax[1])<10**(-8))[0], # Node indices right side of duct
-        'bottom': np.where(np.absolute(discCoord[:,2]- zMinMax[0])<10**(-8))[0], # Node indices bottom side of duct
-        'top': np.where(np.absolute(discCoord[:,2]- zMinMax[1])<10**(-8))[0], # Node indices top side of duct
-        'all': np.arange(len(discCoord))
+        'front': np.where(np.absolute(discCoord[:,0]- xMinMax[0])<10**(-8))[0], # node indices front side
+        'end':  np.where(np.absolute(discCoord[:,0]- xMinMax[1])<10**(-8))[0], # node indices end side
+        'right': np.where(np.absolute(discCoord[:,1]- yMinMax[0])<10**(-8))[0], # node indices left side
+        'left': np.where(np.absolute(discCoord[:,1]- yMinMax[1])<10**(-8))[0], # node indices right side
+        'bottom': np.where(np.absolute(discCoord[:,2]- zMinMax[0])<10**(-8))[0], # node indices bottom side
+        'top': np.where(np.absolute(discCoord[:,2]- zMinMax[1])<10**(-8))[0], # node indices top side
+        'all': np.arange(len(discCoord)), # all node indices
+        'none': np.arange(0) # no node indices (empty array)
     }
     
     # np.concatenate((rBid,lBid,fBid,eBid,bBid,tBid))

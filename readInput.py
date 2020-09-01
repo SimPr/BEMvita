@@ -7,6 +7,7 @@ Created on Wed Apr  8 16:50:35 2020
 """
 
 import numpy as np
+import os
 import meshio #install: conda install -c conda-forge meshio
 from localCoordinates import evalContLocCoord, evalDiscLocCoord
 from shapeIntFunc import Ni, dNi
@@ -20,7 +21,8 @@ def readMesh(file,intExt):
     """
     
     # read mesh file, extract necessary information
-    mesh = meshio.read(file,)   
+    file_path = os.path.join("meshes", file)
+    mesh = meshio.read(file_path,)   
     elTypes = [*mesh.cells_dict.keys()] # element types in mesh file | alt: [key for key in mesh.cells_dict.keys()]
     assert len(elTypes) == 1, "Warning: More than one element type in mesh file. Mesh properties are not unique and cannot be handeled!"
     

@@ -7,13 +7,12 @@ Created on Thu Apr  9 09:28:52 2020
 Major changes to be made depending on application:
     frequency/boundary values (in config())
     testcase
-    exportName
-    config("tri"/"quad,"interior"/"exterior")
-    domains for boundary conditions
-    evaluateFieldPoints, fieldpoint sampling strategy
-    evaluateAnalytic, unique coordinate direction for analytic
-    plotResults, unique coordinate direction for plotting, disable/enable according plotting function    
-    exportResults, disable/enable according export function  
+    material, domains for boundary conditions
+    evaluateFieldPoints, fieldpoint mesh file, disable/enable according fieldpoint sampling strategy
+    exportResults, exportName, disable/enable according export function
+    evaluateAnalytic, unique coordinate direction for evaluation, disable/enable according analytic function
+    plotResults, unique coordinate direction for plotting, disable/enable according plotting function
+    config("tri"/"quad,"interior"/"exterior")     
 """
 
 from configurationData import config, matConfig
@@ -30,24 +29,21 @@ import numpy as np
 # PREPROCESSING #
 
 testcase = 'ductQuadMeshLin.msh'
-#fieldpoints = 'sphereExtTriMesh.stl'
-exportName = 'duct'
 material = 'air'
-evaluateFieldPoints = True
-evaluateAnalytic = True
-exportResults = True
-plotResults = True
-considerLosses = False
+locationVeloBC, locationAdmBC = 'front', 'end' # chose from front/end/right/left/bottom/top/all/none
+evaluateFieldPoints, fpGeometry = True, 'ductExtTriMesh_yPlane.stl' 
+exportResults, exportName = True, 'ductQuadLin_ExtY'
+evaluateAnalytic, anaCoord, anaLocation  = False, 0, 'right'
+plotResults, plotCoord, plotLocation = True, 0, 'right'
 
 ## FREQUENCY INDEPENDENT CONFIGURATION DATA ##
 
-conf = config("quad","interior")
+conf = config('quad','exterior')
 
 ## READ INPUT ##
 
 # import and check physical mesh, calc normals and tangentials
-contMesh = readMesh(testcase,conf['IntExt']) # returns dic
-#fpMesh = readMesh(fieldpoints,conf['IntExt']) # returns dic
+contMesh = readMesh(testcase,conf['IntExt'])
 
 # convert to discontinous mesh by mapping into parameter space
 discMesh = discMeshConversion(contMesh,conf['DiscAlpha']) # returns dic
@@ -55,9 +51,9 @@ discMesh = discMeshConversion(contMesh,conf['DiscAlpha']) # returns dic
 ## INITIALIZE SOLUTION MATRIZES ##
     
 # get indices for boundary conditions
-veloIdx,admIdx = get3DCartesianBoundaryIndices('front','end',discMesh['nodes'])
+veloIdx,admIdx = get3DCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discMesh['nodes'])
 
-# initialize solution arrays
+# initialize solution array
 p_array = np.zeros((discMesh['numNodes'],len(conf['freqList'])),dtype=complex)
 
 
@@ -66,20 +62,22 @@ for f in range(len(conf['freqList'])): # frequency loop
     print("Calculation of acoustic pressure at physical nodes  "+ str(conf['freqList'][f])+" Hz started!")
     
     ## MATERIAL PROPERTIES (PARTIALLY FREQUENCY DEPENDENT) ##
-    matConfig(conf,material,f,considerLosses)
+    
+    matConfig(conf,material,f)
     
     ## INITIALIZE  MATRIX ASSEMBLY ##
+    
     G,H,C0 = matrixAssembly(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],True)
 
-    ## BOUNDARY CONDITIONS ##
+    ## BOUNDARY CONDITIONS ## 
     
     # initialize Robin Boundary boundary condition # 
     vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
     Y = np.zeros((1,discMesh['numNodes']),dtype=float)
     
     # fill in vector entries
-    vs[veloIdx] = conf['vBC_x0'] # column vector for velocity
-    Y[0,admIdx] = conf['YBC_xMax'] # tbd: freq dependent Y| nodewise discretization | discuss diff to COMSOL/OpenBEM sol due to neg Y
+    vs[veloIdx] = conf['vBC'] # column vector for velocity
+    Y[0,admIdx] = conf['YBC'] 
     Y = np.diag(Y[0]) # diagonal matrix for admittance
 
     ## SOLVER ##
@@ -91,9 +89,11 @@ for f in range(len(conf['freqList'])): # frequency loop
     p = np.linalg.solve(A,b)
     
     ## SAVE RESULTS ##
+    
     p_array[:,f] = p[:,0]
     
     ## CHECKS ##
+    
     #row_sum = np.sum(H,axis=1) # Check for 0Hz: should be nearly 0 
     #p_abs = np.absolute(p) #Check: should be close to rho*c for Y=1/rho*c and 0 for standing wave at Y=0
     
@@ -104,17 +104,22 @@ for f in range(len(conf['freqList'])): # frequency loop
 
 if evaluateFieldPoints: 
        
-    # create grid of fielpoints (alternative: load FEM domain mesh)    
+    # create grid of fielpoints
+    
     # some manually created points
     #numFP, FPcoord = 4,np.array([0+0.01,0+0.01,0+0.01,1-0.01,0+0.01,0+0.01,2-0.01,0+0.01,0+0.01,3.4-0.01,0+0.01,0+0.01]).reshape(-1,3)
+    
     # sampled cartesian/spherical grid
     #numFP, FPcoord = create3DCartesianFieldPointGrid(conf,discMesh['nodes']) # default zero plane: z
     #numFP, FPcoord = create3DSphericalFieldPointGrid(0.5,78,1,2,conf['IntExt']) # inputs: radius,numRadialPts,numTangentialPts,zeroPlane
+    
     # use nodes of continous mesh or it prior calculated center nodes as field points
     #numFP, FPcoord = contMesh['numNodes'], contMesh['nodes'] # use continous element nodes as fieldpoints to visualize boundary solution
-    numFP, FPcoord = contMesh['numElements'],contMesh['elcenterpoint']
+    #numFP, FPcoord = contMesh['numElements'],contMesh['elcenterpoint']
+    
     # load extra mesh file for field points
-    #numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
+    fpMesh = readMesh(fpGeometry,conf['IntExt'])
+    numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
     
     # initialize solution array
     p_fp_array = np.zeros((numFP,len(conf['freqList'])),dtype=complex)
@@ -123,15 +128,18 @@ if evaluateFieldPoints:
     
         print("Calculation of acoustic pressure at field pointst for "+ str(conf['freqList'][f])+" Hz started!")
     
-        ## MATERIAL PROPERTIES (PARTIALLY FREQUENCY DEPENDENT) ##
-        matConfig(conf,material,f,considerLosses)
+        # frequency dependend material properties
+        matConfig(conf,material,f)
                  
         # initialize + calculate matrix entries
         g,h,c0 = matrixAssembly(conf,discMesh,contMesh,numFP,FPcoord,False)
                 
         # solver
         # BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
-        p_fp = (np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p))/c0.T 
+        p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p)
+        if np.all(np.abs(c0) > 10e-4): # does happen, if poorly clipped field point mesh contains points in- and outside domain
+            p_fp = p_fp/c0.T 
+        else: print("Due to some points in complementary domain no division by c0!")
         
         # save results
         p_fp_array[:,f] = p_fp[:,0]
@@ -145,7 +153,7 @@ else: p_fp_array = 0
 if evaluateAnalytic:  
 
     # get unique coord+according index for analytic validation
-    evalCoord, evalIdx = getUnique1DIndices (0,'right',discMesh['nodes']) # x coordinate
+    evalCoord, evalIdx = getUnique1DIndices (anaCoord,anaLocation,discMesh['nodes'])
     
      # initialize solution array
     p_analytic_array = np.zeros ((len(evalCoord),len(conf['freqList'])),dtype=complex)
@@ -154,10 +162,13 @@ if evaluateAnalytic:
     
         print("Calculation of analytic solution for "+ str(conf['freqList'][f])+" Hz started!")
    
-        ## MATERIAL PROPERTIES (PARTIALLY FREQUENCY DEPENDENT) ##
-        matConfig(conf,material,f,considerLosses)
+        # frequency dependend material properties
+        matConfig(conf,material,f)
         
+        # calculate analytic acoustic sound pressure
         p_analytic = planeWave1Dduct(conf,evalCoord)
+        
+        # save results
         p_analytic_array[:,f] = p_analytic[:,0]
         
         print("Calculation of analytic solution for "+ str(conf['freqList'][f])+" Hz successful!")  
@@ -168,7 +179,7 @@ else: p_analytic_array = 0
 if plotResults:
     
     # get unique coord+according index for plotting
-    evalCoord, evalIdx = getUnique1DIndices (0,'right',discMesh['nodes']) # x coordinate
+    evalCoord, evalIdx = getUnique1DIndices (plotCoord,plotLocation,discMesh['nodes']) # x coordinate
     
     # duct specific
     linePlotDuct(conf,evalCoord,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
@@ -186,8 +197,8 @@ if plotResults:
 
 if exportResults:
     #vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName)
-    #vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,exportName)
-    vtkExport_CellBoundaryValues(contMesh,p_fp_array,exportName)
+    vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,exportName)
+    #vtkExport_CellBoundaryValues(contMesh,p_fp_array,exportName)
 
 #if __name__ == "__main__": # to call from terminal with arguments  (only possible if script is built of functions)
 #    import sys
