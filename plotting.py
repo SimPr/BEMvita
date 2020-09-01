@@ -8,21 +8,21 @@ Created on Tue Apr 21 15:59:53 2020
 from configurationFunctions import evaluateModelDimensions
 import numpy as np
 from matplotlib import pyplot
-from mpl_toolkits.mplot3d import Axes3D
+#from mpl_toolkits.mplot3d import Axes3D
 from matplotlib import cm
 #import seaborn as sns
 
-def linePlotDuct(conf,evalx,idx,FPcoord,p_array,p_analytic_array,p_fp_array,evalFP):
+def linePlotDuct(conf,evalx,idx,FPcoord,p_array,p_analytic_array,p_fp_array):
     """
     Plot real, imaginary and absolute acoustic pressure along x direction for all considered frequencies.
-    Plot boundary values, and, if calculated, analytical results.
+    Plot boundary values, and, if calculated, field point and analytical results.
     """
     
     # 2D line plot for all frequencies 
     figName = 'Acoustic pressure for ' + str(conf['freqList']) + 'Hz at boundary'
     pyplot.plot(evalx,p_array[idx,:].real,'r',evalx,p_array[idx,:].imag,'b',evalx,np.absolute(p_array[idx,:]),'g')
     if np.all(p_analytic_array): pyplot.plot(evalx,p_analytic_array.real,'ro',evalx,p_analytic_array.imag,'bo',evalx,np.absolute(p_analytic_array),'go')
-    if evalFP: pyplot.plot(FPcoord[:,0],p_fp_array.real,'rx',FPcoord[:,0],p_fp_array.imag,'bx')
+    if np.all(p_fp_array):  pyplot.plot(FPcoord[:,0],p_fp_array.real,'rx',FPcoord[:,0],p_fp_array.imag,'bx')
     pyplot.xlabel('duct length x [m]')
     pyplot.ylabel('acoustic pressure pa [Pa]')
     pyplot.title(figName)                                               
@@ -69,22 +69,14 @@ def contourPlotDuct(conf,freq,evalx,idx,y_vec,p_array):
     
 def gridPlotFPDuct(conf,FPcoord,fIdx,p_fp_array,discCoord):
     """
+    Plot coordinates of 2D field point grid in x/y direction.
     Plot real, imaginary and absolute acoustic pressure along x direction for one frequency.
-    Plot fieldpoint values as contourplot in interior/exterior domain
     """
-    #remainingIdx = np.where(np.array([0,1,2]) != zeroPlane)[0]
-    #FPcoord = np.concatenate(([FPcoord3D[remainingIdx[0],:]],[FPcoord3D[remainingIdx[1],:]]), axis=0).T
-    
     xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
     
     zPos = (zMinMax[0]+zMinMax[1])/2
     curFreq = conf['freqList'][fIdx]
     fs = 16
-    
-    # reshape into meshgrid format
-    xx = FPcoord[:,0].reshape(len(np.unique(FPcoord[:,0])),-1)
-    yy = FPcoord[:,1].reshape(len(np.unique(FPcoord[:,0])),-1)
-    pFP = p_fp_array[:,fIdx].reshape(len(np.unique(FPcoord[:,0])),-1)
     
     # FP coord and values
     figA, (axA, axB) = pyplot.subplots(nrows=2, figsize=(16, 9))
@@ -104,6 +96,23 @@ def gridPlotFPDuct(conf,FPcoord,fIdx,p_fp_array,discCoord):
     #axB.set_ylim(np.min((p_fp_array[:,fIdx].real.min(),p_fp_array[:,fIdx].imag.min())), np.max((p_fp_array[:,fIdx].real.max(),p_fp_array[:,fIdx].imag.max())))
     pyplot.subplots_adjust(hspace=0.5)
     pyplot.show()
+
+def contour2DPlotFPDuct(conf,FPcoord,fIdx,p_fp_array,discCoord):
+    """
+    Plot real, imaginary and absolute acoustic pressure along x/y direction for one frequency.
+    Plot values of 2D fieldpoint grid in interior/exterior domain as interpolated contourplot
+    """
+    
+    xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
+    
+    zPos = (zMinMax[0]+zMinMax[1])/2
+    curFreq = conf['freqList'][fIdx]
+    fs = 16
+    
+    # reshape into meshgrid format
+    xx = FPcoord[:,0].reshape(len(np.unique(FPcoord[:,0])),-1)
+    yy = FPcoord[:,1].reshape(len(np.unique(FPcoord[:,0])),-1)
+    pFP = p_fp_array[:,fIdx].reshape(len(np.unique(FPcoord[:,0])),-1)
     
     # 2D contourplot
     fig, (ax1, ax2, ax3) = pyplot.subplots(nrows=3, figsize=(16, 9))
@@ -124,6 +133,24 @@ def gridPlotFPDuct(conf,FPcoord,fIdx,p_fp_array,discCoord):
     #[i.set_ylim(yy.min(), yy.max()) for i in [ax1,ax2,ax3]]
     #pyplot.subplots_adjust(hspace=0.5)
     pyplot.show()
+
+def contour3DPlotFPDuct(conf,FPcoord,fIdx,p_fp_array,discCoord): 
+    """
+    Plot real, imaginary and absolute acoustic pressure along x/y direction for one frequency.
+    Plot values of 2D fieldpoint grid in interior/exterior domain as interpolated contourplot 
+    with acoustic pressure as 3rd dimension.
+    """
+    
+    xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
+    
+    zPos = (zMinMax[0]+zMinMax[1])/2
+    curFreq = conf['freqList'][fIdx]
+    fs = 16
+    
+    # reshape into meshgrid format
+    xx = FPcoord[:,0].reshape(len(np.unique(FPcoord[:,0])),-1)
+    yy = FPcoord[:,1].reshape(len(np.unique(FPcoord[:,0])),-1)
+    pFP = p_fp_array[:,fIdx].reshape(len(np.unique(FPcoord[:,0])),-1)
     
     # 3D contourplot (3rd dimension given by pressure value)
     fig = pyplot.figure(figsize=(16, 9))
@@ -145,11 +172,37 @@ def gridPlotFPDuct(conf,FPcoord,fIdx,p_fp_array,discCoord):
     pyplot.show()
     
     
-def gridPlotFPSphere(conf,FPcoord3D,fIdx,p_fp_array,zeroPlane,discCoord):
+def coordPlotFPSphere(conf,FPcoord3D,p_fp_array,zeroPlane,discCoord):
     """
-    Plot real, imaginary and absolute acoustic pressure along x direction for one frequency.
-    Plot fieldpoint values as contourplot in interior/exterior domain
+    Plot coordinates of 2D field point grid. 3rd constant direction (zeroPlane) 
+    will be determined.
     """
+
+    remainingIdx = np.where(np.array([0,1,2]) != zeroPlane)[0]
+    FPcoord = np.concatenate(([FPcoord3D[remainingIdx[0],:]],[FPcoord3D[remainingIdx[1],:]]), axis=0).T
+    
+    xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
+    
+    coords = ['x','y','z']
+    zPos = 0
+    fs = 16
+    
+    # 2D FP coord
+    figA, (axA) = pyplot.subplots(nrows=1, figsize=(9, 9))
+    axA.plot(FPcoord[:,0],FPcoord[:,1],'rx')
+    axA.set_title('field point coordinates ('+coords[zeroPlane]+'='+str(zPos)+'m)',fontsize = fs)
+    axA.grid(which='major', axis='both')
+    axA.set_xlabel(coords[remainingIdx[0]]+' coordinate [m]',fontsize = fs)
+    axA.set_ylabel(coords[remainingIdx[1]]+' coordinate [m]',fontsize = fs)
+    pyplot.show()    
+
+def valuePlotFPSphere(conf,FPcoord3D,fIdx,p_fp_array,zeroPlane,discCoord):
+    """
+    Plot real, imaginary and absolute acoustic pressure for one frequency.
+    3rd constant direction (zeroPlane) will be determined.
+    Only works if fieldpoints are alligned (e.g. along radial line).
+    """
+    
     remainingIdx = np.where(np.array([0,1,2]) != zeroPlane)[0]
     FPcoord = np.concatenate(([FPcoord3D[remainingIdx[0],:]],[FPcoord3D[remainingIdx[1],:]]), axis=0).T
     
@@ -160,20 +213,6 @@ def gridPlotFPSphere(conf,FPcoord3D,fIdx,p_fp_array,zeroPlane,discCoord):
     curFreq = conf['freqList'][fIdx]
     fs = 16
     
-    # reshape into meshgrid format (doesn't work for handmade fieldpoints
-    xx = FPcoord[:,0]#.reshape(len(np.unique(FPcoord[:,0])),-1)
-    yy = FPcoord[:,1]#.reshape(len(np.unique(FPcoord[:,0])),-1)
-    pFP = p_fp_array[:,fIdx]#.reshape(len(np.unique(FPcoord[:,0])),-1)
-    
-    # 2D FP coord
-    figA, (axA) = pyplot.subplots(nrows=1, figsize=(9, 9))
-    axA.plot(FPcoord[:,0],FPcoord[:,1],'rx')
-    axA.set_title('field point coordinates ('+coords[zeroPlane]+'='+str(zPos)+'m)',fontsize = fs)
-    axA.grid(which='major', axis='both')
-    axA.set_xlabel(coords[remainingIdx[0]]+' coordinate [m]',fontsize = fs)
-    axA.set_ylabel(coords[remainingIdx[1]]+' coordinate [m]',fontsize = fs)
-    pyplot.show()    
-    
     # 2D FP values
     figB, (axB) = pyplot.subplots(nrows=1, figsize=(9, 9))
     axB.plot(FPcoord[:,0],p_fp_array[:,fIdx].real,'xr')
@@ -183,17 +222,36 @@ def gridPlotFPSphere(conf,FPcoord3D,fIdx,p_fp_array,zeroPlane,discCoord):
     axB.set_ylabel('acoustic pressure [Pa]',fontsize = fs)
     axB.legend(['real(pa)', 'imag(pa)'])
     pyplot.show()  
+
+def triSurf3DPlotFPSphere(conf,FPcoord3D,fIdx,p_fp_array,zeroPlane,discCoord):
+    """
+    Plot real, imaginary and absolute acoustic pressure for one frequency.
+    3rd constant direction (zeroPlane) will be determined.
+    Plot values of 2D fieldpoint grid in interior/exterior domain as interpolated contourplot 
+    of (tri_surf) with acoustic pressure as 3rd dimension.
+    """
+    
+    remainingIdx = np.where(np.array([0,1,2]) != zeroPlane)[0]
+    FPcoord = np.concatenate(([FPcoord3D[remainingIdx[0],:]],[FPcoord3D[remainingIdx[1],:]]), axis=0).T
+    
+    xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
+    
+    coords = ['x','y','z']
+    zPos = 0
+    curFreq = conf['freqList'][fIdx]
+    fs = 16
+    pFP = p_fp_array[:,fIdx]
     
     # 3D contourplot (3rd dimension given by pressure value)
     fig = pyplot.figure(figsize=(16, 9))
     ax = fig.add_subplot(111, projection='3d')  
     #ax.set_proj_type('ortho')   
-    ax.plot_trisurf(xx, yy, pFP.real, cmap=cm.jet, linewidth=0.1)
+    ax.plot_trisurf(FPcoord[:,0], FPcoord[:,1], pFP.real, cmap=cm.jet, linewidth=0.1)
     ax.set_title('real and imag acoustic pressure for ' + str(curFreq) + 'Hz at field points inside domain ('+coords[zeroPlane]+'='+str(zPos)+'m)',fontsize = fs)
     ax.set_xlabel(coords[remainingIdx[0]]+' coordinate [m]',fontsize = fs)
     ax.set_ylabel(coords[remainingIdx[1]]+' coordinate [m]',fontsize = fs)
     ax.set_zlabel('acoustic pressure [Pa]',fontsize = fs)     
-    ax.view_init(90, 0)
+    # ax.view_init(90, 0) to get top view
     pyplot.show()
 
 

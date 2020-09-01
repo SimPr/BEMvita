@@ -254,3 +254,45 @@ def singularIntegration(contMesh,discMesh,conf,cpCoord,el,DOF):
                 c_el -= -1/(4*np.pi*r**2)*r_gradnGP*Jdet*weight*JdetTri
 
     return g_el,h_el,c_el
+
+def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing):
+        
+        sk = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
+        
+        ## INITIALIZE ##
+        G = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential
+        H = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential
+        c0 = np.zeros((1,numCollocFieldPoints),dtype=float) # intialize integral free term for every cp
+        #countSing = 0 # counter to check total number of regular/singular integrations
+        #countReg = 0
+    
+        ## MATRIX ASSEMBLY ##
+        for p in range(numCollocFieldPoints): # collocation/field point loop
+            for el in range(discMesh['numElements']): # element loop
+            
+                pCoord = pointsCoord[p,:] # collocation/field point coordinates
+                
+                # singularity check
+                if performSing: isSingular,DOF = singularityCheck(discMesh,el,p) # for field point analysis only regular integration
+                else: isSingular = False
+                        
+                # ... choose then the relevant integration technique *tbd: near singularity treatment)
+                if isSingular:
+                    # singular integration via polar coordinate transformation
+                    g_el,h_el,c_el = singularIntegration(contMesh,discMesh,conf,pCoord,el,DOF)
+                    #countSing += 1
+                else:
+                    # regular Gauss integration
+                    g_el,h_el,c_el = regularIntegration(contMesh,discMesh,conf,pCoord,el)
+                    #countReg += 1
+                
+                # fill matrices with element vectors
+                G[p,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = sk*g_el.T
+                H[p,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = h_el.T
+                c0[0,p] += c_el # sum up integral free term for every cp over all elements (=1/0/0.5 inside domain/outside domain/on boundary)
+                
+            if conf['IntExt'] == -1: c0[0,p] = 1+c0[0,p] # complementary for exterior problems
+            outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(p+1) + '/' + str(numCollocFieldPoints) + '): c0 =' + str(np.round(c0[0,p],8))
+            print(outputMsgC0) # output message to check singularity
+            
+        return G,H,c0 #,countSing,countReg
