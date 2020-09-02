@@ -94,7 +94,6 @@ def create3DCartesianFieldPointGrid(conf,discCoord):
     return numFP, FPcoord
 
 
-
 def create3DSphericalFieldPointGrid(R,numRadialPts,numTangentialPts,zeroPlane,intExt):
     
     # calculate angle spacing inside the sphere

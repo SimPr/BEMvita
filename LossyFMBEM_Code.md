@@ -116,6 +116,8 @@ Marburg/Kaltenbacher 2018
 
   <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200901115549817.png" alt="image-20200901115549817" style="zoom:50%;" />
 
+- why row sum should be nearly 0 for 100 Hz? (only for duct?)
+
 ## To be done:
 
 - ##translate tri duct mesh into same origin as quad mesh

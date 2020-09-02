@@ -20,7 +20,7 @@ from configurationFunctions import create3DCartesianFieldPointGrid, create3DSphe
 from readInput import readMesh, discMeshConversion
 from kernel import matrixAssembly
 from analytic import planeWave1Dduct
-from plotting import linePlotDuct, contourPlotDuct, gridPlotFPDuct,contour2DPlotFPDuct,contour3DPlotFPDuct, coordPlotFPSphere, valuePlotFPSphere, triSurf3DPlotFPSphere
+from plotting import linePlotDuct, contourPlotDuct, gridPlotFPDuct,contour2DPlotFPDuct,contour3DPlotFPDuct, coordPlotFP, valuePlotFP, triSurf3DPlotFP
 from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues
 
 import numpy as np
@@ -28,6 +28,7 @@ import numpy as np
 
 # PREPROCESSING #
 
+# main options
 testcase = 'ductQuadMeshLin.msh'
 material = 'air'
 locationVeloBC, locationAdmBC = 'front', 'end' # chose from front/end/right/left/bottom/top/all/none
@@ -36,42 +37,34 @@ exportResults, exportName = True, 'ductQuadLin_ExtY'
 evaluateAnalytic, anaCoord, anaLocation  = False, 0, 'right'
 plotResults, plotCoord, plotLocation = True, 0, 'right'
 
-## FREQUENCY INDEPENDENT CONFIGURATION DATA ##
-
+# load frequency independend configuration data
 conf = config('quad','exterior')
-
-## READ INPUT ##
 
 # import and check physical mesh, calc normals and tangentials
 contMesh = readMesh(testcase,conf['IntExt'])
 
 # convert to discontinous mesh by mapping into parameter space
 discMesh = discMeshConversion(contMesh,conf['DiscAlpha']) # returns dic
-
-## INITIALIZE SOLUTION MATRIZES ##
-    
+ 
 # get indices for boundary conditions
 veloIdx,admIdx = get3DCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discMesh['nodes'])
 
 # initialize solution array
 p_array = np.zeros((discMesh['numNodes'],len(conf['freqList'])),dtype=complex)
 
+# PROCESSING #
 
 for f in range(len(conf['freqList'])): # frequency loop
 
     print("Calculation of acoustic pressure at physical nodes  "+ str(conf['freqList'][f])+" Hz started!")
     
-    ## MATERIAL PROPERTIES (PARTIALLY FREQUENCY DEPENDENT) ##
-    
+    # load material data (partially frequency dependend)
     matConfig(conf,material,f)
     
-    ## INITIALIZE  MATRIX ASSEMBLY ##
-    
+    # initialize, calculate and assemble global system matrices
     G,H,C0 = matrixAssembly(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],True)
 
-    ## BOUNDARY CONDITIONS ## 
-    
-    # initialize Robin Boundary boundary condition # 
+    # initialize Robin boundary condition 
     vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
     Y = np.zeros((1,discMesh['numNodes']),dtype=float)
     
@@ -79,28 +72,24 @@ for f in range(len(conf['freqList'])): # frequency loop
     vs[veloIdx] = conf['vBC'] # column vector for velocity
     Y[0,admIdx] = conf['YBC'] 
     Y = np.diag(Y[0]) # diagonal matrix for admittance
-
-    ## SOLVER ##
     
-    # BEM equation: (H-GY)p = Gvs
+    # solve BEM equation: (H-GY)p = Gvs
     H += np.diag(C0[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
     b = np.matmul(G,vs) # multiplication (otherwise elementwise)
     A = H - np.matmul(G,Y)
     p = np.linalg.solve(A,b)
     
-    ## SAVE RESULTS ##
-    
+    # save results
     p_array[:,f] = p[:,0]
     
-    ## CHECKS ##
-    
-    #row_sum = np.sum(H,axis=1) # Check for 0Hz: should be nearly 0 
-    #p_abs = np.absolute(p) #Check: should be close to rho*c for Y=1/rho*c and 0 for standing wave at Y=0
+    # checks (duct specific)
+    #row_sum = np.sum(H,axis=1) # should be nearly 0 for 0Hz
+    #p_abs = np.absolute(p) # should be close to rho*c for Y=1/rho*c and 0 for standing wave at Y=0
     
     print("Calculation of acoustic pressure at physical nodes  "+ str(conf['freqList'][f])+" Hz successful!")
  
 
-## FIELD POINT EVALUATION ## 
+# FIELD POINT EVALUATION # 
 
 if evaluateFieldPoints: 
        
@@ -128,16 +117,15 @@ if evaluateFieldPoints:
     
         print("Calculation of acoustic pressure at field pointst for "+ str(conf['freqList'][f])+" Hz started!")
     
-        # frequency dependend material properties
+        # load material data (partially frequency dependend)
         matConfig(conf,material,f)
                  
-        # initialize + calculate matrix entries
+        # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
         g,h,c0 = matrixAssembly(conf,discMesh,contMesh,numFP,FPcoord,False)
                 
-        # solver
-        # BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
+        # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
         p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p)
-        if np.all(np.abs(c0) > 10e-4): # does happen, if poorly clipped field point mesh contains points in- and outside domain
+        if np.all(np.abs(c0) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
             p_fp = p_fp/c0.T 
         else: print("Due to some points in complementary domain no division by c0!")
         
@@ -145,14 +133,15 @@ if evaluateFieldPoints:
         p_fp_array[:,f] = p_fp[:,0]
         
         print("Calculation of acoustic pressure at field pointst for "+ str(conf['freqList'][f])+" Hz successful!")
-else: p_fp_array = 0
+
+else: p_fp_array = 0 # define solution array anyways to avoid errors in plotting calls
    
     
-## VALIDATION ##
+# ANALYTIC VALIDATION #
 
 if evaluateAnalytic:  
 
-    # get unique coord+according index for analytic validation
+    # get unique coordinate and according index for analytic validation
     evalCoord, evalIdx = getUnique1DIndices (anaCoord,anaLocation,discMesh['nodes'])
     
      # initialize solution array
@@ -162,7 +151,7 @@ if evaluateAnalytic:
     
         print("Calculation of analytic solution for "+ str(conf['freqList'][f])+" Hz started!")
    
-        # frequency dependend material properties
+        # load material data (partially frequency dependend)
         matConfig(conf,material,f)
         
         # calculate analytic acoustic sound pressure
@@ -172,26 +161,27 @@ if evaluateAnalytic:
         p_analytic_array[:,f] = p_analytic[:,0]
         
         print("Calculation of analytic solution for "+ str(conf['freqList'][f])+" Hz successful!")  
-else: p_analytic_array = 0
+
+else: p_analytic_array = 0 # define solution array anyways to avoid errors in plotting calls
     
 # POSTPROCESSING #
 
 if plotResults:
     
-    # get unique coord+according index for plotting
+    # get unique coordinate and according index for plotting
     evalCoord, evalIdx = getUnique1DIndices (plotCoord,plotLocation,discMesh['nodes']) # x coordinate
     
-    # duct specific
+    # plotting calls (duct specific)
     linePlotDuct(conf,evalCoord,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
-    contourPlotDuct(conf,f,evalCoord,evalIdx,np.linspace(0.0, 0.2, 10),p_array)
-    gridPlotFPDuct(conf,FPcoord,f,p_fp_array,discMesh['nodes'])
-    contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array,discMesh['nodes'])
-    contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array,discMesh['nodes'])
+    contourPlotDuct(conf,f,evalCoord,evalIdx,10,p_array,discMesh['nodes'])
+    #gridPlotFPDuct(conf,FPcoord,f,p_fp_array,discMesh['nodes'])
+    #contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array,discMesh['nodes'])
+    #contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array,discMesh['nodes'])
     
-    # sphere specific
-    #coordPlotFPSphere(conf,FPcoord.T,p_fp_array,2,discMesh['nodes'])
-    #valuePlotFPSphere(conf,FPcoord.T,f,p_fp_array,2,discMesh['nodes'])
-    #triSurf3DPlotFPSphere(conf,FPcoord.T,f,p_fp_array,2,discMesh['nodes'])
+    # plotting calls (works for sphere and duct)
+    coordPlotFP(conf,FPcoord.T,p_fp_array,1,discMesh['nodes'])
+    valuePlotFP(conf,FPcoord.T,f,p_fp_array,1,discMesh['nodes'])
+    triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array,1,discMesh['nodes'],90)
 
 # EXPORT #
 

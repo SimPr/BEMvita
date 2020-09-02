@@ -29,12 +29,14 @@ def linePlotDuct(conf,evalx,idx,FPcoord,p_array,p_analytic_array,p_fp_array):
     pyplot.show()
 
     
-def contourPlotDuct(conf,freq,evalx,idx,y_vec,p_array):
+def contourPlotDuct(conf,freq,evalx,idx,samplePoints,p_array,discCoord):
     """
     Plot real, imaginary and absolute acoustic pressure along x direction for one frequency.
     Plot boundary values as contourplot inside domain by interpolating in y direction
     """
-
+    xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
+    y_vec = np.linspace(yMinMax[0], yMinMax[1], samplePoints)
+    
     curFreq = conf['freqList'][freq]
     fig, (ax1, ax2, ax3) = pyplot.subplots(nrows=3, figsize=(16, 9))
     fs = 16
@@ -172,7 +174,7 @@ def contour3DPlotFPDuct(conf,FPcoord,fIdx,p_fp_array,discCoord):
     pyplot.show()
     
     
-def coordPlotFPSphere(conf,FPcoord3D,p_fp_array,zeroPlane,discCoord):
+def coordPlotFP(conf,FPcoord3D,p_fp_array,zeroPlane,discCoord):
     """
     Plot coordinates of 2D field point grid. 3rd constant direction (zeroPlane) 
     will be determined.
@@ -196,7 +198,7 @@ def coordPlotFPSphere(conf,FPcoord3D,p_fp_array,zeroPlane,discCoord):
     axA.set_ylabel(coords[remainingIdx[1]]+' coordinate [m]',fontsize = fs)
     pyplot.show()    
 
-def valuePlotFPSphere(conf,FPcoord3D,fIdx,p_fp_array,zeroPlane,discCoord):
+def valuePlotFP(conf,FPcoord3D,fIdx,p_fp_array,zeroPlane,discCoord):
     """
     Plot real, imaginary and absolute acoustic pressure for one frequency.
     3rd constant direction (zeroPlane) will be determined.
@@ -223,7 +225,7 @@ def valuePlotFPSphere(conf,FPcoord3D,fIdx,p_fp_array,zeroPlane,discCoord):
     axB.legend(['real(pa)', 'imag(pa)'])
     pyplot.show()  
 
-def triSurf3DPlotFPSphere(conf,FPcoord3D,fIdx,p_fp_array,zeroPlane,discCoord):
+def triSurf3DPlotFP(conf,FPcoord3D,fIdx,p_fp_array,zeroPlane,discCoord,view):
     """
     Plot real, imaginary and absolute acoustic pressure for one frequency.
     3rd constant direction (zeroPlane) will be determined.
@@ -246,12 +248,12 @@ def triSurf3DPlotFPSphere(conf,FPcoord3D,fIdx,p_fp_array,zeroPlane,discCoord):
     fig = pyplot.figure(figsize=(16, 9))
     ax = fig.add_subplot(111, projection='3d')  
     #ax.set_proj_type('ortho')   
-    ax.plot_trisurf(FPcoord[:,0], FPcoord[:,1], pFP.real, cmap=cm.jet, linewidth=0.1)
-    ax.set_title('real and imag acoustic pressure for ' + str(curFreq) + 'Hz at field points inside domain ('+coords[zeroPlane]+'='+str(zPos)+'m)',fontsize = fs)
+    ax.plot_trisurf(FPcoord[:,0], FPcoord[:,1], pFP.imag, cmap=cm.jet, linewidth=0.1)
+    ax.set_title('imag acoustic pressure for ' + str(curFreq) + 'Hz at field points inside domain ('+coords[zeroPlane]+'='+str(zPos)+'m)',fontsize = fs)
     ax.set_xlabel(coords[remainingIdx[0]]+' coordinate [m]',fontsize = fs)
     ax.set_ylabel(coords[remainingIdx[1]]+' coordinate [m]',fontsize = fs)
     ax.set_zlabel('acoustic pressure [Pa]',fontsize = fs)     
-    # ax.view_init(90, 0) to get top view
+    ax.view_init(90, view) #to get top view
     pyplot.show()
 
 
