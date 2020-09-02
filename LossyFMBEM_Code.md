@@ -118,7 +118,7 @@ Marburg/Kaltenbacher 2018
 
 - why row sum should be nearly 0 for 100 Hz? (only for duct?)
 
-## To be done:
+## To do:
 
 - ##translate tri duct mesh into same origin as quad mesh
 - ##implement mesh check (e.g. trimesh library) to check for holes and fieldpoints, which are outside considered domain >> adapt fieldpoint calculation (p_fp/c0 not possible if c0 at some nodes ~0)
@@ -135,7 +135,7 @@ Marburg/Kaltenbacher 2018
 
   <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/sphereExt100Hz01mPs_lineFP.png" alt="sphereExt100Hz01mPs_lineFP" style="zoom: 67%;" />
 
-- ##add zeroPlane option to duct plotting routines
+- ##add zeroPlane option to duct plotting routines (partially done by using sphere plotting routines)
 
 - ##source term integration
 
@@ -154,6 +154,10 @@ Marburg/Kaltenbacher 2018
 - nodewise discretization of Y
 
 - ##extract domains for boundary conditions from input mesh
+
+- include handling of different element types
+
+- ##enable combining options from "right/left/top..." (#np.concatenate((rBid,lBid,fBid,eBid,bBid,tBid)))
 
 - convergence study fo duct and sphere compared to analytical solution for boundary and domain values (FEM 3D mesh as fieldpoints) (accuracy should increase according to computational effort depending on DOFs)
 

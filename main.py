@@ -11,7 +11,7 @@ Major changes to be made depending on application:
     evaluateFieldPoints, fieldpoint mesh file, disable/enable according fieldpoint sampling strategy
     exportResults, exportName, disable/enable according export function
     evaluateAnalytic, unique coordinate direction for evaluation, disable/enable according analytic function
-    plotResults, unique coordinate direction for plotting, disable/enable according plotting function
+    plotResults, unique coordinate direction for plotting, disable/enable according plotting function, constant plane in plot mesh
     config("tri"/"quad,"interior"/"exterior")     
 """
 
@@ -35,7 +35,7 @@ locationVeloBC, locationAdmBC = 'front', 'end' # chose from front/end/right/left
 evaluateFieldPoints, fpGeometry = True, 'ductExtTriMesh_yPlane.stl' 
 exportResults, exportName = True, 'ductQuadLin_ExtY'
 evaluateAnalytic, anaCoord, anaLocation  = False, 0, 'right'
-plotResults, plotCoord, plotLocation = True, 0, 'right'
+plotResults, plotCoord, plotLocation, zeroPlane = True, 0, 'right', 1
 
 # load frequency independend configuration data
 conf = config('quad','exterior')
@@ -173,15 +173,15 @@ if plotResults:
     
     # plotting calls (duct specific)
     linePlotDuct(conf,evalCoord,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
-    contourPlotDuct(conf,f,evalCoord,evalIdx,10,p_array,discMesh['nodes'])
-    #gridPlotFPDuct(conf,FPcoord,f,p_fp_array,discMesh['nodes'])
-    #contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array,discMesh['nodes'])
-    #contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array,discMesh['nodes'])
+    contourPlotDuct(conf,f,evalCoord,evalIdx,20,p_array,discMesh['nodes'])
+    gridPlotFPDuct(conf,FPcoord,f,p_fp_array,discMesh['nodes'])
+    contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array,discMesh['nodes'])
+    contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array,discMesh['nodes'])
     
-    # plotting calls (works for sphere and duct)
-    coordPlotFP(conf,FPcoord.T,p_fp_array,1,discMesh['nodes'])
-    valuePlotFP(conf,FPcoord.T,f,p_fp_array,1,discMesh['nodes'])
-    triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array,1,discMesh['nodes'],90)
+    # plotting calls (works for sphere and duct)    
+    coordPlotFP(conf,FPcoord.T,p_fp_array,zeroPlane,discMesh['nodes'])
+    valuePlotFP(conf,FPcoord.T,f,p_fp_array,zeroPlane,discMesh['nodes'])
+    triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,zeroPlane,discMesh['nodes'],-45)
 
 # EXPORT #
 

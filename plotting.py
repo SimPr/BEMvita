@@ -111,30 +111,33 @@ def contour2DPlotFPDuct(conf,FPcoord,fIdx,p_fp_array,discCoord):
     curFreq = conf['freqList'][fIdx]
     fs = 16
     
-    # reshape into meshgrid format
-    xx = FPcoord[:,0].reshape(len(np.unique(FPcoord[:,0])),-1)
-    yy = FPcoord[:,1].reshape(len(np.unique(FPcoord[:,0])),-1)
-    pFP = p_fp_array[:,fIdx].reshape(len(np.unique(FPcoord[:,0])),-1)
-    
-    # 2D contourplot
-    fig, (ax1, ax2, ax3) = pyplot.subplots(nrows=3, figsize=(16, 9))
-    cntr1 = ax1.contourf(xx,yy,pFP.real,cmap='seismic')
-    fig.colorbar(cntr1, ax=ax1)
-    ax1.set_ylabel('duct height [m]',fontsize = fs)
-    ax1.set_title('acoustic pressure for ' + str(curFreq) + 'Hz at field points inside domain (z='+str(zPos)+'m) ...real part [Pa]',fontsize = fs)
-    cntr2 = ax2.contourf(xx,yy,pFP.imag,cmap='seismic')
-    fig.colorbar(cntr2, ax=ax2)
-    ax2.set_ylabel('duct height [m]',fontsize = fs)
-    ax2.set_title('... imaginary part [Pa]',fontsize = fs)
-    cntr3 = ax3.contourf(xx,yy,np.absolute(pFP),cmap='seismic')
-    fig.colorbar(cntr3, ax=ax3)
-    ax3.set_title('... absolute value [Pa]',fontsize = fs)
-    ax3.set_xlabel('duct length [m]',fontsize = fs)
-    ax3.set_ylabel('duct height [m]',fontsize = fs)
-    #[i.set_xlim(xx.min(), xx.max()) for i in [ax1,ax2,ax3]]
-    #[i.set_ylim(yy.min(), yy.max()) for i in [ax1,ax2,ax3]]
-    #pyplot.subplots_adjust(hspace=0.5)
-    pyplot.show()
+    try:
+        # reshape into meshgrid format
+        xx = FPcoord[:,0].reshape(len(np.unique(FPcoord[:,0])),-1)
+        yy = FPcoord[:,1].reshape(len(np.unique(FPcoord[:,0])),-1)
+        pFP = p_fp_array[:,fIdx].reshape(len(np.unique(FPcoord[:,0])),-1)
+        
+        # 2D contourplot
+        fig, (ax1, ax2, ax3) = pyplot.subplots(nrows=3, figsize=(16, 9))
+        cntr1 = ax1.contourf(xx,yy,pFP.real,cmap='seismic')
+        fig.colorbar(cntr1, ax=ax1)
+        ax1.set_ylabel('duct height [m]',fontsize = fs)
+        ax1.set_title('acoustic pressure for ' + str(curFreq) + 'Hz at field points inside domain (z='+str(zPos)+'m) ...real part [Pa]',fontsize = fs)
+        cntr2 = ax2.contourf(xx,yy,pFP.imag,cmap='seismic')
+        fig.colorbar(cntr2, ax=ax2)
+        ax2.set_ylabel('duct height [m]',fontsize = fs)
+        ax2.set_title('... imaginary part [Pa]',fontsize = fs)
+        cntr3 = ax3.contourf(xx,yy,np.absolute(pFP),cmap='seismic')
+        fig.colorbar(cntr3, ax=ax3)
+        ax3.set_title('... absolute value [Pa]',fontsize = fs)
+        ax3.set_xlabel('duct length [m]',fontsize = fs)
+        ax3.set_ylabel('duct height [m]',fontsize = fs)
+        #[i.set_xlim(xx.min(), xx.max()) for i in [ax1,ax2,ax3]]
+        #[i.set_ylim(yy.min(), yy.max()) for i in [ax1,ax2,ax3]]
+        #pyplot.subplots_adjust(hspace=0.5)
+        pyplot.show()
+    except ValueError:
+        print("Coudn't execute contour2DPlotFPDuct!")
 
 def contour3DPlotFPDuct(conf,FPcoord,fIdx,p_fp_array,discCoord): 
     """
@@ -149,30 +152,32 @@ def contour3DPlotFPDuct(conf,FPcoord,fIdx,p_fp_array,discCoord):
     curFreq = conf['freqList'][fIdx]
     fs = 16
     
-    # reshape into meshgrid format
-    xx = FPcoord[:,0].reshape(len(np.unique(FPcoord[:,0])),-1)
-    yy = FPcoord[:,1].reshape(len(np.unique(FPcoord[:,0])),-1)
-    pFP = p_fp_array[:,fIdx].reshape(len(np.unique(FPcoord[:,0])),-1)
-    
-    # 3D contourplot (3rd dimension given by pressure value)
-    fig = pyplot.figure(figsize=(16, 9))
-    ax = pyplot.axes(projection='3d')
-    
-    norm = pyplot.Normalize(pFP.real.min(), pFP.real.max())  # Normalize to [0,1]
-    colors = cm.viridis(norm(pFP.real))
-    rcount, ccount, _ = colors.shape
-    surf = ax.plot_surface(xx, yy,pFP.real, rcount=rcount, ccount=ccount,
-                       facecolors=colors, shade=False)
-    surf.set_facecolor((.2,.2,.2,.2))
-    surf2 = ax.plot_surface(xx, yy,pFP.imag,cmap='viridis', rstride=1, cstride=1, shade=True,
-                   linewidth=20., antialiased=False)
-    ax.set_title('real and imag acoustic pressure for ' + str(curFreq) + 'Hz at field points inside domain (z='+str(zPos)+'m)',fontsize = fs)
-    ax.set_xlabel('duct length [m]',fontsize = fs)
-    ax.set_ylabel('duct height [m]',fontsize = fs)
-    ax.set_zlabel('acoustic pressure [Pa]',fontsize = fs) 
-    fig.colorbar(surf2, shrink=0.5, aspect=10)
-    pyplot.show()
-    
+    try:
+        # reshape into meshgrid format
+        xx = FPcoord[:,0].reshape(len(np.unique(FPcoord[:,0])),-1)
+        yy = FPcoord[:,1].reshape(len(np.unique(FPcoord[:,0])),-1)
+        pFP = p_fp_array[:,fIdx].reshape(len(np.unique(FPcoord[:,0])),-1)
+        
+        # 3D contourplot (3rd dimension given by pressure value)
+        fig = pyplot.figure(figsize=(16, 9))
+        ax = pyplot.axes(projection='3d')
+        
+        norm = pyplot.Normalize(pFP.real.min(), pFP.real.max())  # Normalize to [0,1]
+        colors = cm.viridis(norm(pFP.real))
+        rcount, ccount, _ = colors.shape
+        surf = ax.plot_surface(xx, yy,pFP.real, rcount=rcount, ccount=ccount,
+                           facecolors=colors, shade=False)
+        surf.set_facecolor((.2,.2,.2,.2))
+        surf2 = ax.plot_surface(xx, yy,pFP.imag,cmap='viridis', rstride=1, cstride=1, shade=True,
+                       linewidth=20., antialiased=False)
+        ax.set_title('real and imag acoustic pressure for ' + str(curFreq) + 'Hz at field points inside domain (z='+str(zPos)+'m)',fontsize = fs)
+        ax.set_xlabel('duct length [m]',fontsize = fs)
+        ax.set_ylabel('duct height [m]',fontsize = fs)
+        ax.set_zlabel('acoustic pressure [Pa]',fontsize = fs) 
+        fig.colorbar(surf2, shrink=0.5, aspect=10)
+        pyplot.show()
+    except ValueError:
+        print("Coudn't execute contour3DPlotFPDuct!") 
     
 def coordPlotFP(conf,FPcoord3D,p_fp_array,zeroPlane,discCoord):
     """
@@ -248,12 +253,12 @@ def triSurf3DPlotFP(conf,FPcoord3D,fIdx,p_fp_array,zeroPlane,discCoord,view):
     fig = pyplot.figure(figsize=(16, 9))
     ax = fig.add_subplot(111, projection='3d')  
     #ax.set_proj_type('ortho')   
-    ax.plot_trisurf(FPcoord[:,0], FPcoord[:,1], pFP.imag, cmap=cm.jet, linewidth=0.1)
-    ax.set_title('imag acoustic pressure for ' + str(curFreq) + 'Hz at field points inside domain ('+coords[zeroPlane]+'='+str(zPos)+'m)',fontsize = fs)
+    ax.plot_trisurf(FPcoord[:,0], FPcoord[:,1], pFP, cmap=cm.jet, linewidth=0.1)
+    ax.set_title('acoustic pressure for ' + str(curFreq) + 'Hz at field points inside domain ('+coords[zeroPlane]+'='+str(zPos)+'m)',fontsize = fs)
     ax.set_xlabel(coords[remainingIdx[0]]+' coordinate [m]',fontsize = fs)
     ax.set_ylabel(coords[remainingIdx[1]]+' coordinate [m]',fontsize = fs)
     ax.set_zlabel('acoustic pressure [Pa]',fontsize = fs)     
-    ax.view_init(90, view) #to get top view
+    ax.view_init(45, view) #to get top view
     pyplot.show()
 
 

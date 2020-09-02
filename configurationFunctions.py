@@ -29,8 +29,6 @@ def get3DCartesianBoundaryIndices(veloSurf,admittanceSurf,discCoord):
         'none': np.arange(0) # no node indices (empty array)
     }
     
-    # np.concatenate((rBid,lBid,fBid,eBid,bBid,tBid))
-    
     veloIdx = BCindices.get(veloSurf, 'Not supported boundary surface for structural velocity')
     admIdx = BCindices.get(admittanceSurf, 'Not supported boundary surface for admittance')
     
