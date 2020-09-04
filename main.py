@@ -29,18 +29,18 @@ import numpy as np
 # PREPROCESSING #
 
 # main options
-testcase, radius = 'ductQuadMeshLin.msh', 0.5
+testcase, eltype,radius = 'cavityTriMeshLin.msh', 'tri', 0.5
 plotMesh = True
 material = 'air'
-locationVeloBC, locationAdmBC = 'front', 'end' # chose from front/end/right/left/bottom/top/all/none
-evaluateFieldPoints, fpGeometry = True, 'ductIntTriMesh_zPlane.stl' 
-exportResults, exportName = False, '...'
-evaluateAnalytic = True
-anaCoord, anaLocation, radius, maxRadius, numRadialPts, numTangentialPts  = 0, 'left', 0.5, 20*radius, 40, 1
-plotResults, plotCoord, plotLocation, constPlane = True, 0, 'left', 2
+locationVeloBC, locationAdmBC = 'bottom', 'top' # chose from front/end/right/left/bottom/top/all/none
+evaluateFieldPoints, fpGeometry = True, '....stl' 
+exportResults, exportName = True, 'cavityTriLin_IntBoundary'
+evaluateAnalytic = False
+anaCoord, anaLocation, radius, maxRadius, numRadialPts, numTangentialPts  = 0, 'top', 0.5, 20*radius, 40, 1
+plotResults, plotCoord, plotLocation, constPlane = False, 0, 'Top', 2
 
 # load frequency independend configuration data
-conf = config('quad','interior')
+conf = config(eltype,'interior')
 
 # import and check physical mesh, calc normals and tangentials
 contMesh = readMesh(testcase,conf['IntExt'])
@@ -50,8 +50,8 @@ discMesh = discMeshConversion(contMesh,conf['DiscAlpha']) # returns dic
 
 if plotMesh:
 
-    contMeshPlot(contMesh,"tri",True,True,True,True,70,0.05) # inpts: nodeNumOn,centerPteNumOn,NormOn,TangOn
-    discMeshPlot(contMesh,discMesh,"tri",True,False,True,True,70,0.05) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
+    contMeshPlot(contMesh,eltype,True,False,False,False,70,0.05) # inpts: nodeNumOn,centerPteNumOn,NormOn,TangOn
+    discMeshPlot(contMesh,discMesh,eltype,False,False,False,False,70,0.05) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
  
 # get indices for boundary conditions
 veloIdx,admIdx = get3DCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discMesh['nodes'])
@@ -110,12 +110,12 @@ if evaluateFieldPoints:
     #numFP, FPcoord = create3DSphericalFieldPointGrid(radius,maxRadius,numRadialPts,numTangentialPts,constPlane,conf['IntExt']) # inputs: sphereRadius,maxRadius,numRadialPts,numTangentialPts,constPlane
     
     # use nodes of continous mesh or it prior calculated center nodes as field points
-    #numFP, FPcoord = contMesh['numNodes'], contMesh['nodes'] # use continous element nodes as fieldpoints to visualize boundary solution
+    numFP, FPcoord = contMesh['numNodes'], contMesh['nodes'] # use continous element nodes as fieldpoints to visualize boundary solution
     #numFP, FPcoord = contMesh['numElements'],contMesh['elcenterpoint']
     
     # load extra mesh file for field points
-    fpMesh = readMesh(fpGeometry,conf['IntExt'])
-    numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
+    #fpMesh = readMesh(fpGeometry,conf['IntExt'])
+    #numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
     
     # initialize solution array
     p_fp_array = np.zeros((numFP,len(conf['freqList'])),dtype=complex)
@@ -182,6 +182,9 @@ if plotResults:
     p_fp_array = -np.conjugate(p_fp_array)
         
     # plotting calls (duct specific)
+    if evaluateAnalytic==False:
+        # get unique coordinate and according index for analytic validation
+        evalCoord,evalIdx,numAnPts = getUnique1DIndices (anaCoord,anaLocation,discMesh['nodes'])
     linePlotDuct(conf,evalCoord,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
     contourPlotDuct(conf,f,evalCoord,evalIdx,20,p_array,discMesh['nodes'])
     gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
