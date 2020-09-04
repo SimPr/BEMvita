@@ -1,4 +1,14 @@
+
+
 # Lossy FM BEM Code
+
+### Conventions
+
+1. uses time harmonic ansatz exp(-ikx) for inward traveling and exp(ikx) for outward traveling wave
+
+2. normal vectors always pointing into complementary domain
+
+right like this?
 
 ## Done:
 
@@ -11,10 +21,6 @@
   Fig.: duct with linear quadrilateral/triangle elements, 100 Hz, 0.001 m/s excitation at front, characteristic impedance at end, 1. exterior problem, 2./4. interior problem with fieldpoints on continous nodes of quad/tri elements, 3. interior problem with fieldpoints on centerpoint of quad element
 
   ![image-20200828112013445](file:///Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200828112013445.png?lastModify=1598626071)
-
-  Fig.: duct with linear quadrilateral elements, 100 Hz, 0.001 m/s excitation at front, characteristic impedance at end, back: exterior problem with fieldpoints outside duct, front: interior problem with fieldpoints inside
-
-  ![image-20200901201107177](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200901201107177.png)
 
   Fig.: sphere with linear triangle elements, 100 Hz, 0.1 m/s, right: interior problem with fieldpoints at boundary and inside domain, excitation at front, characteristic impedance on all elements, left: exterior problem with fieldpoints at boundary and outside domain, sound hard, excitation in all disc nodes
 
@@ -37,8 +43,44 @@ Marburg/Kaltenbacher 2018
 <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200827145317012.png" alt="image-20200827145317012" style="zoom:90%;" />
 
 - delete considerLosses query --> extra branch for lossy implementation
+
 - add "none" as option for boundary conditions
-- duct int ext meshes erzeugen
+
+- create duct int ext meshes 
+
+- Fig.: duct with linear quadrilateral elements, 100 Hz, 0.001 m/s excitation at front, characteristic impedance at end, back: exterior problem with fieldpoints outside duct, front: interior problem with fieldpoints inside
+
+  ![image-20200901201107177](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200901201107177.png)
+
+- adapt Daniels plotting routine to visualize normal/tangential vectors
+
+  ![sphereCoarse_contMesh](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/sphereCoarse_contMesh.png)
+
+  ![sphereCoarse_discMesh](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/sphereCoarse_discMesh.png)
+
+- clarify: Whats difference between 2D/3D anayltical solution of sphere? 2D is cylinder
+
+- implement analytic solution of pulsating sphere + according plotting routine. Clarify why formula from OpenBEM/Marbug2018 does not work but the one from Wu?
+
+  Wu 2000:
+
+  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200903174922796.png" alt="image-20200903174922796"  />
+
+  -> abs(p(r=R)) same as formula 129 from Marburg 
+
+  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200903175203056.png" alt="image-20200903175203056" style="zoom: 50%;" />
+
+  Marburg/Kaltenbacher 2018
+
+  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200828181615752.png" alt="image-20200828181615752" style="zoom:50%;" />
+
+  ​																												...
+
+  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200828181530122.png" alt="image-20200828181530122" style="zoom:50%;" />
+
+-> formula 130 only for scattering problem with incident pressure and not for radiation problem with vr as exitation! (Exp. incident pressure field: Man hat irgendwo eine oder mehrere weitere Quellen im Gebiet , die ein Schallfeld emittieren. Meistens stammen inzidente Schallfelder von einfachen Elementarstrahlern oder sind ebene Schallwellen. In Gegensatz zu einem Abstrahlproblem, bei dem man eine Oberflächenschnelle vorgibt, ist man bei einem Streuproblem daran interessiert, wie ein inzidentes Schallfeld an einem Streukörper gestreut wird (natürlich kann auch gleichzeitig Abstrahlung und Streuung passieren: Siehe eine Platte, die durch einen Lausprecher angeregt schwingt und dann selber dadurch auch wieder Schall abstrahlt). Beim Streuproblem ist das inzidente Schallfeld quasi die rechte Seite, und die dazugehörigen Druckwerte an den Knoten entsprechen dann dem Schalldruck, den die inzidente Schallquelle im Freifeld erzeugen würde (also ohne Streukörper).)
+
+
 
 ## To be discussed:
 
@@ -50,9 +92,21 @@ Marburg/Kaltenbacher 2018
 
   <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200828184624596.png" alt="image-20200828184624596" style="zoom: 40%;" />
 
-- how to check direction of normal vector within code/what is influenced by convention (ex. sphere mesh DTU and own c=+-0.5, anticlockwise node numbering?)
+- what is influenced by normal vector direction and sign of time harmonic ansatz? how to check direction of normal vector within code?  (ex. sphere mesh DTU and own c=+-0.5) Das node numbering vary for int and ext problems? Does v have to change sign depending on where it is applied?
 
-- difference of real part sign compared to comsol/openBEM solution (neg. admittance)
+- difference of real part sign compared to comsol/openBEM solution? 
+
+  - why does implementation of c0 (+= for interior and 1-c0 for exterior) differ from book formualtion?
+
+  - Why is analytical duct solution also wrong? 
+
+  - minus v changes real and imag
+
+  - minus Y only works for duct
+
+  - maybe due to wrong node numbering direction, but J=t2xt1 makes formulation of c0 for int and ext problem right but produces nearly zero results
+
+    <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/sphereExt100Hz0001mPs_lineFPAN_Wu_wrongReal.png" alt="sphereExt100Hz0001mPs_lineFPAN_Wu_wrongReal" style="zoom: 67%;" />
 
 - how to change alpha dependend on order of polynomials/ frequency dependency
 
@@ -80,17 +134,9 @@ Marburg/Kaltenbacher 2018
 
 - when to use higher oder elements?
 
+- What's 0th, 1st order solution (pulsating sphere vibrating on its 0th/1st order mode)?
+
 - why do we use isoparametric concept? (only useful if elements are deformed?)
-
-- analytic solution of pulsating sphere (different for 2d (cylinder?) and 3D? What's 0th, 1st order solution?
-
-  Marburg/Kaltenbacher 2018
-
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200828181615752.png" alt="image-20200828181615752" style="zoom:50%;" />
-
-  ​																												...
-
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200828181530122.png" alt="image-20200828181530122" style="zoom:50%;" />
 
 - why does increasing no. of gauss points helps for small distances between cp and sp on other element (distances become even smaller??) >> why below a certain distance mesh should be refined? what to do below D<0.05 (Telles1987 doesn't cover it?)?
 
@@ -108,6 +154,8 @@ Marburg/Kaltenbacher 2018
 
 - variational form of integral eq. from Hamdi/Pierce 1993 same as hadamard regularisation for hypersingular integrals?
 
+- why does analytic duct solution doesn't work if Y!=1/rho*c? Why does it produce same wrong sing of real acoustic pressure than code?
+
 - nodewise discretization of Y: already implemented or does formulation change?
 
   Marburg/Kaltenbacher 2018
@@ -118,8 +166,13 @@ Marburg/Kaltenbacher 2018
 
 - why row sum should be nearly 0 for 100 Hz? (only for duct?)
 
+  Marburg/Kaltenbacher 2018
+
+  ![image-20200903155703093](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200903155703093.png)
+
 ## To do:
 
+- ##test quadratic elements
 - ##translate tri duct mesh into same origin as quad mesh
 - ##implement mesh check (e.g. trimesh library) to check for holes and fieldpoints, which are outside considered domain >> adapt fieldpoint calculation (p_fp/c0 not possible if c0 at some nodes ~0)
 
@@ -131,13 +184,11 @@ Marburg/Kaltenbacher 2018
 
 - improve memory usage by using scipy sparse arrays 
 
-- ##implement analytic solution sphere + according plotting routine for numerical solution (surface pressure already correct)
-
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/sphereExt100Hz01mPs_lineFP.png" alt="sphereExt100Hz01mPs_lineFP" style="zoom: 67%;" />
-
 - ##add zeroPlane option to duct plotting routines (partially done by using sphere plotting routines)
 
 - ##source term integration
+
+- handle scattering problem
 
 - include burton miller/CHIEF/Dual surface method (compare all in student thesis)
 
@@ -157,11 +208,17 @@ Marburg/Kaltenbacher 2018
 
 - include handling of different element types
 
-- ##enable combining options from "right/left/top..." (#np.concatenate((rBid,lBid,fBid,eBid,bBid,tBid)))
+- ##enable combining options from "right/left/top..." (np.concatenate((rBid,lBid..)))
 
 - convergence study fo duct and sphere compared to analytical solution for boundary and domain values (FEM 3D mesh as fieldpoints) (accuracy should increase according to computational effort depending on DOFs)
 
   <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200827162929210.jpg" alt="image-20200827162929210" style="zoom:20%;" />
+
+  Marburg/Kaltenbacher 2018:
+
+  ![image-20200903181536219](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200903181536219.png)
+
+  
 
 - lossy BEM
 

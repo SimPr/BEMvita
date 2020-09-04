@@ -41,8 +41,9 @@ def getUnique1DIndices (coordDir,evaluationSurf,discCoord):
     IdxOnSurf,__ = get3DCartesianBoundaryIndices(evaluationSurf,'',discCoord)    
     evalCoord,tmpIdx = np.unique(np.round(discCoord[IdxOnSurf,coordDir],6),return_index=True)
     evalIdx = IdxOnSurf[tmpIdx]
+    numPts = len(evalCoord)
 
-    return evalCoord, evalIdx
+    return evalCoord,evalIdx,numPts
 
 
 def create3DCartesianFieldPointGrid(conf,discCoord):
@@ -92,28 +93,36 @@ def create3DCartesianFieldPointGrid(conf,discCoord):
     return numFP, FPcoord
 
 
-def create3DSphericalFieldPointGrid(R,numRadialPts,numTangentialPts,zeroPlane,intExt):
+def samplePolarCoords(R,Rmax,numRadialPts,numTangentialPts,intExt):
     
     # calculate angle spacing inside the sphere
-    dteta=360./numTangentialPts				
-    teta = np.arange(0.,360.,dteta)
-    teta = teta*np.pi/180.	
+    dtheta=360./numTangentialPts				
+    theta = np.arange(0.,360.,dtheta)
+    theta = theta*np.pi/180.	
     
     if intExt == 1: # generate grid of FPs in interior domain
         dRadius = R/numRadialPts
-        radius = np.arange(R,0.,-dRadius)
+        radii = np.arange(R,0.,-dRadius)
     else:
-        dRadius = 9*R/numRadialPts
-        radius = np.arange(R,10*R+dRadius,dRadius)
+        dRadius = (Rmax-R)/numRadialPts
+        radii = np.arange(R,Rmax,dRadius)
+        
+    numPts = numRadialPts*numTangentialPts
+        
+    return theta,radii,numPts
+
+
+def create3DSphericalFieldPointGrid(R,Rmax,numRadialPts,numTangentialPts,zeroPlane,intExt):
+    
+    theta,radii,numFP = samplePolarCoords(R,Rmax,numRadialPts,numTangentialPts,intExt)
     	
-    numFP = numRadialPts*numTangentialPts
     FPcoord = np.zeros((3,numFP),dtype=float)
     FPcoord[zeroPlane,:] = 0 # 
     remainingIdx = np.where(np.array([0,1,2]) != zeroPlane)[0]
     
     # calculating coordinates of field points
-    for i in range(numRadialPts):
-        FPcoord[remainingIdx[0],i*numTangentialPts:(i+1)*numTangentialPts] = radius[i]*np.cos(teta)
-        FPcoord[remainingIdx[1],i*numTangentialPts:(i+1)*numTangentialPts] = radius[i]*np.sin(teta)
+    for i in range(numTangentialPts):
+        FPcoord[remainingIdx[0],i*numRadialPts:(i+1)*numRadialPts] = radii*np.cos(theta[i])
+        FPcoord[remainingIdx[1],i*numRadialPts:(i+1)*numRadialPts] = radii*np.sin(theta[i])
 
-    return numFP, FPcoord.T
+    return numFP,FPcoord.T

@@ -6,11 +6,13 @@ Created on Tue Apr 14 17:03:20 2020
 @author: Simone Preuss <simone.preuss@tum.de>
 """
 import numpy as np
+from scipy import special as sp
 
 def planeWave1Dduct(conf,evalx):
     """
     Evaluate the analytic solution of the duct problem at several positions x
     (Kaltenbacher S. 81)
+    somehow doesn't work for different values of Y then 1/rho*c
     """
     p_analytic = np.zeros((len(evalx),1),dtype=complex)
     A = np.zeros((len(evalx),1),dtype=complex)
@@ -27,73 +29,77 @@ def planeWave1Dduct(conf,evalx):
     
     return p_analytic
 
-def pulseSphereSurf(conf,R):
+def pulsatingSphereSurf_abs(conf,R):
     """
     ...
     """
-    p_analytic_surf_abs = conf['rho']*conf['c']*conf['vBC_x0']*conf['k']*R/np.sqrt(1+conf['k']**2*R**2)
+    p_analytic_surf_abs = conf['rho']*conf['c']*conf['vBC']*conf['k']*R/np.sqrt(1+conf['k']**2*R**2)
+    print('Analytic solution for surface pressure: '+str(p_analytic_surf_abs)+' Pa')
     
     return p_analytic_surf_abs 
 
-def pulseSphere(conf,R):
+def pulsatingSphereScattering(conf,theta,radii,numAnPts,nMax,p0):
     """
-    ...
+    according to Marburg/Kaltenbacher 2018
     """
-    p_analytic_surf_abs = pulseSphereSurf(conf,R)
-    p_analytic_abs = 0
+    p_analytic = np.zeros((numAnPts,1),dtype=complex)
+    R = radii[0]        
+    arg = conf['k']*R
+    arg2 = conf['k']*radii
+    arg3 = np.cos(theta)
+    Sum = 0
     
-    # function [ptot,accuracy]=PlaneWaveScatSphere(k,a,r,theta,Ieps)
-
-    # % ptot=PlaneWaveScatSphere(ka,r,theta,Ieps)
-    # %
-    # % Scattering by rigid sphere
-    # % "Electromagnetic and acoustic scattering by simple
-    # % shapes", Bowman, J.J.; Senior, T.B.A.; Uslenghi, P.L.E., 1969
+    for order in range(nMax):
+        besselSph = sp.spherical_jn(order,arg2,derivative=False) # same as p_analytic_surf_abs*(np.exp(1j*arg2*arg3)
+        hankelSph = besselSph+1j*sp.spherical_yn(order,arg2,derivative=False) # Hn=Jn+iYn
+        deriv_besselSph = sp.spherical_jn(order,arg,derivative=True)
+        deriv_hankelSph = deriv_besselSph + 1j*sp.spherical_yn(order,arg,derivative=True) 
+        legendre = sp.lpmv(0,order,arg3)
+        #print('bessel der:'+str(deriv_besselSph))
+        #print('hankel der:'+str(deriv_hankelSph))
+        #print('hankel:'+str(hankelSph))
+        Sum += (1j)**order*(2*order+1)*legendre*(deriv_besselSph/deriv_hankelSph*hankelSph+besselSph)
     
-    # %
-    # % Input:
-    # %   -k:        Wavenumber, m-1
-    # %   -a:        Sphere radius, m
-    # %   -r:        Radii of the points where the sound pressure is calculated. 
-    # %              They are external to the sphere. It is a vector.
-    # %   -theta:    Theta angles of the points where the sound pressure is
-    # %              calculated. It is a vector.
-    # %   -Ieps:     Desired maximum error.
-    # %
-    # % Output:
-    # %   -ptot:     Calculated sound pressure, Pa. Matrix with one row per 
-    # %              r-coordinate and one column per theta-coordinate.
-    # %
+    p_analytic [:,0] = -Sum*p0
     
-    # % Input:
-    # % r=r/a radii normalized to sphere radius
-    
-    # tmp=zeros(1,length(theta));tmp(1,:)=theta(1:end);theta=tmp;clear tmp % theta becomes a row vector, in any case
-    # tmp=zeros(length(r),1);tmp(:,1)=r(1:end);r=tmp;clear tmp % r becomes a column vector, in any case
-    
-    # ka=k*a;
-    # kr=k*r;
-    # n=0;
-    # ptot=zeros(length(r),length(theta));
-    # accuracy=[];
-    # rel_accuracy=Ieps*10;
-    # while rel_accuracy>Ieps
-    #    apri = (n*besselj(n-0.5,ka)-(n+1)*besselj(n+1.5,ka))./(n*besselh(n-0.5,ka)-(n+1)*besselh(n+1.5,ka));
-    #    Pmatrix=legendre(n,cos(theta));
-    #    P=Pmatrix(1,:); % vector of legendre_n function of different arguments
-    #    factor=(-i)^n*(2*n+1)*sqrt(pi/2./kr);
-    #    jn=besselj(n+0.5,kr);
-    #    hn=besselh(n+0.5,kr);
-    #    iter=(factor.*(jn-apri.*hn))*P;
-    #    ptot=ptot+iter;
-    #    [rel_accuracy]=min(max(abs(iter./ptot)'));
-    #    [accuracy]=[accuracy; rel_accuracy];
-    #    n=n+1;
-    # end
-    
-    return p_analytic_abs 
+    return p_analytic
 
 
+def pulsatingSphereScattering2(conf,theta,radii,Ieps):
+    """
+    according to openBEM
+    """
+    R = radii[0] 
+    ka=conf['k']*R
+    kr=conf['k']*radii
+    n=0
+    ptot=np.zeros((len(radii),len(theta)))
+    accuracy=[]
+    rel_accuracy=Ieps*10
+    while rel_accuracy > Ieps:
+        apri=(n*sp.jv(n-0.5,ka)-(n+1)*sp.jv(n+1.5,ka))/(n*sp.hankel1(n-0.5,ka)-(n+1)*sp.hankel1(n+1.5,ka))
+        P=sp.lpmv(0,n,np.cos(theta))
+        factor=(-1j)**n*(2*n+1)*np.sqrt(np.pi/2/kr)
+        jn=sp.jv(n+0.5,kr)
+        hn=sp.hankel1(n+0.5,kr)
+        Iter=(factor*(jn-apri*hn))*P
+        ptot=ptot+Iter
+        rel_accuracy=np.min(np.max(np.abs(Iter/ptot)))
+        accuracy = [accuracy, rel_accuracy]
+        n=+1
+        
+    return ptot
+
+def pulsatingSphereRadiation(conf,theta,radii,numAnPts,nMax):
+    """
+    according to Wu 2000
+    """
+    p_analytic = np.zeros((numAnPts,1),dtype=complex)
+    R = radii[0]    
+    p = R**2/radii*1j*conf['rho']*conf['omega']/(1+1j*conf['k']*R)*np.exp(-1j*conf['k']*(radii-R))
+    p_analytic [:,0] = conf['vBC']*p
+    
+    return p_analytic
 
 
 
