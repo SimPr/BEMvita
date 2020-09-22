@@ -49,6 +49,7 @@ def Ni(eltype, eta):
     }
     return shapeFunc.get(eltype, 'Not supported type')
 
+
 def dNi(eltype, eta):
     """
     Evaluate jacobian (shape function derivative) for continous nodes at current point in isoparametric space
@@ -90,8 +91,6 @@ def dNi(eltype, eta):
                           [(etaY - 1)*(etaY + 1)*(etaX - 1) + (etaY - 1)*(etaY + 1)*(etaX + 1), (etaY - 1)*(etaX - 1)*(etaX + 1) + (etaY + 1)*(etaX - 1)*(etaX + 1)]]) # 9-node second order quadrangle
     }
     return shapeFuncDer.get(eltype, 'Not supported type')
-
-
 
 
 def NiDisc(eltype,alpha,eta):
@@ -138,6 +137,7 @@ def NiDisc(eltype,alpha,eta):
                           [(1-(etaX**2/etaZ**2))*(1-(etaY**2/etaZ**2))]]) # 9-node second order quadrangle
     }
     return intFunc.get(eltype, 'Not supported type')
+
 
 def dNi_MappedTri(eltype, eta):
     """
