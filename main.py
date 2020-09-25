@@ -24,7 +24,6 @@ def main():
     from plotting import contMeshPlot, discMeshPlot, contMeshPlotDuct, discMeshPlotDuct, linePlotDuct, contourPlotDuct, gridPlotFPDuct,contour2DPlotFPDuct,contour3DPlotFPDuct, coordPlotFP, valuePlotFP, triSurf3DPlotFP
     from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues
     
-    import cProfile # to run cProfile.run("main('testcase')")
     import numpy as np
     
     # PREPROCESSING #
@@ -32,10 +31,10 @@ def main():
     # main options
     testcase = 'ductQuadMeshLin.msh'
     eltype,radius =  'quad', 0.5
-    plotMesh = True
+    plotMesh = False
     material = 'air'
     locationVeloBC, locationAdmBC = 'front', 'end' # chose from front/end/right/left/bottom/top/all/none
-    evaluateFieldPoints, fpGeometry = True, '....stl' 
+    evaluateFieldPoints, fpGeometry = False, '....stl' 
     exportResults, exportName = False, 'cavityTriLin_IntBoundary'
     evaluateAnalytic = True
     anaCoord, anaLocation, radius, maxRadius, numRadialPts, numTangentialPts  = 0, 'top', 0.5, 20*radius, 40, 1
@@ -145,7 +144,7 @@ def main():
             
             print("Calculation of acoustic pressure at field pointst for "+ str(conf['freqList'][f])+" Hz successful!")
     
-    else: p_fp_array = 0 # define solution array anyways to avoid errors in plotting calls
+    else: p_fp_array, FPcoord = 0,0 # define solution array anyways to avoid errors in plotting calls
        
         
     # ANALYTIC VALIDATION #
@@ -181,7 +180,7 @@ def main():
     
     if plotResults:
     
-        # swap sign of real part (= COMSOL solution): needs to be fixed!
+        # swap sign of real part to equal COMSOL solution
         #p_array = -np.conjugate(p_array)
         #p_fp_array = -np.conjugate(p_fp_array)
             
@@ -191,14 +190,14 @@ def main():
             evalCoord,evalIdx,numAnPts = getUnique1DIndices (anaCoord,anaLocation,discMesh['nodes'])
         linePlotDuct(conf,evalCoord,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
         contourPlotDuct(conf,f,evalCoord,evalIdx,20,p_array,discMesh['nodes'])
-        gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
-        contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array)
-        contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array)
+        #gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
+        #contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array)
+        #contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         
         # plotting calls (works for sphere and duct)    
-        coordPlotFP(conf,FPcoord.T,constPlane)
-        valuePlotFP(conf,FPcoord[:numRadialPts,:].T,f,p_fp_array[:numRadialPts,:],p_analytic_array,constPlane)
-        triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,constPlane,-45)
+        #coordPlotFP(conf,FPcoord.T,constPlane)
+        #valuePlotFP(conf,FPcoord[:numRadialPts,:].T,f,p_fp_array[:numRadialPts,:],p_analytic_array,constPlane)
+        #triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,constPlane,-45)
     
     # EXPORT #
     
@@ -206,9 +205,12 @@ def main():
         vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName)
         #vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,exportName)
         #vtkExport_CellBoundaryValues(contMesh,p_fp_array,exportName)
+        
 
 if __name__ == "__main__": # root process to call from terminal with arguments 
     import sys
+    import cProfile
     #testcase = sys.argv[1]
     #main(testcase)
+    #cProfile.run("main()",filename='BEMpyStats2')    
     main()

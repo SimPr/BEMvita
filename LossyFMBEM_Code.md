@@ -105,15 +105,56 @@ Marburg/Kaltenbacher 2018
 
   - run from working directory in terminal >> python -mcProfile -o program.prof main.py 'ductQuadMeshLin.msh'
 
-    or from spyder >> cProfile.run("main('ductQuadMeshLin.msh')")
+    or from spyder >> cProfile.run("main('testcase')",filename='BEMpyStats')
 
   - visualize from terminal >> snakeviz program.prof or >>tuna program.prof (not sure if this can be done within spyder)
 
   - alternative: use spyder internal profiler
 
-- speed up code by using numba (https://numba.pydata.org, https://www.youtube.com/watch?v=x58W9A2lnQc&t=622s)
+- speed up code ...
 
-  - #from numba import jit, njit, vectorize
+  - by using numba (https://numba.pydata.org, https://www.youtube.com/watch?v=x58W9A2lnQc&t=622s)
+
+    - numba cannot handle dictionaries and list comprehension -> use if/elif/else and numpy arrays
+    - first executation always takes longer due to precompilations
+    - check improvement with %time main()
+    - from numba import jit, njit, vectorize
+      - apply on shape/int functions
+      - apply on functions for local coordinates
+      - apply on kernel functions except integrations routines and matrix assembly
+      - problem: compilation fails if input arrays are of different size (different number of gauss points depending on element, if integration is done without loops)
+
+  - by avoiding loops:
+
+    - eliminate 1 gauss loop by calculating weights and GP coords as all combinations of 1D arrays (using np.meshgrid) + create function for gauss point generation
+    - ##calculate relative distances from cp to el and GP number all at once
+    - ##perform sing check for all cps at once
+    - ##save arrays with weights and etas for all possible num GPs to following shape/int functions
+
+  - by avoiding code execution where not necessary
+
+    - only perform singularity check if singularity not found yet
+    - ##only import right shape/int/local coord functions
+
+  - by avoiding dictionaries / if lists
+
+    - ##avoid accessing dictionaries for disc/contMesh and conf within loops --> turn conf into text file to import in all modules
+
+  - to do: 
+
+    push single GP loop solution
+
+    correct g_el,h_e,c_el initialization
+
+    eliminate GP loop in sing integration
+
+    change int/shape func to be transposed and 2D 
+
+    create singleDOF functions for readmesh routine (later on eliminate loops here as well)
+
+    check int/shape func for correctness (entries with only scalar values, array multiplications)
+
+    enable complilation again
 
 ## To be discussed:
 
