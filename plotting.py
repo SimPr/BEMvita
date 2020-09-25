@@ -360,6 +360,7 @@ def contour2DPlotFPDuct(conf,FPcoord,fIdx,p_fp_array):
     """
     Plot real, imaginary and absolute acoustic pressure along x/y direction for one frequency.
     Plot values of 2D fieldpoint grid in interior/exterior domain as interpolated contourplot
+    (only works for evenly sampled interior/exterior square grid)
     """
     
     xMinMax,yMinMax,zMinMax = evaluateModelDimensions(FPcoord)
@@ -401,6 +402,7 @@ def contour3DPlotFPDuct(conf,FPcoord,fIdx,p_fp_array):
     Plot real, imaginary and absolute acoustic pressure along x/y direction for one frequency.
     Plot values of 2D fieldpoint grid in interior/exterior domain as interpolated contourplot 
     with acoustic pressure as 3rd dimension.
+    (only works for evenly sampled interior/exterior square grid)
     """
     
     xMinMax,yMinMax,zMinMax = evaluateModelDimensions(FPcoord)

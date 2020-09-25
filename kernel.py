@@ -67,10 +67,11 @@ def numberOfGaussPoints(D):
         ngp = 36
     return ngp
 
-@njit 
+#@njit 
 def polarTrafoTri(etaCP,etaGP,numTri):
+    
     etaCPx,etaCPy = etaCP[0],etaCP[1]
-    etaGPx,etaGPy = etaGP[0],etaGP[1]
+    etaGPx,etaGPy = etaGP[:,0],etaGP[:,1]
     
     # height of triangles (=distances of the singular point to the edges of quad.)
     H = 1 + etaCPy,1 - etaCPx,1 - etaCPy,1 + etaCPx
@@ -97,7 +98,7 @@ def polarTrafoTri(etaCP,etaGP,numTri):
     rho = rhoMin+(rhoMax-rhoMin)/(yMax-yMin)*(etaGPy-yMin)
     
     # evalutation of triangle coordinates
-    etaTri = etaCPx+rho*np.cos(theta) , etaCPy+rho*np.sin(theta)
+    etaTri = np.concatenate(((etaCPx+rho*np.cos(theta))[:,None],(etaCPy+rho*np.sin(theta))[:,None]), axis=1)
 
     # determinante for triangle transformation dEta1dEta2 = J dRhodTheta
     detQuadTri = rho # |dEta/dRho x dEta/dTheta|
@@ -107,20 +108,16 @@ def polarTrafoTri(etaCP,etaGP,numTri):
 
     JdetTri = detQuadTri*detTriQuad
     
-    return np.array(etaTri),JdetTri
+    return etaTri,JdetTri
 
-#@njit 
+@njit 
 def mappingTriQuad(gamma):
     """
     Mapping from iso triangle element into quad format, by projecting corner gamma1 = gamma2 = 0 onto side etaX = -1 
     Purpose: Perform same integration routine/ singularity treatment for quad and tri (Rego da Silva p. 23)
     """
-    try:
-        gammaX = gamma[:,0]
-        gammaY = gamma[:,1]
-    except IndexError: # for readmesh routine eta consists of only one DOF
-        gammaX = gamma[0]
-        gammaY = gamma[1]
+    gammaX = gamma[0]
+    gammaY = gamma[1]
         
     etaX = 2*(gammaX+gammaY)-1
     etaY = (gammaY-gammaX)/(gammaY+gammaX)
@@ -171,14 +168,9 @@ def regularIntegration(contMesh,conf,cpCoord,el):
     numGP,etaGP,weightGP = getGaussianPoints(contMesh['numNodPerEl'],elCoord,cpCoord)
     
     # initialize
-    g_el = np.zeros((contMesh['numNodPerEl'],1),dtype=complex)
-    h_el = np.zeros((contMesh['numNodPerEl'],1),dtype=complex)
-    c_el = 0.
-
-    # for gp in range(numGP): # gauss point loop
-    
-    #     etaGP = eta[gp]
-    #     weightGP = weight[gp]
+    g_el = np.zeros((numGP,contMesh['numNodPerEl']),dtype=complex)
+    h_el = np.zeros((numGP,contMesh['numNodPerEl']),dtype=complex)
+    c_el = np.zeros((numGP,),dtype=float)
             
     if contMesh['elTypes'][0] in ['triangle','triangle6']:
         # mapping between triangle and iso quad element
@@ -230,19 +222,15 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF):
         
     elindices = contMesh['elements'][el,:] # cont node ids of the current element
     elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
-    numGP,eta,weight = getGaussianPoints(contMesh['numNodPerEl'],elCoord,cpCoord)
+    numGP,etaGP,weightGP = getGaussianPoints(contMesh['numNodPerEl'],elCoord,cpCoord)
 
     # initialize
-    g_el = np.zeros((contMesh['numNodPerEl'],1),dtype=complex)
-    h_el = np.zeros((contMesh['numNodPerEl'],1),dtype=complex)
-    c_el = 0.
+    g_el = np.zeros((numGP,contMesh['numNodPerEl']),dtype=complex)
+    h_el = np.zeros((numGP,contMesh['numNodPerEl']),dtype=complex)
+    c_el = np.zeros((numGP,),dtype=float)
     numTri = 4 # number triangles on (quadrilaterial) element
 
     for tri in range(numTri): # triangle loop
-        for gp in range(numGP): # gauss point loop
-            
-            etaGP = eta[gp]
-            weightGP = weight[gp]
             
             etaTri,JdetTri = polarTrafoTri(etaCP_sing,etaGP,tri) # polar transformation on triangle elements  
         
@@ -251,7 +239,7 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF):
                 # coordinate transformation leads to change in shape function derivate
                 
                 shapeFuncDeriv = dNi_MappedTri(contMesh['elTypes'][0], etaTri) # shape function derivative for jacobian (since coord transform included, orginal GP coord has to be taken)           
-                etaTri = mappingQuadTri(etaTri) # overwrite eta with local quad gauss point coordinates mapped onto triangle element
+                etaTri = mappingQuadTri(etaTri).T # overwrite eta with local quad gauss point coordinates mapped onto triangle element
             else:
                 shapeFuncDeriv = dNi(contMesh['elTypes'][0], etaTri)
                 
@@ -260,16 +248,16 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF):
 
             # determinante (Wu p. 53)
             J = np.matmul(shapeFuncDeriv.T,elCoord)
-            tvec1 = J[0, :] # tangential vector in cont nodes
-            tvec2 = J[1, :]
+            tvec1 = J[:,0, :] # tangential vector in cont nodes
+            tvec2 = J[:,1, :]
             nvec = np.cross(tvec1,tvec2) # normal vector in cont nodes
-            Jdet = np.linalg.norm(nvec)
-            nvec_unit = nvec/Jdet*conf['IntExt'] # unit normal vector
+            Jdet = np.linalg.norm(nvec,axis=1)
+            nvec_unit = nvec/Jdet[:,None]*conf['IntExt'] # unit normal vector
             
             # Green's function (fundamental solution)
-            r_vec = GPcoord-cpCoord
-            r = np.linalg.norm(r_vec)
-            r_gradnGP = np.dot(r_vec/r,nvec_unit) # do Rego Silva p. 10
+            r_vec = GPcoord[:,0,:]-cpCoord
+            r = np.linalg.norm(r_vec,axis=1)
+            r_gradnGP = np.einsum("ij,ij->i",r_vec/r[:,None],nvec_unit)# do Rego Silva p. 10
             G = 1/(4*np.pi)*np.exp(1j*conf['k']*r)/r
             G_gradnGP = G*(1j*conf['k']-1/r)*r_gradnGP
             
@@ -277,13 +265,13 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF):
             intFunc = NiDisc(contMesh['elTypes'][0],conf['DiscAlpha'],etaTri) 
 
             # element matrices
-            g_el += G*intFunc*Jdet*weightGP*JdetTri
-            h_el += G_gradnGP*intFunc*Jdet*weightGP*JdetTri
+            g_el += G[:,None]*intFunc[:,0,:].T*Jdet[:,None]*weightGP[:,None]*JdetTri[:,None]
+            h_el += G_gradnGP[:,None]*intFunc[:,0,:].T*Jdet[:,None]*weightGP[:,None]*JdetTri[:,None]
 
             # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
             c_el -= -1/(4*np.pi*r**2)*r_gradnGP*Jdet*weightGP*JdetTri
 
-    return g_el,h_el,c_el
+    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el)
 
 def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing):
         
@@ -320,8 +308,8 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
                     #countReg += 1
                 
                 # fill matrices with element vectors
-                G[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = sk*g_el.T
-                H[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = h_el.T
+                G[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = sk*g_el
+                H[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = h_el
                 c0[0,pte] += c_el # sum up integral free term for every cp over all elements (=1/0/0.5 inside domain/outside domain/on boundary)
                 
             if conf['IntExt'] == -1: c0[0,pte] = 1+c0[0,pte] # complementary for exterior problems

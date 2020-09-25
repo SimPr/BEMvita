@@ -17,7 +17,7 @@ Major changes to be made depending on application:
 def main():
     
     from configurationData import config, matConfig
-    from configurationFunctions import create3DCartesianFieldPointGrid, create3DSphericalFieldPointGrid, get3DCartesianBoundaryIndices, getUnique1DIndices, samplePolarCoords
+    from configurationFunctions import createCartesianFieldPointGrid, createSphericalFieldPointGrid, getCartesianBoundaryIndices, getUnique1DIndices, samplePolarCoords
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
     from analytic import planeWave1Dduct,pulsatingSphereRadiation, pulsatingSphereScattering, pulsatingSphereScattering2, pulsatingSphereSurf_abs
@@ -29,12 +29,12 @@ def main():
     # PREPROCESSING #
     
     # main options
-    testcase = 'ductTriMeshLin.msh'
-    eltype,radius =  'tri', 0.5
+    testcase = 'ductQuadMeshLin.msh'
+    eltype,radius =  'quad', 0.5
     plotMesh = False
     material = 'air'
     locationVeloBC, locationAdmBC = 'front', 'end' # chose from front/end/right/left/bottom/top/all/none
-    evaluateFieldPoints, fpGeometry = False, '....stl' 
+    evaluateFieldPoints, fpGeometry = True, '....stl' 
     exportResults, exportName = False, 'cavityTriLin_IntBoundary'
     evaluateAnalytic = True
     anaCoord, anaLocation, radius, maxRadius, numRadialPts, numTangentialPts  = 0, 'top', 0.5, 20*radius, 40, 1
@@ -57,7 +57,7 @@ def main():
         discMeshPlotDuct(contMesh,discMesh,eltype,True,False,True,True,0.12) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
      
     # get indices for boundary conditions
-    veloIdx,admIdx = get3DCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discMesh['nodes'])
+    veloIdx,admIdx = getCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discMesh['nodes'])
     
     # initialize solution array
     p_array = np.zeros((discMesh['numNodes'],len(conf['freqList'])),dtype=complex)
@@ -109,11 +109,11 @@ def main():
         #numFP, FPcoord = 4,np.array([0+0.01,0+0.01,0+0.01,1-0.01,0+0.01,0+0.01,2-0.01,0+0.01,0+0.01,3.4-0.01,0+0.01,0+0.01]).reshape(-1,3)
         
         # sampled cartesian/spherical grid
-        #numFP, FPcoord = create3DCartesianFieldPointGrid(conf,discMesh['nodes']) # default zero plane: z
-        #numFP, FPcoord = create3DSphericalFieldPointGrid(radius,maxRadius,numRadialPts,numTangentialPts,constPlane,conf['IntExt']) # inputs: sphereRadius,maxRadius,numRadialPts,numTangentialPts,constPlane
+        numFP, FPcoord = createCartesianFieldPointGrid(conf,discMesh['nodes']) # default zero plane: z
+        #numFP, FPcoord = createSphericalFieldPointGrid(radius,maxRadius,numRadialPts,numTangentialPts,constPlane,conf['IntExt']) # inputs: sphereRadius,maxRadius,numRadialPts,numTangentialPts,constPlane
         
         # use nodes of continous mesh or it prior calculated center nodes as field points
-        numFP, FPcoord = contMesh['numNodes'], contMesh['nodes'] # use continous element nodes as fieldpoints to visualize boundary solution
+        #numFP, FPcoord = contMesh['numNodes'], contMesh['nodes'] # use continous element nodes as fieldpoints to visualize boundary solution
         #numFP, FPcoord = contMesh['numElements'],contMesh['elcenterpoint']
         
         # load extra mesh file for field points
@@ -190,9 +190,9 @@ def main():
             evalCoord,evalIdx,numAnPts = getUnique1DIndices (anaCoord,anaLocation,discMesh['nodes'])
         linePlotDuct(conf,evalCoord,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
         contourPlotDuct(conf,f,evalCoord,evalIdx,20,p_array,discMesh['nodes'])
-        #gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
-        #contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array)
-        #contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array)
+        gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
+        contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array)
+        contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         
         # plotting calls (works for sphere and duct)    
         #coordPlotFP(conf,FPcoord.T,constPlane)

@@ -14,7 +14,7 @@ def evaluateModelDimensions(discCoord):
 
     return xMinMax,yMinMax,zMinMax
 
-def get3DCartesianBoundaryIndices(veloSurf,admittanceSurf,discCoord):
+def getCartesianBoundaryIndices(veloSurf,admittanceSurf,discCoord):
     
     xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
     
@@ -38,7 +38,7 @@ def get3DCartesianBoundaryIndices(veloSurf,admittanceSurf,discCoord):
 def getUnique1DIndices (coordDir,evaluationSurf,discCoord):
     
     
-    IdxOnSurf,__ = get3DCartesianBoundaryIndices(evaluationSurf,'',discCoord)    
+    IdxOnSurf,__ = getCartesianBoundaryIndices(evaluationSurf,'',discCoord)    
     evalCoord,tmpIdx = np.unique(np.round(discCoord[IdxOnSurf,coordDir],6),return_index=True)
     evalIdx = IdxOnSurf[tmpIdx]
     numPts = len(evalCoord)
@@ -46,7 +46,7 @@ def getUnique1DIndices (coordDir,evaluationSurf,discCoord):
     return evalCoord,evalIdx,numPts
 
 
-def create3DCartesianFieldPointGrid(conf,discCoord):
+def createCartesianFieldPointGrid(conf,discCoord):
     """
     generate x,y grid of fieldpoints to analyze domain solution
     z coordinate chosen at midpoint in z direction
@@ -112,7 +112,7 @@ def samplePolarCoords(R,Rmax,numRadialPts,numTangentialPts,intExt):
     return theta,radii,numPts
 
 
-def create3DSphericalFieldPointGrid(R,Rmax,numRadialPts,numTangentialPts,zeroPlane,intExt):
+def createSphericalFieldPointGrid(R,Rmax,numRadialPts,numTangentialPts,zeroPlane,intExt):
     
     theta,radii,numFP = samplePolarCoords(R,Rmax,numRadialPts,numTangentialPts,intExt)
     	
