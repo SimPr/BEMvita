@@ -29,8 +29,8 @@ def main():
     # PREPROCESSING #
     
     # main options
-    testcase = 'ductQuadMeshLin.msh'
-    eltype,radius =  'quad', 0.5
+    testcase = 'ductTriMeshLin.msh'
+    eltype,radius =  'tri', 0.5
     plotMesh = False
     material = 'air'
     locationVeloBC, locationAdmBC = 'front', 'end' # chose from front/end/right/left/bottom/top/all/none

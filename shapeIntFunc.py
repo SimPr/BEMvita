@@ -8,14 +8,18 @@ Created on Tue Sep 22 14:43:44 2020
 import numpy as np
 from numba import njit
 
-@njit
+#@njit
 def Ni(eltype, eta):
     """
     Evaluate shape function for continous nodes at current point in isoparametric space
     """
 
-    etaX = eta[0]
-    etaY = eta[1]
+    try:
+        etaX = eta[:,0]
+        etaY = eta[:,1]
+    except IndexError: # for readmesh routine eta consists of only one DOF
+        etaX = eta[0]
+        etaY = eta[1]
 
     # 1D
     if eltype == "line": shapeFunc = np.array([[1/2 - etaX/2],[etaX/2 + 1/2]]) # 2-node line
@@ -53,14 +57,18 @@ def Ni(eltype, eta):
 
     return shapeFunc
 
-@njit
+#@njit
 def dNi(eltype, eta):
     """
     Evaluate jacobian (shape function derivative) for continous nodes at current point in isoparametric space
     """
 
-    etaX = eta[0]
-    etaY = eta[1]
+    try:
+        etaX = eta[:,0]
+        etaY = eta[:,1]
+    except IndexError: # for readmesh routine eta consists of only one DOF
+        etaX = eta[0]
+        etaY = eta[1]
         
     # 1D
     if eltype == "line": shapeFuncDer =np.array([[-1/2],[1/2]]) # 2-node line
@@ -117,14 +125,18 @@ def dNi(eltype, eta):
 #     if eltype == 'triangle': run(..., NiDiscTriangle)
     
 
-@njit
+#@njit
 def NiDisc(eltype,alpha,eta):
     """
     Evaluate interpolation function (shape function for discontinous nodes) at current collocation point in isoparametric space
     """
 
-    etaX = eta[0]
-    etaY = eta[1]
+    try:
+        etaX = eta[:,0]
+        etaY = eta[:,1]
+    except IndexError:
+        etaX = eta[0]
+        etaY = eta[1]
     etaZ = 1 - alpha
     
     # 1D
@@ -165,7 +177,7 @@ def NiDisc(eltype,alpha,eta):
         
     return intFunc
 
-@njit
+#@njit
 def dNi_MappedTri(eltype, eta):
     """
     Evaluate jacobian (shape function derivative) for continous nodes at current point in isoparametric space.
@@ -173,8 +185,12 @@ def dNi_MappedTri(eltype, eta):
     gamma1 = gamma2 = 0 onto side etaX = -1 (do Rego Silva p. 23), which results in a different derivation.
     """
 
-    etaX = eta[0]
-    etaY = eta[1]
+    try:
+        etaX = eta[:,0]
+        etaY = eta[:,1]
+    except IndexError:
+        etaX = eta[0]
+        etaY = eta[1]
     
     # 2D
     if eltype =="triangle": mappedShapeFuncDer=np.array([[-0.5*etaX/etaX, 0.0*etaX/etaX],[0.25*(1-etaY), 0.25*(-1-etaX)],[0.25*(1+etaY), 0.25*(1+etaX)]]) # 3-node triangle
