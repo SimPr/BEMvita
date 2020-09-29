@@ -124,23 +124,20 @@ def mappingTriQuad(gamma):
     eta = np.array([etaX,etaY])
     return eta
 
-#@njit 
+@njit 
 def mappingQuadTri(GP):
     """
     Mapping (backtranformation) from iso quad format onto iso triangle element.
     """
 
-    try:
-        GPx = GP[:,0]
-        GPy = GP[:,1]
-    except IndexError: # for readmesh routine eta consists of only one DOF
-        GPx = GP[0]
-        GPy = GP[1]
+    GPx = GP[:,0]
+    GPy = GP[:,1]
         
     gammaX = 0.25*(1+GPx)*(1-GPy)
     gammaY = 0.25*(1+GPx)*(1+GPy)
     gamma = np.array([gammaX,gammaY])
-    return gamma
+    
+    return gamma.T
 
 
 def getGaussianPoints(numNodPerEl,elCoord,cpCoord):
@@ -156,35 +153,25 @@ def getGaussianPoints(numNodPerEl,elCoord,cpCoord):
     weight = w2D[:,0]*w2D[:,1] # array of integration weights
     
     return numGP**2,eta,weight
-                   
 
-def regularIntegration(contMesh,conf,cpCoord,el):
+def integrationRoutine(contMesh,conf,cpCoord,elCoord,etaGP,weightGP):
     """
-    regular integration routine to evaluate system matrices 
-    of isentropic collocation BEM
+    integration kernel for singular and regular integration
     """
-    elindices = contMesh['elements'][el,:] # cont node ids of the current element
-    elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
-    numGP,etaGP,weightGP = getGaussianPoints(contMesh['numNodPerEl'],elCoord,cpCoord)
     
-    # initialize
-    g_el = np.zeros((numGP,contMesh['numNodPerEl']),dtype=complex)
-    h_el = np.zeros((numGP,contMesh['numNodPerEl']),dtype=complex)
-    c_el = np.zeros((numGP,),dtype=float)
-            
     if contMesh['elTypes'][0] in ['triangle','triangle6']:
         # mapping between triangle and iso quad element
         # coordinate transformation leads to change in shape function derivate
         shapeFuncDeriv = dNi_MappedTri(contMesh['elTypes'][0], etaGP) # shape function derivative for jacobian (since coord transform included, orginal GP coord has to be taken)           
-        etaGP = mappingQuadTri(etaGP).T # overwrite eta with local quad gauss point coordinates mapped onto triangle element
+        etaGP = mappingQuadTri(etaGP) # overwrite eta with local quad gauss point coordinates mapped onto triangle element
     else:              
         shapeFuncDeriv = dNi(contMesh['elTypes'][0], etaGP)
         
     shapeFunc = Ni(contMesh['elTypes'][0], etaGP) # shape function  
-    GPcoord = np.matmul(shapeFunc.T,elCoord) # discontinous nodal coordinates of the mapped element
+    GPcoord = np.matmul(shapeFunc,elCoord) # discontinous nodal coordinates of the mapped element
      
     # determinante (Wu p. 53)
-    J = np.matmul(shapeFuncDeriv.T,elCoord)
+    J = np.matmul(shapeFuncDeriv,elCoord)
     tvec1 = J[:,0,:] # tangential vector in cont nodes
     tvec2 = J[:,1,:]
     nvec = np.cross(tvec1,tvec2) # normal vector in cont nodes
@@ -202,11 +189,25 @@ def regularIntegration(contMesh,conf,cpCoord,el):
     intFunc = NiDisc(contMesh['elTypes'][0],conf['DiscAlpha'],etaGP) 
     
     # element matrices
-    g_el = G[:,None]*intFunc[:,0,:].T*Jdet[:,None]*weightGP[:,None]
-    h_el = G_gradnGP[:,None]*intFunc[:,0,:].T*Jdet[:,None]*weightGP[:,None]
+    g_el = G[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+    h_el = G_gradnGP[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
     
     # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
     c_el = 1/(4*np.pi*r**2)*r_gradnGP*Jdet*weightGP
+    
+    return g_el,h_el,c_el
+                   
+
+def regularIntegration(contMesh,conf,cpCoord,el):
+    """
+    regular integration routine to evaluate system matrices 
+    of isentropic collocation BEM
+    """
+    elindices = contMesh['elements'][el,:] # cont node ids of the current element
+    elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+    __,etaGP,weightGP = getGaussianPoints(contMesh['numNodPerEl'],elCoord,cpCoord)
+            
+    g_el,h_el,c_el = integrationRoutine(contMesh,conf,cpCoord,elCoord,etaGP,weightGP)
     
     return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el)
     
@@ -234,42 +235,14 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF):
             
             etaTri,JdetTri = polarTrafoTri(etaCP_sing,etaGP,tri) # polar transformation on triangle elements  
         
-            if contMesh['elTypes'][0] in ['triangle','triangle6']:
-                # mapping between triangle and iso quad element
-                # coordinate transformation leads to change in shape function derivate
-                
-                shapeFuncDeriv = dNi_MappedTri(contMesh['elTypes'][0], etaTri) # shape function derivative for jacobian (since coord transform included, orginal GP coord has to be taken)           
-                etaTri = mappingQuadTri(etaTri).T # overwrite eta with local quad gauss point coordinates mapped onto triangle element
-            else:
-                shapeFuncDeriv = dNi(contMesh['elTypes'][0], etaTri)
-                
-            shapeFunc = Ni(contMesh['elTypes'][0], etaTri) # shape function                     
-            GPcoord = np.matmul(shapeFunc.T,elCoord) # discontinous nodal coordinates of the mapped element
-
-            # determinante (Wu p. 53)
-            J = np.matmul(shapeFuncDeriv.T,elCoord)
-            tvec1 = J[:,0, :] # tangential vector in cont nodes
-            tvec2 = J[:,1, :]
-            nvec = np.cross(tvec1,tvec2) # normal vector in cont nodes
-            Jdet = np.linalg.norm(nvec,axis=1)
-            nvec_unit = nvec/Jdet[:,None]*conf['IntExt'] # unit normal vector
-            
-            # Green's function (fundamental solution)
-            r_vec = GPcoord[:,0,:]-cpCoord
-            r = np.linalg.norm(r_vec,axis=1)
-            r_gradnGP = np.einsum("ij,ij->i",r_vec/r[:,None],nvec_unit)# do Rego Silva p. 10
-            G = 1/(4*np.pi)*np.exp(1j*conf['k']*r)/r
-            G_gradnGP = G*(1j*conf['k']-1/r)*r_gradnGP
-            
-            # interpolation function 
-            intFunc = NiDisc(contMesh['elTypes'][0],conf['DiscAlpha'],etaTri) 
+            g_el_Tri,h_el_Tri,c_el_Tri = integrationRoutine(contMesh,conf,cpCoord,elCoord,etaTri,weightGP) 
 
             # element matrices
-            g_el += G[:,None]*intFunc[:,0,:].T*Jdet[:,None]*weightGP[:,None]*JdetTri[:,None]
-            h_el += G_gradnGP[:,None]*intFunc[:,0,:].T*Jdet[:,None]*weightGP[:,None]*JdetTri[:,None]
+            g_el += g_el_Tri*JdetTri[:,None]
+            h_el += h_el_Tri*JdetTri[:,None]
 
             # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
-            c_el -= -1/(4*np.pi*r**2)*r_gradnGP*Jdet*weightGP*JdetTri
+            c_el -= -c_el_Tri*JdetTri
 
     return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el)
 

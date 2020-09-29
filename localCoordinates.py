@@ -29,7 +29,7 @@ def evalContLocCoord(eltype):
     elif eltype =="triangle6": contLocCoord =np.array([[0.,0.],[1.,0.],[0.,1.],[0.5,0.],[0.5,0.5],[0.,0.5]]) # 6-node second order triangle
     elif eltype =="quad8": contLocCoord =np.array([[-1.,-1.],[1.,-1.],[1.,1.],[-1.,1.],[0.,-1.],[1.,0.],[0.,1.],[-1.,0.]])  # 8-node second order quadrangle
     elif eltype =="quad9": contLocCoord =np.array([[-1.,-1.],[1.,-1.],[1.,1.],[-1.,1.],[0.,-1.],[1.,0.],[0.,1.],[-1.,0.],[0.,0.]]) # 9-node second order quadrangle
-    #else: raise ValueError('Not supported element type!')
+    else: raise ValueError('Not supported element type!')
     
     return contLocCoord
 

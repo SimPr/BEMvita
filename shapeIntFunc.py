@@ -20,6 +20,8 @@ def Ni(eltype, eta):
     except IndexError: # for readmesh routine eta consists of only one DOF
         etaX = eta[0]
         etaY = eta[1]
+        
+    lenFactor = np.ones_like(etaX)
 
     # 1D
     if eltype == "line": shapeFunc = np.array([[1/2 - etaX/2],[etaX/2 + 1/2]]) # 2-node line
@@ -55,7 +57,7 @@ def Ni(eltype, eta):
                          [(etaY - 1)*(etaY + 1)*(etaX - 1)*(etaX + 1)]]) # 9-node second order quadrangle
     else: raise ValueError('Not supported element type!')
 
-    return shapeFunc
+    return shapeFunc.T
 
 #@njit
 def dNi(eltype, eta):
@@ -69,19 +71,22 @@ def dNi(eltype, eta):
     except IndexError: # for readmesh routine eta consists of only one DOF
         etaX = eta[0]
         etaY = eta[1]
-        
+     
+    lenFactor = np.ones_like(etaX)
+    
     # 1D
-    if eltype == "line": shapeFuncDer =np.array([[-1/2],[1/2]]) # 2-node line
+    if eltype == "line": shapeFuncDer =np.array([[-1/2*lenFactor],[1/2*lenFactor]]) # 2-node line
     elif eltype == "line3": shapeFuncDer =np.array([[etaX - 1/2],[-2*etaX],[etaX + 1/2]]) # 3-node second order line
     # 2D
-    elif eltype == "triangle": shapeFuncDer =np.array([[-1., -1.],[1., 0.],[0., 1.]]) # 3-node triangle
+    elif eltype == "triangle": shapeFuncDer =np.array([[-lenFactor, -lenFactor],
+                               [lenFactor, 0*lenFactor],[0*lenFactor, lenFactor]]) # 3-node triangle
     elif eltype == "quad": shapeFuncDer =np.array([[etaY/4 - 1/4,   etaX/4 - 1/4],
                     [1/4 - etaY/4, - etaX/4 - 1/4],
                     [etaY/4 + 1/4,   etaX/4 + 1/4],
                     [- etaY/4 - 1/4, 1/4 - etaX/4]]) # 4-node quadrangle
     elif eltype == "triangle6": shapeFuncDer =np.array([[4*etaY + 4*etaX - 3, 4*etaY + 4*etaX - 3],
-                          [4*etaX - 1, 0],
-                          [0, 4*etaY - 1],
+                          [4*etaX - 1, 0*lenFactor],
+                          [0*lenFactor, 4*etaY - 1],
                           [4 - 8*etaX - 4*etaY, -4*etaX],
                           [4*etaY, 4*etaX],
                           [-4*etaY, 4 - 4*etaX - 8*etaY]]) # 6-node second order triangle
@@ -104,25 +109,7 @@ def dNi(eltype, eta):
                           [(etaY - 1)*(etaY + 1)*(etaX - 1) + (etaY - 1)*(etaY + 1)*(etaX + 1), (etaY - 1)*(etaX - 1)*(etaX + 1) + (etaY + 1)*(etaX - 1)*(etaX + 1)]]) # 9-node second order quadrangle
     else: raise ValueError('Not supported element type!')
     
-    return shapeFuncDer
-
-# def NiDiscTriangle(alpha,eta): return np.array([[(1-etaX-etaY-alpha)/(1-3*alpha)],
-#                              [(etaX-alpha)/(1-3*alpha)],
-#                              [(etaY-alpha)/(1-3*alpha)]])
-
-
-
-# def run(etype, intFunc):
-#     ...
-#     for ne ..:
-#         for ni ..:
-#             for ni:
-#                 for ni:
-#                     y = intFunc(alpha, eta)
-    
-    
-#  __main__:   
-#     if eltype == 'triangle': run(..., NiDiscTriangle)
+    return shapeFuncDer.T
     
 
 #@njit
@@ -131,12 +118,9 @@ def NiDisc(eltype,alpha,eta):
     Evaluate interpolation function (shape function for discontinous nodes) at current collocation point in isoparametric space
     """
 
-    try:
-        etaX = eta[:,0]
-        etaY = eta[:,1]
-    except IndexError:
-        etaX = eta[0]
-        etaY = eta[1]
+    etaX = eta[:,0]
+    etaY = eta[:,1]
+    
     etaZ = 1 - alpha
     
     # 1D
@@ -175,7 +159,7 @@ def NiDisc(eltype,alpha,eta):
                           [(1-(etaX**2/etaZ**2))*(1-(etaY**2/etaZ**2))]]) # 9-node second order quadrangle
     else: raise ValueError('Not supported element type!')
         
-    return intFunc
+    return intFunc.T
 
 #@njit
 def dNi_MappedTri(eltype, eta):
@@ -185,19 +169,17 @@ def dNi_MappedTri(eltype, eta):
     gamma1 = gamma2 = 0 onto side etaX = -1 (do Rego Silva p. 23), which results in a different derivation.
     """
 
-    try:
-        etaX = eta[:,0]
-        etaY = eta[:,1]
-    except IndexError:
-        etaX = eta[0]
-        etaY = eta[1]
+    etaX = eta[:,0]
+    etaY = eta[:,1]
+        
+    lenFactor = np.ones_like(etaX)
     
     # 2D
-    if eltype =="triangle": mappedShapeFuncDer=np.array([[-0.5*etaX/etaX, 0.0*etaX/etaX],[0.25*(1-etaY), 0.25*(-1-etaX)],[0.25*(1+etaY), 0.25*(1+etaX)]]) # 3-node triangle
+    if eltype =="triangle": mappedShapeFuncDer=np.array([[-0.5*lenFactor, 0*lenFactor],[0.25*(1-etaY), 0.25*(-1-etaX)],[0.25*(1+etaY), 0.25*(1+etaX)]]) # 3-node triangle
     #elif eltype =="triangle6": np.array() # 6-node second order triangle
     else: raise ValueError('Not supported element type!')
         
-    return mappedShapeFuncDer
+    return mappedShapeFuncDer.T
 
 
 
