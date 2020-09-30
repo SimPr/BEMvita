@@ -29,16 +29,16 @@ def main():
     # PREPROCESSING #
     
     # main options
-    testcase = 'ductQuadMeshLin.msh'
-    eltype,radius =  'quad', 0.5
-    plotMesh = True
+    testcase = 'invert_carCabinTriMeshLin_coarse.stl'
+    eltype,radius =  'tri', 0.5
+    plotMesh = False
     material = 'air'
-    locationVeloBC, locationAdmBC = 'front', 'end' # chose from front/end/right/left/bottom/top/all/none
-    evaluateFieldPoints, fpGeometry = False, 'sphereExtTriMesh.stl' 
-    exportResults, exportName = False, 'sphereExt_test'
-    evaluateAnalytic = True
+    locationVeloBC, locationAdmBC = 'bottom', 'top' # chose from front/end/right/left/bottom/top/all/none
+    evaluateFieldPoints, fpGeometry = True, '....stl' 
+    exportResults, exportName = True, 'carCabinTriMeshLin_coarse_intBoundary'
+    evaluateAnalytic = False
     anaCoord, anaLocation, radius, maxRadius, numRadialPts, numTangentialPts  = 0, 'top', 0.5, 20*radius, 40, 1
-    plotResults, plotCoord, plotLocation, constPlane = True, 0, 'top', 2
+    plotResults, plotCoord, plotLocation, constPlane = False, 0, 'top', 2
     
     # load frequency independend configuration data
     conf = config(eltype,'interior')
@@ -51,10 +51,10 @@ def main():
     
     if plotMesh:
     
-        #contMeshPlot(contMesh,eltype,False,True,True,False,70,0.05) # inpts: nodeNumOn,centerPteNumOn,NormOn,TangOn
-        #discMeshPlot(contMesh,discMesh,eltype,True,False,True,False,70,0.05) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
-        contMeshPlotDuct(contMesh,eltype,True,False,True,True,0.07) # inpts: nodeNumOn,centerPteNumOn,NormOn,TangOn
-        discMeshPlotDuct(contMesh,discMesh,eltype,True,False,True,True,0.12) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
+        contMeshPlot(contMesh,eltype,False,True,True,False,70,0.05) # inpts: nodeNumOn,centerPteNumOn,NormOn,TangOn
+        discMeshPlot(contMesh,discMesh,eltype,True,False,True,False,70,0.05) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
+        #contMeshPlotDuct(contMesh,eltype,True,False,True,True,0.07) # inpts: nodeNumOn,centerPteNumOn,NormOn,TangOn
+        #discMeshPlotDuct(contMesh,discMesh,eltype,True,False,True,True,0.12) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
      
     # get indices for boundary conditions
     veloIdx,admIdx = getCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discMesh['nodes'])
@@ -109,11 +109,11 @@ def main():
         #numFP, FPcoord = 4,np.array([0+0.01,0+0.01,0+0.01,1-0.01,0+0.01,0+0.01,2-0.01,0+0.01,0+0.01,3.4-0.01,0+0.01,0+0.01]).reshape(-1,3)
         
         # sampled cartesian/spherical grid
-        numFP, FPcoord = createCartesianFieldPointGrid(conf,discMesh['nodes']) # default zero plane: z
+        #numFP, FPcoord = createCartesianFieldPointGrid(conf,discMesh['nodes']) # default zero plane: z
         #numFP, FPcoord = createSphericalFieldPointGrid(radius,maxRadius,numRadialPts,numTangentialPts,constPlane,conf['IntExt']) # inputs: sphereRadius,maxRadius,numRadialPts,numTangentialPts,constPlane
         
         # use nodes of continous mesh or it prior calculated center nodes as field points
-        #numFP, FPcoord = contMesh['numNodes'], contMesh['nodes'] # use continous element nodes as fieldpoints to visualize boundary solution
+        numFP, FPcoord = contMesh['numNodes'], contMesh['nodes'] # use continous element nodes as fieldpoints to visualize boundary solution
         #numFP, FPcoord = contMesh['numElements'],contMesh['elcenterpoint']
         
         # load extra mesh file for field points
@@ -152,8 +152,8 @@ def main():
     if evaluateAnalytic:  
     
         # get unique coordinate and according index for analytic validation
-        evalCoord,evalIdx,numAnPts = getUnique1DIndices (anaCoord,anaLocation,discMesh['nodes'])
-        #theta,radii,numAnPts = samplePolarCoords(radius,maxRadius,numRadialPts,1,conf['IntExt'])
+        #evalCoord,evalIdx,numAnPts = getUnique1DIndices (anaCoord,anaLocation,discMesh['nodes'])
+        theta,radii,numAnPts = samplePolarCoords(radius,maxRadius,numRadialPts,1,conf['IntExt'])
         
          # initialize solution array
         p_analytic_array = np.zeros ((numAnPts,len(conf['freqList'])),dtype=complex)
@@ -166,8 +166,8 @@ def main():
             matConfig(conf,material,f)
             
             # calculate analytic acoustic sound pressure
-            p_analytic = planeWave1Dduct(conf,evalCoord)
-            #p_analytic = pulsatingSphereRadiation(conf,theta,radii,numAnPts,4)
+            #p_analytic = planeWave1Dduct(conf,evalCoord)
+            p_analytic = pulsatingSphereRadiation(conf,theta,radii,numAnPts,4)
             
             # save results
             p_analytic_array[:,f] = p_analytic[:,0]
@@ -188,23 +188,26 @@ def main():
         if evaluateAnalytic==False:
             # get unique coordinate and according index for analytic validation
             evalCoord,evalIdx,numAnPts = getUnique1DIndices (anaCoord,anaLocation,discMesh['nodes'])
-        linePlotDuct(conf,evalCoord,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
-        contourPlotDuct(conf,f,evalCoord,evalIdx,20,p_array,discMesh['nodes'])
+        #linePlotDuct(conf,evalCoord,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
+        #contourPlotDuct(conf,f,evalCoord,evalIdx,20,p_array,discMesh['nodes'])
         #gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
         #contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         #contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         
         # plotting calls (works for sphere and duct)    
-        #coordPlotFP(conf,FPcoord.T,constPlane)
-        #valuePlotFP(conf,FPcoord[:numRadialPts,:].T,f,p_fp_array[:numRadialPts,:],p_analytic_array,constPlane)
-        #triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,constPlane,-45)
+        coordPlotFP(conf,FPcoord.T,constPlane)
+        valuePlotFP(conf,FPcoord[:numRadialPts,:].T,f,p_fp_array[:numRadialPts,:],p_analytic_array,constPlane)
+        triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,constPlane,-45)
     
     # EXPORT #
     
     if exportResults:
-        #vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName)
+        vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName)
         #vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,exportName)
-        vtkExport_CellBoundaryValues(contMesh,p_fp_array,exportName)
+        #vtkExport_CellBoundaryValues(contMesh,p_fp_array,exportName)
+        
+        
+        return contMesh,discMesh,G,H,Y,vs,p_array,p_fp_array,p_analytic_array
         
 
 if __name__ == "__main__": # root process to call from terminal with arguments 

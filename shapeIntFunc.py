@@ -21,7 +21,7 @@ def Ni(eltype, eta):
         etaX = eta[0]
         etaY = eta[1]
         
-    lenFactor = np.ones_like(etaX)
+    lengthEqualizer = np.ones_like(etaX)
 
     # 1D
     if eltype == "line": shapeFunc = np.array([[1/2 - etaX/2],[etaX/2 + 1/2]]) # 2-node line
@@ -72,21 +72,21 @@ def dNi(eltype, eta):
         etaX = eta[0]
         etaY = eta[1]
      
-    lenFactor = np.ones_like(etaX)
+    lengthEqualizer = np.ones_like(etaX)
     
     # 1D
-    if eltype == "line": shapeFuncDer =np.array([[-1/2*lenFactor],[1/2*lenFactor]]) # 2-node line
+    if eltype == "line": shapeFuncDer =np.array([[-1/2*lengthEqualizer],[1/2*lengthEqualizer]]) # 2-node line
     elif eltype == "line3": shapeFuncDer =np.array([[etaX - 1/2],[-2*etaX],[etaX + 1/2]]) # 3-node second order line
     # 2D
-    elif eltype == "triangle": shapeFuncDer =np.array([[-lenFactor, -lenFactor],
-                               [lenFactor, 0*lenFactor],[0*lenFactor, lenFactor]]) # 3-node triangle
+    elif eltype == "triangle": shapeFuncDer =np.array([[-lengthEqualizer, -lengthEqualizer],
+                               [lengthEqualizer, 0*lengthEqualizer],[0*lengthEqualizer, lengthEqualizer]]) # 3-node triangle
     elif eltype == "quad": shapeFuncDer =np.array([[etaY/4 - 1/4,   etaX/4 - 1/4],
                     [1/4 - etaY/4, - etaX/4 - 1/4],
                     [etaY/4 + 1/4,   etaX/4 + 1/4],
                     [- etaY/4 - 1/4, 1/4 - etaX/4]]) # 4-node quadrangle
     elif eltype == "triangle6": shapeFuncDer =np.array([[4*etaY + 4*etaX - 3, 4*etaY + 4*etaX - 3],
-                          [4*etaX - 1, 0*lenFactor],
-                          [0*lenFactor, 4*etaY - 1],
+                          [4*etaX - 1, 0*lengthEqualizer],
+                          [0*lengthEqualizer, 4*etaY - 1],
                           [4 - 8*etaX - 4*etaY, -4*etaX],
                           [4*etaY, 4*etaX],
                           [-4*etaY, 4 - 4*etaX - 8*etaY]]) # 6-node second order triangle
@@ -172,10 +172,10 @@ def dNi_MappedTri(eltype, eta):
     etaX = eta[:,0]
     etaY = eta[:,1]
         
-    lenFactor = np.ones_like(etaX)
+    lengthEqualizer = np.ones_like(etaX)
     
     # 2D
-    if eltype =="triangle": mappedShapeFuncDer=np.array([[-0.5*lenFactor, 0*lenFactor],[0.25*(1-etaY), 0.25*(-1-etaX)],[0.25*(1+etaY), 0.25*(1+etaX)]]) # 3-node triangle
+    if eltype =="triangle": mappedShapeFuncDer=np.array([[-0.5*lengthEqualizer, 0*lengthEqualizer],[0.25*(1-etaY), 0.25*(-1-etaX)],[0.25*(1+etaY), 0.25*(1+etaX)]]) # 3-node triangle
     #elif eltype =="triangle6": np.array() # 6-node second order triangle
     else: raise ValueError('Not supported element type!')
         

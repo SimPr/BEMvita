@@ -20,7 +20,7 @@ def config(elType,analysisType):
     conf['freqList'] = np.arange(100,120,70) # frequency as ints
     
     # boundary conditions
-    conf['vBC'] = .001 # [m/s] structural velocity
+    conf['vBC'] = .1 # [m/s] structural velocity
     
     intExt = {
         "interior": 1,

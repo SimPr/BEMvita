@@ -8,7 +8,7 @@ Created on Thu Apr  9 10:22:03 2020
 import numpy as np
 from numba import njit
 from shapeIntFunc import Ni, dNi, NiDisc, dNi_MappedTri
-from localCoordinates import evalDiscLocCoord
+from localCoordinates import evalContLocCoord, evalDiscLocCoord
 
 @njit
 def singularityCheck(elindices,cp):
@@ -26,46 +26,6 @@ def singularityCheck(elindices,cp):
             DOF = node
         
     return isSingular,DOF
-
-@njit 
-def evalDecisionCriterion(nodesPerElem,coordElemNodes,coordCollocPoint):
-    """
-    Evaluate the center-point of the element
-    Determine the distance R between the collocation point and the center of the element
-    Determine the element length h via the distance of two adjacent element nodes
-    Remark: This works only if the nodes are numbered clockwise or anti-clockwise
-    """
-    coordCenterElem = np.sum(coordElemNodes,axis=0)/nodesPerElem
-    R = np.linalg.norm(coordCenterElem - coordCollocPoint)
-    h = np.linalg.norm(coordElemNodes[2,:] - coordElemNodes[1,:])
-    D = 2*R/h
-    
-    return D
-
-@njit 
-def numberOfGaussPoints(D):
-    """
-    Decide on number of Gauss points for integration on (non-sigular)
-    boundary elements based on the relative distance D to the collocation
-    point
-    """
-    #assert D >.05, 'Warning: Relative distance is too small. Please use a finer mesh.'
-    
-    if D > 20.:
-        ngp = 4
-    elif 12.<D and D<=20.:
-        ngp = 6
-    elif 7.<D and D<=12.:
-        ngp = 8
-    elif 3.6<D and D<=7:
-        ngp = 10
-    elif 1.2<D and D<=3.6:
-        ngp = 12
-    elif .4<D and D<=1.2:
-        ngp = 24
-    elif D<=.4:# .05<D and 
-        ngp = 36
-    return ngp
 
 #@njit 
 def polarTrafoTri(etaCP,etaGP,numTri):
@@ -124,7 +84,7 @@ def mappingTriQuad(gamma):
     eta = np.array([etaX,etaY])
     return eta
 
-@njit 
+#@njit 
 def mappingQuadTri(GP):
     """
     Mapping (backtranformation) from iso quad format onto iso triangle element.
@@ -140,19 +100,106 @@ def mappingQuadTri(GP):
     return gamma.T
 
 
-def getGaussianPoints(numNodPerEl,elCoord,cpCoord):
+#@njit 
+def evalDecisionCriterion(nodesPerElem,coordElemNodes,coordCollocPoint):
+    """
+    Evaluate the center-point of the element
+    Determine the distance R between the collocation point and the center of the element
+    Determine the element length h via the distance of two adjacent element nodes
+    Remark: This works only if the nodes are numbered clockwise or anti-clockwise
+    """
+    #coordCenterElem = np.sum(coordElemNodes,axis=0)/nodesPerElem
+    R = np.linalg.norm(coordElemNodes - coordCollocPoint,axis=1)
+    idxRmin = np.argmin(R)
+    Rmin = R[idxRmin]
+    h1 = np.linalg.norm(coordElemNodes[1,:] - coordElemNodes[0,:])
+    h2 = np.linalg.norm(coordElemNodes[2,:] - coordElemNodes[1,:])
+    D1,D2 = 2*Rmin/h1, 2*Rmin/h2
+    
+    return np.min([D1,D2]),idxRmin
+
+@njit 
+def numberOfGaussPoints(D):
+    """
+    Decide on number of Gauss points for integration on (non-sigular)
+    boundary elements based on the relative distance D to the collocation
+    point
+    """
+    assert D >.05, 'Warning: Relative distance is too small. Please use a finer mesh.'
+    
+    if D > 20.:
+        ngp = 4
+    elif 12.<D and D<=20.:
+        ngp = 6
+    elif 7.<D and D<=12.:
+        ngp = 8
+    elif 3.6<D and D<=7:
+        ngp = 10
+    elif 1.2<D and D<=3.6:
+        ngp = 12
+    elif .4<D and D<=1.2:
+        ngp = 24
+    elif .05<D and D<=.4: 
+        ngp = 36
+    return ngp
+
+def polynomTrafoGaussPoints(etaGP,eltype,idxRmin,D):
+    """
+    3rd grade polynomial transformation of gauss point coordinates 
+    according to Telles87 to condense GPs near singularity
+    """
+    
+    assert D >.05, 'Warning: Relative distance is too small. Please use a finer mesh.'
+    
+    if D > 3.618:
+        R = 1
+    elif 1.3 < D and D <= 3.618:
+        R = 0.893 + 0.0832*np.log(D)
+    elif .05<D and D <= 1.3:
+        R = 0.85 + 0.24*np.log(D)
+    
+    etaS = evalContLocCoord(eltype)[idxRmin]
+    
+    P = 1/(3*(1+2*R)**2)*(4*R*(1-R)+4*(1-etaS**2))
+    q = etaS/(1+2*R)**3*(1-4*R**2-etaS**2)
+    gamma = np.cbrt(-q+np.sqrt(q**2+P**3))-np.cbrt(q+np.sqrt(q**2+P**3))+etaS/(1+2*R)
+    a = (1-R)/(1-3*gamma**2)
+    b = -(3*gamma*(1-R))/(1-3*gamma**2)
+    c = (R+3*gamma**2)/(1-3*gamma**2)
+    d = -b
+    etaGP_trans = a*etaGP**3+b*etaGP**2+c*etaGP+d
+    Jdet2D = 3*a*etaGP**2+2*b*etaGP+c
+    Jdet_trans = Jdet2D[:,0]*Jdet2D[:,1]
+    
+    return etaGP_trans,Jdet_trans
+
+
+def getRegularGaussianPoints(numNodPerEl,eltype,elCoord,cpCoord):
     """
     Determine appropiate number of gaussian points, calculate their local coordinates and integration weights.
     """
-    
-    relDist = evalDecisionCriterion(numNodPerEl,elCoord,cpCoord)
-    numGP = numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance
+    relDist,idxRmin = evalDecisionCriterion(numNodPerEl,elCoord,cpCoord)
+    numGP = numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance   
     GP1D,w1D = np.polynomial.legendre.leggauss(numGP) # get 1D local gauss point coordinates and weights on standard interval -1,1
-    eta = np.array(np.meshgrid(GP1D,GP1D)).T.reshape(-1,2) # matrix of local 2D gauss point coordinates as all combination of 1D coords
+    etaGP = np.array(np.meshgrid(GP1D,GP1D)).T.reshape(-1,2) # matrix of local 2D gauss point coordinates as all combination of 1D coords
+    #etaGP_trans,Jdet_trans = polynomTrafoGaussPoints(etaGP,eltype,idxRmin,relDist)   
     w2D = np.array(np.meshgrid(w1D,w1D)).T.reshape(-1,2) # matrix of all weight combinations
     weight = w2D[:,0]*w2D[:,1] # array of integration weights
     
-    return numGP**2,eta,weight
+    return numGP**2,etaGP,weight,np.ones(numGP**2)
+
+def getSingularGaussianPoints():
+    """
+    Determine appropiate number of gaussian points, calculate their local coordinates and integration weights.
+    """
+
+    numGP = 36 # get number of gauss points depending on relative distance   
+    GP1D,w1D = np.polynomial.legendre.leggauss(numGP) # get 1D local gauss point coordinates and weights on standard interval -1,1
+    etaGP = np.array(np.meshgrid(GP1D,GP1D)).T.reshape(-1,2) # matrix of local 2D gauss point coordinates as all combination of 1D coords
+    w2D = np.array(np.meshgrid(w1D,w1D)).T.reshape(-1,2) # matrix of all weight combinations
+    weight = w2D[:,0]*w2D[:,1] # array of integration weights
+    
+    return numGP**2,etaGP,weight
 
 def integrationRoutine(contMesh,conf,cpCoord,elCoord,etaGP,weightGP):
     """
@@ -205,9 +252,16 @@ def regularIntegration(contMesh,conf,cpCoord,el):
     """
     elindices = contMesh['elements'][el,:] # cont node ids of the current element
     elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
-    __,etaGP,weightGP = getGaussianPoints(contMesh['numNodPerEl'],elCoord,cpCoord)
+    __,etaGP,weightGP,Jdet_GPtrafo = getRegularGaussianPoints(contMesh['numNodPerEl'],contMesh['elTypes'][0],elCoord,cpCoord)
             
-    g_el,h_el,c_el = integrationRoutine(contMesh,conf,cpCoord,elCoord,etaGP,weightGP)
+    g_el_GP,h_el_GP,c_el_GP = integrationRoutine(contMesh,conf,cpCoord,elCoord,etaGP,weightGP)
+    
+    # element matrices
+    g_el = g_el_GP*Jdet_GPtrafo[:,None]
+    h_el = h_el_GP*Jdet_GPtrafo[:,None]
+
+    # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
+    c_el = c_el_GP*Jdet_GPtrafo
     
     return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el)
     
@@ -223,8 +277,8 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF):
         
     elindices = contMesh['elements'][el,:] # cont node ids of the current element
     elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
-    numGP,etaGP,weightGP = getGaussianPoints(contMesh['numNodPerEl'],elCoord,cpCoord)
-
+    numGP,etaGP,weightGP = getSingularGaussianPoints()
+    
     # initialize
     g_el = np.zeros((numGP,contMesh['numNodPerEl']),dtype=complex)
     h_el = np.zeros((numGP,contMesh['numNodPerEl']),dtype=complex)
