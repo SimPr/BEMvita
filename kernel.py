@@ -9,6 +9,7 @@ import numpy as np
 from numba import njit
 from shapeIntFunc import Ni, dNi, NiDisc, dNi_MappedTri
 from localCoordinates import evalContLocCoord, evalDiscLocCoord
+from matplotlib import pyplot
 
 @njit
 def singularityCheck(elindices,cp):
@@ -139,7 +140,7 @@ def numberOfGaussPoints(D):
         ngp = 12
     elif .4<D and D<=1.2:
         ngp = 24
-    elif .05<D and D<=.4: 
+    elif .05<D and D<=.4:
         ngp = 36
     return ngp
 
@@ -163,13 +164,21 @@ def polynomTrafoGaussPoints(etaGP,eltype,idxRmin,D):
     P = 1/(3*(1+2*R)**2)*(4*R*(1-R)+4*(1-etaS**2))
     q = etaS/(1+2*R)**3*(1-4*R**2-etaS**2)
     gamma = np.cbrt(-q+np.sqrt(q**2+P**3))-np.cbrt(q+np.sqrt(q**2+P**3))+etaS/(1+2*R)
-    a = (1-R)/(1-3*gamma**2)
-    b = -(3*gamma*(1-R))/(1-3*gamma**2)
-    c = (R+3*gamma**2)/(1-3*gamma**2)
+    a = (1-R)/(1+3*gamma**2)
+    b = -(3*gamma*(1-R))/(1+3*gamma**2)
+    c = (R+3*gamma**2)/(1+3*gamma**2)
     d = -b
     etaGP_trans = a*etaGP**3+b*etaGP**2+c*etaGP+d
     Jdet2D = 3*a*etaGP**2+2*b*etaGP+c
     Jdet_trans = Jdet2D[:,0]*Jdet2D[:,1]
+    
+    # if .05<D and D <= 1.3: # visualize GP grid for small D
+    #     figA, (axA) = pyplot.subplots(nrows=1, figsize=(9, 9))
+    #     axA.plot(etaGP[:,0],etaGP[:,1],'rx')
+    #     axA.plot(etaGP_trans[:,0],etaGP_trans[:,1],'bx')
+    #     axA.plot(etaS[0],etaS[1],'ko')
+    #     pyplot.show()
+
     
     return etaGP_trans,Jdet_trans
 
@@ -182,11 +191,11 @@ def getRegularGaussianPoints(numNodPerEl,eltype,elCoord,cpCoord):
     numGP = numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance   
     GP1D,w1D = np.polynomial.legendre.leggauss(numGP) # get 1D local gauss point coordinates and weights on standard interval -1,1
     etaGP = np.array(np.meshgrid(GP1D,GP1D)).T.reshape(-1,2) # matrix of local 2D gauss point coordinates as all combination of 1D coords
-    #etaGP_trans,Jdet_trans = polynomTrafoGaussPoints(etaGP,eltype,idxRmin,relDist)   
+    etaGP_trans,Jdet_trans = polynomTrafoGaussPoints(etaGP,eltype,idxRmin,relDist)   
     w2D = np.array(np.meshgrid(w1D,w1D)).T.reshape(-1,2) # matrix of all weight combinations
     weight = w2D[:,0]*w2D[:,1] # array of integration weights
     
-    return numGP**2,etaGP,weight,np.ones(numGP**2)
+    return etaGP_trans,weight,Jdet_trans#np.ones(numGP**2)
 
 def getSingularGaussianPoints():
     """
@@ -252,7 +261,7 @@ def regularIntegration(contMesh,conf,cpCoord,el):
     """
     elindices = contMesh['elements'][el,:] # cont node ids of the current element
     elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
-    __,etaGP,weightGP,Jdet_GPtrafo = getRegularGaussianPoints(contMesh['numNodPerEl'],contMesh['elTypes'][0],elCoord,cpCoord)
+    etaGP,weightGP,Jdet_GPtrafo = getRegularGaussianPoints(contMesh['numNodPerEl'],contMesh['elTypes'][0],elCoord,cpCoord)
             
     g_el_GP,h_el_GP,c_el_GP = integrationRoutine(contMesh,conf,cpCoord,elCoord,etaGP,weightGP)
     

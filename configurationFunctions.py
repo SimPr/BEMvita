@@ -19,12 +19,12 @@ def getCartesianBoundaryIndices(veloSurf,admittanceSurf,discCoord):
     xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
     
     BCindices = {
-        'front': np.where(np.absolute(discCoord[:,0]- xMinMax[0])<10**(-8))[0], # node indices front side
-        'end':  np.where(np.absolute(discCoord[:,0]- xMinMax[1])<10**(-8))[0], # node indices end side
-        'right': np.where(np.absolute(discCoord[:,1]- yMinMax[0])<10**(-8))[0], # node indices left side
-        'left': np.where(np.absolute(discCoord[:,1]- yMinMax[1])<10**(-8))[0], # node indices right side
-        'bottom': np.where(np.absolute(discCoord[:,2]- zMinMax[0])<10**(-8))[0], # node indices bottom side
-        'top': np.where(np.absolute(discCoord[:,2]- zMinMax[1])<10**(-1))[0], # node indices top side
+        'xMin': np.where(np.absolute(discCoord[:,0]- xMinMax[0])<10**(-8))[0], # node indices front side
+        'xMax':  np.where(np.absolute(discCoord[:,0]- xMinMax[1])<10**(-8))[0], # node indices end side
+        'yMint': np.where(np.absolute(discCoord[:,1]- yMinMax[0])<10**(-8))[0], # node indices left side
+        'yMax': np.where(np.absolute(discCoord[:,1]- yMinMax[1])<10**(-8))[0], # node indices right side
+        'zMin': np.where(np.absolute(discCoord[:,2]- zMinMax[0])<10**(-8))[0], # node indices bottom side
+        'zMax': np.where(np.absolute(discCoord[:,2]- zMinMax[1])<10**(-1))[0], # node indices top side
         'all': np.arange(len(discCoord)), # all node indices
         'none': np.arange(0) # no node indices (empty array)
     }
