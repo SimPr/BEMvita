@@ -17,28 +17,32 @@ Major changes to be made depending on application:
 def BEM3D():
     
     from configurationData import config, matConfig
-    from configurationFunctions import createCartesianFieldPointGrid, createSphericalFieldPointGrid, getCartesianBoundaryIndices, getUnique1DIndices, samplePolarCoords
+    from auxiliaryFunctions import createCartesianFieldPointGrid, createCartesianFieldPointLine, createSphericalFieldPointLine, getCartesianBoundaryIndices, getUnique1DIndices, samplePolarCoords
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
     from analytic import planeWave1Dduct,pulsatingSphereRadiation, pulsatingSphereScattering, pulsatingSphereScattering2, pulsatingSphereSurf_abs
-    from plotting import contMeshPlot, discMeshPlot, contMeshPlotDuct, discMeshPlotDuct, linePlotDuct, contourPlotDuct, gridPlotFPDuct,contour2DPlotFPDuct,contour3DPlotFPDuct, coordPlotFP, valuePlotFP, triSurf3DPlotFP
+    from plotting import errorPlot, contMeshPlot, discMeshPlot, contMeshPlotDuct, discMeshPlotDuct, linePlotDuct, contourPlotDuct, gridPlotFPDuct,contour2DPlotFPDuct,contour3DPlotFPDuct, coordPlotFP, valuePlotFP, triSurf3DPlotFP
     from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry
+    from errorMeasures import boundaryError
     
     import numpy as np
     
     # PREPROCESSING #
     
     # main options
-    testcase = 'ductQuadMeshLin.msh'
-    eltype,radius =  'quad', 0.5
-    plotMesh = False
+    testcase = 'ductTriMeshLin.msh'
+    eltype =  'tri'
+    #radius = 0.5
+    plotMesh = True
     material = 'air'
     locationVeloBC, locationAdmBC = 'xMin', 'xMax' # chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
-    evaluateFieldPoints, fpGeometry = False, '....stl' 
+    evaluateFieldPoints, fpGeometry = True, '....stl' 
     exportResults, exportName = False, '...'
     evaluateAnalytic = True
-    anaCoord, anaLocation, radius, maxRadius, numRadialPts, numTangentialPts  = 0, 'zMax', 0.5, 20*radius, 40, 1
-    plotResults, plotCoord, plotLocation, constPlane = True, 0, 'zMax', 2
+    evaluateError = True
+    anaCoord, anaLocation,   = 0, 'yMax' 
+    #maxRadius, numRadialPts, numTangentialPts = 20*radius, 40, 1
+    plotResults, plotCoord, plotLocation, constPlane = False, 0, 'yMax', 2
     
     # load frequency independend configuration data
     conf = config(eltype,'interior')
@@ -51,10 +55,10 @@ def BEM3D():
     
     if plotMesh:
     
-        #contMeshPlot(contMesh,eltype,False,True,True,False,70,0.05) # inpts: nodeNumOn,centerPteNumOn,NormOn,TangOn
-        #discMeshPlot(contMesh,discMesh,eltype,True,False,True,False,70,0.05) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
-        contMeshPlotDuct(contMesh,eltype,True,False,True,True,0.07) # inpts: nodeNumOn,centerPteNumOn,NormOn,TangOn
-        discMeshPlotDuct(contMesh,discMesh,eltype,True,False,True,True,0.12) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
+        contMeshPlot(contMesh,eltype,False,True,True,False,70,0.05) # inputs: nodeNumOn,centerPteNumOn,NormOn,TangOn
+        discMeshPlot(contMesh,discMesh,eltype,True,False,True,False,70,0.05) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
+        #contMeshPlotDuct(contMesh,eltype,True,False,True,True,0.07) # inputs: nodeNumOn,centerPteNumOn,NormOn,TangOn
+        #discMeshPlotDuct(contMesh,discMesh,eltype,True,False,True,True,0.12) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
      
     # get indices for boundary conditions
     veloIdx,admIdx = getCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discMesh['nodes'])
@@ -97,54 +101,6 @@ def BEM3D():
         #p_abs = np.absolute(p) # should be close to rho*c for Y=1/rho*c and 0 for standing wave at Y=0
         
         print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz successful!")
-     
-    
-    # FIELD POINT EVALUATION # 
-    
-    if evaluateFieldPoints: 
-           
-        # create grid of fielpoints
-        
-        # some manually created points
-        #numFP, FPcoord = 4,np.array([0+0.01,0+0.01,0+0.01,1-0.01,0+0.01,0+0.01,2-0.01,0+0.01,0+0.01,3.4-0.01,0+0.01,0+0.01]).reshape(-1,3)
-        
-        # sampled cartesian/spherical grid
-        #numFP, FPcoord = createCartesianFieldPointGrid(conf,discMesh['nodes']) # default zero plane: z
-        #numFP, FPcoord = createSphericalFieldPointGrid(radius,maxRadius,numRadialPts,numTangentialPts,constPlane,conf['IntExt']) # inputs: sphereRadius,maxRadius,numRadialPts,numTangentialPts,constPlane
-        
-        # use nodes of continous mesh or it prior calculated center nodes as field points
-        numFP, FPcoord = contMesh['numNodes'], contMesh['nodes'] # use continous element nodes as fieldpoints to visualize boundary solution
-        #numFP, FPcoord = contMesh['numElements'],contMesh['elcenterpoint']
-        
-        # load extra mesh file for field points
-        #fpMesh = readMesh(fpGeometry,conf['IntExt'])
-        #numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
-        
-        # initialize solution array
-        p_fp_array = np.zeros((numFP,len(conf['freqList'])),dtype=complex)
-        
-        for f in range(len(conf['freqList'])): # frequency loop
-        
-            print("Calculation of acoustic pressure at field pointst for "+ str(conf['freqList'][f])+" Hz started!")
-        
-            # load material data (partially frequency dependend)
-            matConfig(conf,material,f)
-                     
-            # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
-            g,h,c0 = matrixAssembly(conf,discMesh,contMesh,numFP,FPcoord,False)
-                    
-            # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
-            p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p)
-            if np.all(np.abs(c0) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
-                p_fp = p_fp/c0.T 
-            else: print("Due to some points in complementary domain no division by c0!")
-            
-            # save results
-            p_fp_array[:,f] = p_fp[:,0]
-            
-            print("Calculation of acoustic pressure at field pointst for "+ str(conf['freqList'][f])+" Hz successful!")
-    
-    else: p_fp_array, FPcoord = 0,0 # define solution array anyways to avoid errors in plotting calls
        
         
     # ANALYTIC VALIDATION #
@@ -175,6 +131,60 @@ def BEM3D():
             print("Calculation of analytic solution for "+ str(conf['freqList'][f])+" Hz successful!")  
     
     else: p_analytic_array = 0 # define solution array anyways to avoid errors in plotting calls
+    
+    # FIELD POINT EVALUATION # 
+    
+    if evaluateFieldPoints: 
+           
+        # create grid of fielpoints
+        
+        # some manually created points
+        #numFP, FPcoord = 4,np.array([0+0.01,0+0.01,0+0.01,1-0.01,0+0.01,0+0.01,2-0.01,0+0.01,0+0.01,3.4-0.01,0+0.01,0+0.01]).reshape(-1,3)
+        
+        # sampled cartesian/spherical grid
+        numFP, FPcoord = createCartesianFieldPointLine(evalCoord,anaCoord,discMesh['nodes'])
+        #numFP, FPcoord = createCartesianFieldPointGrid(conf,discMesh['nodes']) # default zero plane: z
+        #numFP, FPcoord = createSphericalFieldPointLine(radius,maxRadius,numRadialPts,numTangentialPts,constPlane,conf['IntExt']) # inputs: sphereRadius,maxRadius,numRadialPts,numTangentialPts,constPlane
+        
+        # use nodes of continous mesh or it prior calculated center nodes as field points
+        #numFP, FPcoord = contMesh['numNodes'], contMesh['nodes'] # use continous element nodes as fieldpoints to visualize boundary solution
+        #numFP, FPcoord = contMesh['numElements'],contMesh['elcenterpoint']
+        
+        # load extra mesh file for field points
+        #fpMesh = readMesh(fpGeometry,conf['IntExt'])
+        #numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
+        
+        # initialize solution array
+        p_fp_array = np.zeros((numFP,len(conf['freqList'])),dtype=complex)
+        
+        for f in range(len(conf['freqList'])): # frequency loop
+        
+            print("Calculation of acoustic pressure at field points for "+ str(conf['freqList'][f])+" Hz started!")
+        
+            # load material data (partially frequency dependend)
+            matConfig(conf,material,f)
+                     
+            # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
+            g,h,c0 = matrixAssembly(conf,discMesh,contMesh,numFP,FPcoord,False)
+                    
+            # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
+            p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p_array[:,f][:,None])
+            if np.all(np.abs(c0) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
+                p_fp = p_fp/c0.T 
+            else: print("Due to some points in complementary domain no division by c0!")
+            
+            # save results
+            p_fp_array[:,f] = p_fp[:,0]
+            
+            print("Calculation of acoustic pressure at field points for "+ str(conf['freqList'][f])+" Hz successful!")
+    
+    else: p_fp_array, FPcoord = 0,0 # define solution array anyways to avoid errors in plotting calls
+    
+    if evaluateError:
+        eps, epsRel = boundaryError(p_analytic_array,p_fp_array,2) #p_array[evalIdx,:]
+        print("Absolute and relative L2 error: "+ str(eps)+", "+str(epsRel)) 
+        errorPlot(conf['freqList'],eps,epsRel)
+    
         
     # POSTPROCESSING #
     
@@ -190,7 +200,7 @@ def BEM3D():
             evalCoord,evalIdx,numAnPts = getUnique1DIndices (anaCoord,anaLocation,discMesh['nodes'])
         linePlotDuct(conf,evalCoord,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
         contourPlotDuct(conf,f,evalCoord,evalIdx,20,p_array,discMesh['nodes'])
-        #gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
+        gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
         #contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         #contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         
@@ -209,13 +219,13 @@ def BEM3D():
         vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx)
         
         
-    return contMesh,discMesh,G,H,Y,vs,p_array,p_fp_array,p_analytic_array
+    return eps,epsRel #contMesh,discMesh,G,H,Y,vs,p_array,p_fp_array,p_analytic_array,
         
 
 if __name__ == "__main__": # root process to call from terminal with arguments 
     import sys
     import cProfile
     #testcase = sys.argv[1]
-    #main(testcase)
-    #cProfile.run("main()",filename='BEMpyStats2')    
+    #BEM3D(testcase)
+    #cProfile.run("BEM3D()",filename='BEMpyStats2')    
     BEM3D()

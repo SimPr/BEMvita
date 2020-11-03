@@ -5,267 +5,16 @@ Created on Tue Apr 21 15:59:53 2020
 
 @author: Simone Preuss <simone.preuss@tum.de>
 """
-from configurationFunctions import evaluateModelDimensions
+from auxiliaryFunctions import evaluateModelDimensions
 import numpy as np
 from matplotlib import pyplot
 from mpl_toolkits.mplot3d import Axes3D
 from matplotlib import cm
+import plotinpy as pnp
+
 #import seaborn as sns
 
-#matplotlib.rcParams['figure.dpi'] = 200
-
-def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,TangOn,view,scalingFactor):
-    
-    a_num_nodes = np.asarray(range(contMesh['numNodes']))+1
-    a_nodes = contMesh['nodes']
-    a_elements = contMesh['elements']
-    a_el_centerpoints = contMesh['elcenterpoint']
-    a_el_normalvectors = contMesh['elnodalnvec'][0,:,:].transpose()
-    a_t1=contMesh['elnodaltvec1'][0,:,:].transpose()
-    a_t2=contMesh['elnodaltvec2'][0,:,:].transpose()
-               
-    fig1 = pyplot.figure()
-    ax = fig1.add_subplot(111, projection='3d')
-
-    '''shift graph in plot window so that it is somewhat in the middle'''
-    fig1.subplots_adjust(left=-0.6, right=0.6, bottom=-0.6, top=0.6)
-
-    '''extract X, Y and Z coordinates from node coordinates'''
-    X = a_nodes[:,0]
-    Y = a_nodes[:,1]
-    Z = a_nodes[:,2]
-
-    '''plot now only the nodes'''
-    ax.scatter3D(X, Y, Z, c='tab:blue', marker='o', depthshade=False, s=8)
-    '''
-    to label the individual nodes correctly uniformly, we have to distinguish
-    between single digits and double digits. We insert a space before the single
-    digits so that the labels have equal distance to the nodes.
-    '''
-    
-    if nodeNumOn:
-        for i in range(len(a_num_nodes)):
-            if a_num_nodes[i] < 10:
-                label=' %d' %a_num_nodes[i]
-            else:
-                 label = '%d' %a_num_nodes[i]
-            '''shift the text a bit so that it fits nicely to the nodes'''
-            ax.text(X[i]+0.01, Y[i]+0.01, Z[i]-0.01, label, c='tab:blue', fontdict={'weight': 'ultralight'})
-
-    '''
-    now plot all the elements. For that we connect the first node in the element
-    to the second, the second to the third, the third to the fourth. We also need
-    to reconnect the fourth to the first. For that we extract all the respective
-    indices and pass them together to the second ax.plot3D command.
-    Attention!! here it is very important to know wether the data is generated
-    in Matlab or Python. In Matlab, arrays start at 1, so it is necessary to
-    write X[k-1], Y[k-1], Z[k-1], X[index-1], Y[index-1], Z[index-1]. Otherwise
-    the the connections will be across other elements resulting in a total mess.
-    '''
-    for k in a_elements:
-                
-        ax.plot3D(X[k], Y[k], Z[k], c='tab:blue', linewidth=0.8)
-        if eltype == "quad":
-            index=np.asarray([k[-1], k[0]])
-            ax.plot3D(X[index], Y[index], Z[index], c='tab:blue', linewidth=0.8)
-        
-    for k in range(len(a_el_centerpoints)):
-        
-        if centerPteNumOn: 
-            '''again distinguish between single and double digits'''
-            if k<9:
-                label = ' %d' % (k+1)
-            else:
-                label = '%d' % (k+1)
-                
-            '''
-            The following cases are just cosmetics for the plot, to avoid that the labels
-            for the given vectors are placed unfortunately (e.g. the vector going through etc.)
-            For vectors where we do not specifically define the shift of the label relative to
-            the center node position, we have a default case. It is not guaranteed that these
-            cases are valid or optimal for every mesh configurations. If in doubt, one can
-            just simply comment out the if and elif clause and adjust the else clause globally
-            for every vector.
-            The first case corresponds to the normalvector [1 0 0], i.e the right wall.
-            The second case for the normal vector [0 1 0], i.e. the back wall.
-            '''
-            # if a_el_normalvectors[k,0] == 1:
-            #     ax.text(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2]+0.02,       \
-            #             label, c='tab:red', fontdict={'weight': 'ultralight'})
-            # elif a_el_normalvectors[k,1] == -1:
-            #     ax.text(a_el_centerpoints[k,0]-0.02, a_el_centerpoints[k,1]+0.03, a_el_centerpoints[k,2]-0.02,       \
-            #             label, c='tab:red', fontdict={'weight': 'ultralight'})
-    
-            # elif a_el_normalvectors[k,2] == 1:
-            #     ax.text(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2]-0.02,       \
-            #             label, c='tab:red', fontdict={'weight': 'ultralight'})
-            # else:
-            ax.text(a_el_centerpoints[k,0]+0.01, a_el_centerpoints[k,1]+0.01, a_el_centerpoints[k,2]-0.01,       \
-                    label, c='tab:red', fontdict={'weight': 'ultralight'})
-        
-    
-        '''
-        now plot the normal vectors of the elements. For that we loop over all centerpoints
-        and give quiver the starting points (centerpoints) and the components of the
-        vector (normalvectors) as an input. This resulting vector has length 1
-        (because the normal vectors are normed to 1) which is why we scale them
-        appropriately to a desired length (here:0.1)
-        '''
-        
-        if NormOn: 
-            '''plot center nodes'''
-            ax.scatter3D(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2], c='tab:red', marker='o', depthshade=False, s=6)
-        
-            ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
-                      a_el_normalvectors[k,0], a_el_normalvectors[k,1], a_el_normalvectors[k,2],  \
-                      length=scalingFactor, color='tab:red', linewidth=0.5)
-
-        if TangOn:
-            
-            if NormOn==False:
-                '''plot center nodes'''
-                ax.scatter3D(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2], c='tab:red', marker='o', depthshade=False, s=6)
-                
-            ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
-                      a_t1[k,0], a_t1[k,1], a_t1[k,2], length=scalingFactor, color='tab:red', linewidth=0.5)
-            ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
-                      a_t2[k,0], a_t2[k,1], a_t2[k,2], length=scalingFactor, color='tab:red', linewidth=0.5)
-
-    # '''
-    # Set the corresponding limits of the individual axes. Highly problem specific as
-    # the percentages have a great influence on the appearance if the proportions of the
-    # axes change.
-    # '''
-    # ax.set_xlim(-0.03*X.max(), 1.03*X.max())
-    # ax.set_ylim(-0.25*Y.max(), 1.25*Y.max())
-    # ax.set_zlim(-0.5*Z.max(), 1.5*Z.max())
-
-    ax.set_xlabel('x', labelpad=6)
-    ax.set_ylabel('y', labelpad=6)
-    ax.set_zlabel('z')
-    
-    # xMinMax,yMinMax,zMinMax = evaluateModelDimensions(contMesh['nodes'])
-    # minLim = np.min(np.concatenate((xMinMax,yMinMax,zMinMax)))
-    # maxLim = np.max(np.concatenate((xMinMax,yMinMax,zMinMax)))
-    # ax.set_xlim(minLim,maxLim)
-    # ax.set_ylim(0.2*minLim,0.2*maxLim)
-    # ax.set_zlim(0.2*minLim,0.2*maxLim)
-    
-    # ax.set_xticks((0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0))
-    # ax.set_yticks((0, 0.1, 0.2))
-    # ax.set_zticks((0, 0.1, 0.2))
-
-    # '''
-    # This would normally set the direction and length of the axis ticks. unfortunately
-    # this does not yet work for 3D plots in matplotlib, maybe in the next patch.
-    # '''
-    # ax.tick_params(axis="x", direction="out", length=6)
-    # ax.tick_params(axis="y", direction="out", length=6)
-    # ax.tick_params(axis="z", direction="out", length=6)
-
-    # '''
-    # This line is necessary, since matplotlib does not allow equal scaling of the
-    # axes. So we have to manually set the scaling of the axes. Also highly problem
-    # deüendent. Very difficult to tune in combination with view() and subplots_adjust()'''
-    # ax.get_proj = lambda: np.dot(Axes3D.get_proj(ax), np.diag([1.2, 0.15, 0.5, 1]))
-
-    # '''Leaves space between axis and graph'''
-    ax.use_sticky_edges = False
-
-    # '''Remove gray background'''
-    ax.xaxis.pane.fill = False
-    ax.yaxis.pane.fill = False
-    ax.zaxis.pane.fill = False
-    # '''Remove gray leftover edge lines'''
-    ax.xaxis.pane.set_edgecolor('w')
-    ax.yaxis.pane.set_edgecolor('w')
-    ax.zaxis.pane.set_edgecolor('w')
-    # '''Remove default background grid'''
-    # ax.grid(False)
-    # '''
-    # Adjust the viewing angle onto graph. Very difficult to tune with get_proj,
-    # subplots_adjust and the shift of the labels.
-    # '''
-    ax.view_init(15, view)
-    
-    return ax
-
-
-
-def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,TangOn,view,scalingFactor):
-
-    '''
-    most parts are similar or same as for the continuous plot which is why
-    only the new parts are commented.
-    '''
-
-    b_nodes = discMesh['nodes']
-    b_nodalnvec = discMesh['nodalnvec']
-    b_t1 = discMesh['nodaltvec1']
-    b_t2 = discMesh['nodaltvec2']
-    font = {'weight': 'ultralight',
-            'size': 8}
-
-    ax2 = contMeshPlot(contMesh,eltype,nodeNumOn,False,False,False,view,scalingFactor)
-    
-    ax2.scatter3D(b_nodes[:,0],b_nodes[:,1], b_nodes[:,2], c='k', marker='o', depthshade=False, s=4)
-    
-    for k in range(len(b_nodes)):
-
-        if discNodeNumOn:
-            '''
-            This time we have 3 digit numbers which is why we insert up to two empty spaces.'''
-            if k<9:
-                label = '  %d' % (k+1)
-            elif 9<=k<=98:
-                label = ' %d' % (k+1)
-            else:
-                label = '%d' % (k+1)
-
-
-            # if b_nodalnvec[k,0] == 1:
-            #     ax2.text(b_nodes[k,0]+0.06, b_nodes[k,1], b_nodes[k,2]-0.015,       \
-            #              label, c='k', fontdict=font)
-            # elif b_nodalnvec[k,0] == -1:
-            #     ax2.text(b_nodes[k,0]-0.12, b_nodes[k,1], b_nodes[k,2],       \
-            #              label, c='k', fontdict=font)
-
-            # elif b_nodalnvec[k,1] == 1:
-            #     ax2.text(b_nodes[k,0]-0.04, b_nodes[k,1]+0.07, b_nodes[k,2]-0.02,       \
-            #              label, c='k', fontdict=font)
-            # elif b_nodalnvec[k,1] == -1:
-            #     ax2.text(b_nodes[k,0], b_nodes[k,1]-0.04, b_nodes[k,2]-0.01,       \
-            #              label, c='k', fontdict=font)
-
-            # elif b_nodalnvec[k,2] == 1:
-            #     ax2.text(b_nodes[k,0]-0.04, b_nodes[k,1], b_nodes[k,2]+0.06,       \
-            #              label, c='k', fontdict=font)
-            # elif b_nodalnvec[k,2] == -1:
-            #     ax2.text(b_nodes[k,0]-0.01, b_nodes[k,1], b_nodes[k,2]-0.075,       \
-            #              label, c='k', fontdict=font)
-            # #special corner node case. Problem dependend, but not necessary
-            # elif k==216 or k==218 or k==219:
-            #     ax2.text(b_nodes[k,0], b_nodes[k,1]-0.04, b_nodes[k,2]-0.015,       \
-            #              label, c='k', fontdict=font)
-            #else:
-            ax2.text(b_nodes[k,0]+0.01, b_nodes[k,1]+0.01, b_nodes[k,2]-0.01,       \
-                         label, c='k', fontdict=font)
-
-        if NormOn:
-            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
-                       b_nodalnvec[k,0], b_nodalnvec[k,1], b_nodalnvec[k,2],       \
-                       length=scalingFactor/2, color='k', linewidth=0.5)
-                
-        if TangOn:
-            
-            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
-                       b_t1[k,0], b_t1[k,1], b_t1[k,2],                     \
-                       length=scalingFactor/2, color='k', linewidth=0.5)
-            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
-                       b_t2[k,0], b_t2[k,1], b_t2[k,2],                     \
-                       length=scalingFactor/2, color='k', linewidth=0.5)
-
-       
+#matplotlib.rcParams['figure.dpi'] = 200    
     
 
 def linePlotDuct(conf,evalx,idx,FPcoord,p_array,p_analytic_array,p_fp_array):
@@ -519,6 +268,342 @@ def triSurf3DPlotFP(conf,FPcoord3D,fIdx,p_fp_array,constPlane,view):
     
     except RuntimeError:
         print("Coudn't execute triSurf3DPlotFP!")
+        
+        
+def errorPlot(freqList,eps,epsRel):
+    
+    fs = 16
+    figA, (axA,axB) = pyplot.subplots(nrows=2, figsize=(16, 9))
+    axA.plot(freqList,epsRel,'rx-',linewidth=0.1)
+    axA.set_title('Error 2-Norm of acoustic pressure',fontsize = fs)
+    axA.set_ylabel('relative error',fontsize = fs)
+    axB.plot(freqList,eps,'bx-',linewidth=0.1)
+    axB.set_xlabel('Frequency [Hz]',fontsize = fs)
+    axB.set_ylabel('absolute error',fontsize = fs)
+    pyplot.show()
+    
+    
+def diffErrorPlot(freqList,epsDiff,epsRelDiff):
+    
+    # to call for error measures:
+    # diffErrorPlot(freqList,eps-epsTelles,epsRel-epsRelTelles)
+    
+    fs = 16
+    figA, (axA,axB) = pyplot.subplots(nrows=2, figsize=(9, 6))
+    axA.plot(freqList,epsRelDiff,'k')
+    axA.set_title('Difference in error 2-Norm of acoustic pressure',fontsize = fs)
+    axA.set_ylabel('relative error',fontsize = fs)
+    axA.legend(['wO - with trafo'])
+    axB.plot(freqList,epsDiff,'k')
+    axB.set_xlabel('frequency [Hz]',fontsize = fs)
+    axB.set_ylabel('absolute error',fontsize = fs)
+    pyplot.show()
+    
+    
+def simpleBarChart(values,labels,saveName):
+    
+    # to call for error measures:
+    # epsValues = [epsQwOT[0],epsQwOTdGP[0],epsQwOTFP[0],epsQwOTFPdGP[0],epsTwOT[0],epsTwOTdGP[0],epsTwOTFP[0],epsTwOTFPdGP[0]]
+    # epsRelValues = [epsRelQwOT[0],epsRelQwOTdGP[0],epsRelQwOTFP[0],epsRelQwOTFPdGP[0],epsRelTwOT[0],epsRelTwOTdGP[0],epsRelTwOTFP[0],epsRelTwOTFPdGP[0]]
+    # labels = ('QwOT', 'QwOTdGP','QwOTFP','QwOTFPdGP','TwOT', 'TwOTdGP','TwOTFP','TwOTFPdGP')
+    # simpleBarChart(epsValues,labels,"simpleAbsErrorBar.png")
+    # simpleBarChart(epsRelValues,labels,"simpleRelErrorBar.png")
+    
+    fig, ax = pyplot.subplots()
+    y_pos = np.arange(len(labels))
+    #couleur = ['#000000', '#dbb243', '#2e42d3', '#e54fe3', '#f23434'] 
+    my_colors = 'rgbkymc'
+    
+    pyplot.title('Error 2-norm of acoustic pressure')
+    if 'Rel' in saveName: pyplot.ylabel('relative error')
+    else: pyplot.ylabel('absolute error')
+    #pyplot.xlabel("Candidats")
+    
+    c_rects = pyplot.bar(y_pos, values, align='center', alpha=0.6, color = my_colors)
+    
+    ax.set_xticks(range(len(labels)))
+    ax.set_xticklabels(labels, rotation='vertical')
+    
+    #pyplot.savefig('election_presidentielle.png')
+    
+    # def autolabel(rects): # to add percentages of bars
+    #     # attach some text labels
+    #     for rect in rects:
+    #         height = rect.get_height()
+    #         ax.text(rect.get_x() + rect.get_width()/2., height + 1,
+    #                 '%.1f' % float(height),
+    #                 ha='center', va='bottom')
+        
+    # autolabel(c_rects)
+    ax.set_ylim(0.98*np.min(values), 1.02*np.max(values))
+    pyplot.savefig(saveName,bbox_inches='tight')
+    pyplot.show()
+
+
+def brokenBarChart(values1,values2,labels,saveName):
+    
+    # to call for error measures:
+    # labels = ('Q', 'QdGP','QFP','QFPdGP','T', 'TdGP','TFP','TFPdGP')
+    # epsValueswOT = [epsQwOT[0],epsQwOTdGP[0],epsQwOTFP[0],epsQwOTFPdGP[0],epsTwOT[0],epsTwOTdGP[0],epsTwOTFP[0],epsTwOTFPdGP[0]]
+    # epsRelValueswOT = [epsRelQwOT[0],epsRelQwOTdGP[0],epsRelQwOTFP[0],epsRelQwOTFPdGP[0],epsRelTwOT[0],epsRelTwOTdGP[0],epsRelTwOTFP[0],epsRelTwOTFPdGP[0]]
+    # epsValueswT = [epsQwT[0],epsQwTdGP[0],epsQwTFP[0],epsQwTFPdGP[0],epsTwT[0],epsTwTdGP[0],epsTwTFP[0],epsTwTFPdGP[0]]
+    # epsRelValueswT = [epsRelQwT[0],epsRelQwTdGP[0],epsRelQwTFP[0],epsRelQwTFPdGP[0],epsRelTwT[0],epsRelTwTdGP[0],epsRelTwTFP[0],epsRelTwTFPdGP[0]]
+    # #epsValueswT = [entry*0.5 for entry in epsValues]
+    # brokenBarChart(epsValueswOT,epsValueswT,labels,"absErrorComparisonBarWithBreaks.png")
+    # brokenBarChart(epsRelValueswOT,epsRelValueswT,labels,"relErrorComparisonBarWithBreaks.png")
+    
+    y_pos = np.arange(len(labels))
+    # If we were to simply plot pts, we'd lose most of the interesting
+    # details due to the outliers. So let's 'break' or 'cut-out' the y-axis
+    # into two portions - use the top (ax) for the outliers, and the bottom
+    # (ax2) for the details of the majority of our data
+    f, (ax, ax2) = pyplot.subplots(2, 1, sharex=True)
+    
+    if 'rel' in saveName: ax.set_title('Relative error 2-norm of acoustic pressure')
+    else: ax.set_title('Absolute error 2-norm of acoustic pressure')
+    
+    # plot the same data on both axes
+    width = 0.35
+    ax.bar(y_pos- width/2, values1, width,alpha=0.6, label='wO Telles')
+    ax.bar(y_pos+ width/2, values2, width, alpha=0.6, label='w Telles')
+    ax2.bar(y_pos- width/2, values1, width, alpha=0.6)
+    ax2.bar(y_pos+ width/2, values2, width, alpha=0.6)
+    
+    # zoom-in / limit the view to different portions of the data
+    ax.set_ylim(0.98*np.min(values1+values2), 1.02*np.max(values1+values2))  # outliers only
+    ax.legend()
+    ax2.set_ylim(0, 0.04*np.min(values1+values2))  # most of the data
+    
+    # hide the spines between ax and ax2
+    ax.spines['bottom'].set_visible(False)
+    ax2.spines['top'].set_visible(False)
+    ax.xaxis.tick_top()
+    ax.tick_params(labeltop=False)  # don't put tick labels at the top
+    ax2.xaxis.tick_bottom()
+    
+    # This looks pretty good, and was fairly painless, but you can get that
+    # cut-out diagonal lines look with just a bit more work. The important
+    # thing to know here is that in axes coordinates, which are always
+    # between 0-1, spine endpoints are at these locations (0,0), (0,1),
+    # (1,0), and (1,1).  Thus, we just need to put the diagonals in the
+    # appropriate corners of each of our axes, and so long as we use the
+    # right transform and disable clipping.
+    
+    d = .015  # how big to make the diagonal lines in axes coordinates
+    # arguments to pass to plot, just so we don't keep repeating them
+    kwargs = dict(transform=ax.transAxes, color='k', clip_on=False)
+    ax.plot((-d, +d), (-d, +d), **kwargs)        # top-left diagonal
+    ax.plot((1 - d, 1 + d), (-d, +d), **kwargs)  # top-right diagonal
+    
+    kwargs.update(transform=ax2.transAxes)  # switch to the bottom axes
+    ax2.plot((-d, +d), (1 - d, 1 + d), **kwargs)  # bottom-left diagonal
+    ax2.plot((1 - d, 1 + d), (1 - d, 1 + d), **kwargs)  # bottom-right diagonal
+    
+    # What's cool about this is that now if we vary the distance between
+    # ax and ax2 via f.subplots_adjust(hspace=...) or pyplot.subplot_tool(),
+    # the diagonal lines will move accordingly, and stay right at the tips
+    # of the spines they are 'breaking'
+    
+    ax2.set_xticks(range(len(labels)))
+    ax2.set_xticklabels(labels, rotation='vertical')
+    pyplot.savefig(saveName,bbox_inches='tight')
+    pyplot.show()
+
+
+def simpleBarChartWithBreaks(values,saveName):
+    
+    # to call for error measures:
+    # epsValues = [epsQwOT[0],epsQwOTdGP[0],epsQwOTFP[0],epsQwOTFPdGP[0],epsTwOT[0],epsTwOTdGP[0],epsTwOTFP[0],epsTwOTFPdGP[0]]
+    # epsRelValues = [epsRelQwOT[0],epsRelQwOTdGP[0],epsRelQwOTFP[0],epsRelQwOTFPdGP[0],epsRelTwOT[0],epsRelTwOTdGP[0],epsRelTwOTFP[0],epsRelTwOTFPdGP[0]]
+    # simpleBarChartWithBreaks(epsValues,"simpleAbsErrorBarWithBreaks.png")
+    # simpleBarChartWithBreaks(epsRelValues,"simpleRelErrorBarWithBreaks.png")
+
+    pyplot.figure()
+    pnp.plot_bars_with_breaks(
+        values,
+        [(0.05*np.min(values), 0.95*np.min(values))],
+        style="~~",
+        numOn = False,
+        style_inv=True,
+        break_args={"hatch": '///'})
+    pyplot.savefig(saveName)
+    
+    
+def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,TangOn,view,scalingFactor):
+    
+    a_num_nodes = np.asarray(range(contMesh['numNodes']))+1
+    a_nodes = contMesh['nodes']
+    a_elements = contMesh['elements']
+    a_el_centerpoints = contMesh['elcenterpoint']
+    a_el_normalvectors = contMesh['elnodalnvec'][0,:,:].transpose()
+    a_t1 = contMesh['elnodaltvec1'][0,:,:].transpose()
+    a_t2 = contMesh['elnodaltvec2'][0,:,:].transpose()
+               
+    fig1 = pyplot.figure()
+    ax = fig1.add_subplot(111, projection='3d')
+
+    '''shift graph in plot window so that it is somewhat in the middle'''
+    fig1.subplots_adjust(left=-0.6, right=0.6, bottom=-0.6, top=0.6)
+
+    '''extract X, Y and Z coordinates from node coordinates'''
+    X = a_nodes[:,0]
+    Y = a_nodes[:,1]
+    Z = a_nodes[:,2]
+
+    '''plot now only the nodes'''
+    ax.scatter3D(X, Y, Z, c='tab:blue', marker='o', depthshade=False, s=8)
+    '''
+    to label the individual nodes correctly uniformly, we have to distinguish
+    between single digits and double digits. We insert a space before the single
+    digits so that the labels have equal distance to the nodes.
+    '''
+    
+    if nodeNumOn:
+        for i in range(len(a_num_nodes)):
+            if a_num_nodes[i] < 10:
+                label=' %d' %a_num_nodes[i]
+            else:
+                 label = '%d' %a_num_nodes[i]
+            '''shift the text a bit so that it fits nicely to the nodes'''
+            ax.text(X[i]+0.01, Y[i]+0.01, Z[i]-0.01, label, c='tab:blue', fontdict={'weight': 'ultralight'})
+
+    '''
+    now plot all the elements. For that we connect the first node in the element
+    to the second, the second to the third, the third to the fourth. We also need
+    to reconnect the fourth to the first. For that we extract all the respective
+    indices and pass them together to the second ax.plot3D command.
+    Attention!! here it is very important to know wether the data is generated
+    in Matlab or Python. In Matlab, arrays start at 1, so it is necessary to
+    write X[k-1], Y[k-1], Z[k-1], X[index-1], Y[index-1], Z[index-1]. Otherwise
+    the the connections will be across other elements resulting in a total mess.
+    '''
+    for k in a_elements:
+                
+        ax.plot3D(X[k], Y[k], Z[k], c='tab:blue', linewidth=0.8)
+        if eltype == "quad":
+            index=np.asarray([k[-1], k[0]])
+            ax.plot3D(X[index], Y[index], Z[index], c='tab:blue', linewidth=0.8)
+        
+    for k in range(len(a_el_centerpoints)):
+        
+        if centerPteNumOn: 
+            '''again distinguish between single and double digits'''
+            if k<9:
+                label = ' %d' % (k+1)
+            else:
+                label = '%d' % (k+1)
+                
+            '''
+            The following cases are just cosmetics for the plot, to avoid that the labels
+            for the given vectors are placed unfortunately (e.g. the vector going through etc.)
+            For vectors where we do not specifically define the shift of the label relative to
+            the center node position, we have a default case. It is not guaranteed that these
+            cases are valid or optimal for every mesh configurations. If in doubt, one can
+            just simply comment out the if and elif clause and adjust the else clause globally
+            for every vector.
+            The first case corresponds to the normalvector [1 0 0], i.e the right wall.
+            The second case for the normal vector [0 1 0], i.e. the back wall.
+            '''
+            ax.text(a_el_centerpoints[k,0]+0.01, a_el_centerpoints[k,1]+0.01, a_el_centerpoints[k,2]-0.01,       \
+                    label, c='tab:red', fontdict={'weight': 'ultralight'})
+        
+    
+        '''
+        now plot the normal vectors of the elements. For that we loop over all centerpoints
+        and give quiver the starting points (centerpoints) and the components of the
+        vector (normalvectors) as an input. This resulting vector has length 1
+        (because the normal vectors are normed to 1) which is why we scale them
+        appropriately to a desired length (here:0.1)
+        '''
+        
+        if NormOn: 
+            '''plot center nodes'''
+            ax.scatter3D(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2], c='tab:red', marker='o', depthshade=False, s=6)
+        
+            ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
+                      a_el_normalvectors[k,0], a_el_normalvectors[k,1], a_el_normalvectors[k,2],  \
+                      length=scalingFactor, color='tab:red', linewidth=0.5)
+
+        if TangOn:
+            
+            if NormOn==False:
+                '''plot center nodes'''
+                ax.scatter3D(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2], c='tab:red', marker='o', depthshade=False, s=6)
+                
+            ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
+                      a_t1[k,0], a_t1[k,1], a_t1[k,2], length=scalingFactor, color='tab:red', linewidth=0.5)
+            ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
+                      a_t2[k,0], a_t2[k,1], a_t2[k,2], length=scalingFactor, color='tab:red', linewidth=0.5)
+
+
+    ax.set_xlabel('x', labelpad=6)
+    ax.set_ylabel('y', labelpad=6)
+    ax.set_zlabel('z')
+
+    '''Leaves space between axis and graph'''
+    ax.use_sticky_edges = False
+
+    '''Remove gray background'''
+    ax.xaxis.pane.fill = False
+    ax.yaxis.pane.fill = False
+    ax.zaxis.pane.fill = False
+    '''Remove gray leftover edge lines'''
+    ax.xaxis.pane.set_edgecolor('w')
+    ax.yaxis.pane.set_edgecolor('w')
+    ax.zaxis.pane.set_edgecolor('w')
+
+    ax.view_init(15, view)
+    
+    return ax
+
+
+
+def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,TangOn,view,scalingFactor):
+
+    '''
+    most parts are similar or same as for the continuous plot which is why
+    only the new parts are commented.
+    '''
+
+    b_nodes = discMesh['nodes']
+    b_nodalnvec = discMesh['nodalnvec']
+    b_t1 = discMesh['nodaltvec1']
+    b_t2 = discMesh['nodaltvec2']
+    font = {'weight': 'ultralight',
+            'size': 8}
+
+    ax2 = contMeshPlot(contMesh,eltype,nodeNumOn,False,False,False,view,scalingFactor)
+    
+    ax2.scatter3D(b_nodes[:,0],b_nodes[:,1], b_nodes[:,2], c='k', marker='o', depthshade=False, s=4)
+    
+    for k in range(len(b_nodes)):
+
+        if discNodeNumOn:
+            '''
+            This time we have 3 digit numbers which is why we insert up to two empty spaces.'''
+            if k<9:
+                label = '  %d' % (k+1)
+            elif 9<=k<=98:
+                label = ' %d' % (k+1)
+            else:
+                label = '%d' % (k+1)
+
+            ax2.text(b_nodes[k,0]+0.01, b_nodes[k,1]+0.01, b_nodes[k,2]-0.01,       \
+                         label, c='k', fontdict=font)
+
+        if NormOn:
+            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
+                       b_nodalnvec[k,0], b_nodalnvec[k,1], b_nodalnvec[k,2],       \
+                       length=scalingFactor/2, color='k', linewidth=0.5)
+                
+        if TangOn:
+            
+            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
+                       b_t1[k,0], b_t1[k,1], b_t1[k,2],                     \
+                       length=scalingFactor/2, color='k', linewidth=0.5)
+            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
+                       b_t2[k,0], b_t2[k,1], b_t2[k,2],                     \
+                       length=scalingFactor/2, color='k', linewidth=0.5)
 
 def contMeshPlotDuct(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,TangOn,scalingFactor):
     
@@ -769,6 +854,4 @@ def discMeshPlotDuct(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,Tan
             ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
                        b_t2[k,0], b_t2[k,1], b_t2[k,2],                     \
                        length=scalingFactor/2, color='k', linewidth=0.5)
-
-       
-
+                

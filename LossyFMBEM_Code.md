@@ -1,5 +1,3 @@
-
-
 ## Conventions
 
 1. uses time harmonic ansatz exp(-ikx) for inward traveling and exp(ikx) for outward traveling wave
@@ -370,6 +368,8 @@ $$
 
 - return most important outputs from main function
 
+- fix FP calculation for multiple frequencies, using p_array[:,f] [:,None] instead of just last p
+
 ## To discuss:
 
 - [ ] why do we use isoparametric concept? (only useful if elements are deformed?)
@@ -408,7 +408,7 @@ $$
 
   <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20201020130936921.png" alt="image-20201020130936921" style="zoom: 50%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20201020131206860.png" alt="image-20201020131206860" style="zoom:50%;" /><img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20201020131321613.png" alt="image-20201020131321613" style="zoom:50%;" /><img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20201020131341094.png" alt="image-20201020131341094" style="zoom:50%;" />
 
-  - [ ] ==comparison to COMSOL==
+  - [ ] ==comparison to COMSOL== (definition on BC domains required)
 
 - [x] generalize naming of BC positions since xMin is not always front etc. (carCabin model was rotated in standard coordinate system)
 
@@ -500,41 +500,43 @@ $$
 
   ![image-20200827150156990](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200827150156990.png)
 
-  - doesn't work, transformed GP coordinates are >1! AKUSTA has different sign of denominator of a,b,c >> typo in book!
+  - [x] doesn't work, transformed GP coordinates are >1! AKUSTA has different sign of denominator of a,b,c >> typo in book!
 
     <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1067-1665840.jpg" alt="IMG_1067" style="zoom: 10%;" />
 
-  - clarify what etaS is (local coordinates of closest GP / corner point to singularity?)
+  - [x] clarify what etaS is (local coordinates of closest GP / corner point to singularity?)
 
-    - akusta: x-Ort des Punktes auf dem aktuellen Element, der den kleinsten Abstand zum Kollokationsknoten hat
+    - akusta says: x-Ort des Punktes auf dem aktuellen Element, der den kleinsten Abstand zum Kollokationsknoten hat
+
+    - Steffen uses equidistant grid (including element borders) with number of GP depending on distance to CP and picks grid point clostest to singularity as eta_S 
+
+    - normally a nonlinear optimization problem must be solved to find accurate postion
+
+    - better than Telles' trafo is just increasing number of GP close to singularity which is possible since we do not depend on continous grid
 
     - works for etaS beeing local coordinate of corner node clostest to CP
 
       ![GP_trafo_quadDuct_result](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/GP_trafo_quadDuct_result.png)
 
-    - ==try for local grid point coords not corner node==
+  - [ ] ==implement Steffen's grid approach for eta_S==
 
-      - Steffen uses equidistant grid (including element borders) with number of GP depending on distance to CP and picks grid point clostest to singularity as eta_S 
-      - normally a nonlinear optimization problem must be solved to find accurate postion
-      - better than Telles' trafo is just increasing number of GP close to singularity which is possible since we do not depend on continous grid
+  - [ ] do calculation in both local directions
 
-  - do calculation in both local directions
-
-  - plot gauss point positions before/after transformation
+  - [x] plot gauss point positions before/after transformation
 
     <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/GP_trafo_quadDuct.png" alt="GP_trafo_quadDuct" style="zoom: 50%;" />
 
     ==right like this? why is the transformation so symmetric and not only in the relevant corner?==
 
-  - for triangle element corner local coordinates of corner nodes are inside element? does tri/quad mapping correct this afterwords? result seems to be right
+    for triangle element corner local coordinates of corner nodes are inside element? does tri/quad mapping correct this afterwords? result seems to be right
 
     ![GP_trafo_triDuct_result](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/GP_trafo_triDuct_result.png)
 
     <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/GP_trafo_triDuct_DOF1.png" alt="GP_trafo_triDuct_DOF1" style="zoom: 50%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/GP_trafo_triDuct_DOF2.png" alt="GP_trafo_triDuct_DOF2" style="zoom: 50%;" /><img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/GP_trafo_triDuct_DOF3.png" alt="GP_trafo_triDuct_DOF3" style="zoom: 50%;" /> 
 
-  - ==field point analysis on continous nodes doesn't work anymore besides commenting out D > 0.04 --> fix by enabling singular Integration for corner nodes!==
+  - [ ] ==field point analysis on continous nodes doesn't work anymore besides commenting out D > 0.04 --> fix by enabling singular Integration for corner nodes!==
 
-  - ==evaluate speed / error improvement with Telles transformation==
+  - [x] evaluate speed with Telles transformation
 
     ```python
     # main options
@@ -549,17 +551,88 @@ $$
     anaCoord, anaLocation, radius, maxRadius, numRadialPts, numTangentialPts  = 0, 'zMax', 0.5, 20*radius, 40, 1
     plotResults, plotCoord, plotLocation, constPlane = False, 0, 'zMax', 2
     ```
-    with Telles
+    speed:
 
-    CPU times: user 18.5 s, sys: 441 ms, total: 18.9 s
-    Wall time: 18.6 s
+    ​	**with Telles**
 
-    wO Telles
+    ​	CPU times: user 18.5 s, sys: 441 ms, total: 18.9 s
+    ​	Wall time: 18.6 s
 
-    CPU times: user 16.6 s, sys: 516 ms, total: 17.1 s
-    Wall time: 16.8 s
+    ​	**wO Telles**
+
+    ​	CPU times: user 16.6 s, sys: 516 ms, total: 17.1 s
+    ​	Wall time: 16.8 s
+
+    ​	algorithm gets slower since polynom trafo needs to be done addionally!
+
+  - [x] evaluate error with Telles transformation:
+
+    ```python
+    # main options
+    testcase = 'ductQuadMeshLin.msh'
+    eltype =  'quad'
+    #radius = 0.5
+    plotMesh = False
+    material = 'air'
+    locationVeloBC, locationAdmBC = 'xMin', 'xMax' # chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
+    evaluateFieldPoints, fpGeometry = True, '....stl' 
+    exportResults, exportName = False, '...'
+    evaluateAnalytic = True
+    evaluateError = True
+    anaCoord, anaLocation,   = 0, 'yMax' 
+    #maxRadius, numRadialPts, numTangentialPts = 20*radius, 40, 1
+    plotResults, plotCoord, plotLocation, constPlane = False, 0, 'yMax', 2
+    ```
+    **direct comparison error norm w/o and w Tellen trafo for 100Hz**	
+
+    <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/relErrorComparisonBarWithBreaks_duct_100Hz.png" alt="relErrorComparisonBarWithBreaks_duct_100Hz" style="zoom:40%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/absErrorComparisonBarWithBreaks_duct_100Hz.png" alt="absErrorComparisonBarWithBreaks_duct_100Hz" style="zoom:40%;" />
+
+    nearly no difference, because discretization error is much larger than integration error (direct solver must be used, otherwise error will be according to iterative solver tolerance!)
+
+    **relative comparison for 100 Hz:**
+
+    ```python
+    diffEpsValues = (np.array(epsValueswOT)-np.array(epsValueswT))/np.array(epsValueswOT)
+    diffRelEpsValues = (np.array(epsRelValueswOT)-np.array(epsRelValueswT))/np.array(epsRelValueswOT)
+    ```
+
+    <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/simpleErrorBar_Diff-3468339.png" alt="simpleErrorBar_Diff" style="zoom:35%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/simpleRelErrorBar_Diff-3468339.png" alt="simpleRelErrorBar_Diff" style="zoom:35%;" />
+
+    doubling the GP number has nearly same effect than using poly trafo!
+
+    for quad structure error increases through trafo?
 
     
+
+    **direct and relative comparison for tri duct with FP sample in middle for 50-500 Hz**
+
+    ```python
+    numFP, FPcoord = createCartesianFieldPointLine(evalCoord,anaCoord,discMesh['nodes'])
+    ```
+
+    ![image-20201022155013493](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20201022155013493.png)	
+
+
+```python
+if evaluateError:
+    eps, epsRel = boundaryError(p_analytic_array,p_fp_array,2) #p_array[evalIdx,:]
+    print("Absolute and relative L2 error: "+ str(eps)+", "+str(epsRel)) 
+    errorPlot(conf['freqList'],eps,epsRel)
+
+figA, (axA,axB) = pyplot.subplots(nrows=2, figsize=(9, 6))
+axA.plot(freqList,epsRel-epsRelTelles,'k')
+axA.set_title('Difference in error 2-Norm of acoustic pressure',fontsize = fs)
+axA.set_ylabel('relative error',fontsize = fs)
+axA.legend(['wO - with trafo'])
+axB.plot(freqList,eps-epsTelles,'k')
+axB.set_xlabel('frequency [Hz]',fontsize = fs)
+axB.set_ylabel('absolute error',fontsize = fs)
+pyplot.show()
+```
+
+<img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/errorMeasures_TellesTrafo_QuadTri_50To500Hz.png" alt="errorMeasures_TellesTrafo_QuadTri_50To500Hz" style="zoom:80%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/DiffErrorMeasures_TellesTrafo_QuadTri_50To500Hz.png" alt="DiffErrorMeasures_TellesTrafo_QuadTri_50To500Hz" style="zoom:80%;" />
+
+
 
 - [ ] evalDecisionCriterion / gaussianPoints
 

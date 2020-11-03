@@ -24,7 +24,7 @@ def getCartesianBoundaryIndices(veloSurf,admittanceSurf,discCoord):
         'yMint': np.where(np.absolute(discCoord[:,1]- yMinMax[0])<10**(-8))[0], # node indices left side
         'yMax': np.where(np.absolute(discCoord[:,1]- yMinMax[1])<10**(-8))[0], # node indices right side
         'zMin': np.where(np.absolute(discCoord[:,2]- zMinMax[0])<10**(-8))[0], # node indices bottom side
-        'zMax': np.where(np.absolute(discCoord[:,2]- zMinMax[1])<10**(-1))[0], # node indices top side
+        'zMax': np.where(np.absolute(discCoord[:,2]- zMinMax[1])<10**(-8))[0], # node indices top side
         'all': np.arange(len(discCoord)), # all node indices
         'none': np.arange(0) # no node indices (empty array)
     }
@@ -93,10 +93,27 @@ def createCartesianFieldPointGrid(conf,discCoord):
     return numFP, FPcoord
 
 
+def createCartesianFieldPointLine(coordValues,coord,discCoord):
+    
+    numFP = len(coordValues)
+    xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
+    
+    # get middle values of model dimensions
+    remainingIdx = np.where(np.array([0,1,2]) != coord)[0]
+    midPoints = np.array([(xMinMax[1]+xMinMax[0])/2,(yMinMax[1]+yMinMax[0])/2,(zMinMax[1]+zMinMax[0])/2])
+      
+    FPcoord = np.zeros((numFP,3),dtype=float)
+    FPcoord[:,coord] = coordValues 
+    FPcoord[:,remainingIdx[0]] = midPoints[remainingIdx[0]]
+    FPcoord[:,remainingIdx[1]] = midPoints[remainingIdx[1]]
+
+    return numFP, FPcoord
+
+
 def samplePolarCoords(R,Rmax,numRadialPts,numTangentialPts,intExt):
     
     # calculate angle spacing inside the sphere
-    dtheta=360./numTangentialPts				
+    dtheta = 360./numTangentialPts				
     theta = np.arange(0.,360.,dtheta)
     theta = theta*np.pi/180.	
     
@@ -112,12 +129,12 @@ def samplePolarCoords(R,Rmax,numRadialPts,numTangentialPts,intExt):
     return theta,radii,numPts
 
 
-def createSphericalFieldPointGrid(R,Rmax,numRadialPts,numTangentialPts,zeroPlane,intExt):
+def createSphericalFieldPointLine(R,Rmax,numRadialPts,numTangentialPts,zeroPlane,intExt):
     
     theta,radii,numFP = samplePolarCoords(R,Rmax,numRadialPts,numTangentialPts,intExt)
     	
     FPcoord = np.zeros((3,numFP),dtype=float)
-    FPcoord[zeroPlane,:] = 0 # 
+    FPcoord[zeroPlane,:] = 0  
     remainingIdx = np.where(np.array([0,1,2]) != zeroPlane)[0]
     
     # calculating coordinates of field points
