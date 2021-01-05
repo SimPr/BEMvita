@@ -15,11 +15,11 @@ BC: boundary conditions
 
 - understand different formats of Navier Stokes Eq.
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1047.JPG" alt="IMG_1047" style="zoom:5%;" /> 
+  <img src="pics_docu/IMG_1047.JPG" alt="IMG_1047" width="200"/> 
 
 - understand fluid properties and units for lossy formulation
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1048.JPG" alt="IMG_1048" style="zoom:5%;" /> 
+  <img src="pics_docu/IMG_1048.JPG" alt="IMG_1048" width="200" /> 
 
 - for singular integration number of GP can be set fix to e.g. 20, since distance criterion doesn't apply if CP is position on same element as GP
 
@@ -101,9 +101,9 @@ BC: boundary conditions
 
   - Steffen uses c0 as indicator wheather nodes needs to be removed or not (same problem apears for CHIEF method)
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200828122933773.png" alt="image-20200828122933773" style="zoom: 50%;" />
+  <img src="pics_docu/image-20200828122933773.png" alt="image-20200828122933773" width="400" /> 
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200828164802172.png" alt="image-20200828164802172" style="zoom: 50%;" />
+  <img src="pics_docu/image-20200828164802172.png" alt="image-20200828164802172" width="600" /> 
 
 - how to treat nearly singular integrals for fieldpoints on elements
 
@@ -144,9 +144,9 @@ BC: boundary conditions
   - for continous elements nodewise discretization causes off diagonal entries
   - Steffen wasn't sure if same happens for disc elements >> Christopher: matrix will be block diagonal then
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200901115452989.png" alt="image-20200901115452989" style="zoom: 50%;" />
+  <img src="pics_docu/image-20200901115452989.png" alt="image-20200901115452989" width="400" /> 
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200901115549817.png" alt="image-20200901115549817" style="zoom:50%;" />
+  <img src="pics_docu/image-20200901115549817.png" alt="image-20200901115549817" width="400" /> 
 
 - why do we use discontinous meshes? 
 
@@ -160,7 +160,7 @@ BC: boundary conditions
 
 - Clarify why formula for analytical sphere solution from OpenBEM/Marbug2018 does not work but the one from Wu?
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200828181530122.png" alt="image-20200828181530122" style="zoom:50%;" />
+  <img src="pics_docu/image-20200828181530122.png" alt="image-20200828181530122" width="400" /> 
 
   - formula 130 from Marburg only for scattering problem with incident pressure and not for radiation problem with vr as exitation
   - explanation incident pressure field: Man hat irgendwo eine oder mehrere weitere Quellen im Gebiet , die ein Schallfeld emittieren. Meistens stammen inzidente Schallfelder von einfachen Elementarstrahlern oder sind ebene Schallwellen. In Gegensatz zu einem Abstrahlproblem, bei dem man eine Oberflächenschnelle vorgibt, ist man bei einem Streuproblem daran interessiert, wie ein inzidentes Schallfeld an einem Streukörper gestreut wird (natürlich kann auch gleichzeitig Abstrahlung und Streuung passieren: Siehe eine Platte, die durch einen Lausprecher angeregt schwingt und dann selber dadurch auch wieder Schall abstrahlt). Beim Streuproblem ist das inzidente Schallfeld quasi die rechte Seite, und die dazugehörigen Druckwerte an den Knoten entsprechen dann dem Schalldruck, den die inzidente Schallquelle im Freifeld erzeugen würde (also ohne Streukörper).)
@@ -169,65 +169,65 @@ BC: boundary conditions
 
 - understand derivation of BEM matrices and implement classic BEM
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1060 2.JPG" alt="IMG_1060 2" style="zoom:5%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1061 2.JPG" alt="IMG_1061 2" style="zoom:5%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1062 2.JPG" alt="IMG_1062 2" style="zoom:5%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1065.JPG" alt="IMG_1065" style="zoom:5%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1066.JPG" alt="IMG_1066" style="zoom:5%;" />
+  <img src="pics_docu/IMG_1060 2.JPG" alt="IMG_1060 2" width="200" /> <img src="pics_docu/IMG_1061 2.JPG" alt="IMG_1061 2" width="200" /> <img src="pics_docu/IMG_1062 2.JPG" alt="IMG_1062 2" width="200" /> <img src="pics_docu/IMG_1065.JPG" alt="IMG_1065" width="200" /> <img src="pics_docu/IMG_1066.JPG" alt="IMG_1066" width="200" />
 
 - understand/implement turning continous geometry into discontinous physical mesh using isoparametric concept
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1045 2.JPG" alt="IMG_1045 2" style="zoom:5%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1046.JPG" alt="IMG_1046" style="zoom:5%;" />
+  <img src="pics_docu/IMG_1045 2.JPG" alt="IMG_1045 2" width="200" /> <img src="pics_docu/IMG_1046.JPG" alt="IMG_1046" width="200" />
 
 - understand/implement jacobian, normal and tangential vectors according to Wu S. 53
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1044.JPG" alt="IMG_1044" style="zoom: 5%;" /> 
+  <img src="pics_docu/IMG_1044.JPG" alt="IMG_1044" width="200" /> 
 
 - understand/implement shape/basis/integration/test functions
 
-  ![image-20201002133155433](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20201002133155433.png)
+  <img src="pics_docu/image-20201002133155433.png" alt="image-20201002133155433" width="400" /> 
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1049.JPG" alt="IMG_1049" style="zoom:5%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1050.JPG" alt="IMG_1050" style="zoom:5%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1051.JPG" alt="IMG_1051" style="zoom:5%;" /> 
+  <img src="pics_docu/IMG_1049.JPG" alt="IMG_1049" width="200" /> <img src="pics_docu/IMG_1050.JPG" alt="IMG_1050" width="200" /> <img src="pics_docu/IMG_1051.JPG" alt="IMG_1051" width="200" /> 
 
 - understand/implement normal derivations of r and G
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1053 2.JPG" alt="IMG_1053 2" style="zoom:5%;" /> 
+  <img src="pics_docu/IMG_1053 2.JPG" alt="IMG_1053 2" width="200" /> 
 
 - understand/implement analytical duct solution and how it simplifies for certain BC
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1054.JPG" alt="IMG_1054" style="zoom:5%;" /> 
+  <img src="pics_docu/IMG_1054.JPG" alt="IMG_1054" width="200" /> 
 
 - understand/implement polar transformation + jacobians for singular integration
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1056.jpg" alt="IMG_1056" style="zoom:5%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1057.jpg" alt="IMG_1057" style="zoom:5%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1058.jpg" alt="IMG_1058" style="zoom:5%;" />
+  <img src="pics_docu/IMG_1056.jpg" alt="IMG_1056" width="300" /> <img src="pics_docu/IMG_1057.jpg" alt="IMG_1057" width="300" /> <img src="pics_docu/IMG_1058.jpg" alt="IMG_1058" width="300" />
 
 - understand/implement fieldpoint evaluation
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1059.jpg" alt="IMG_1059" style="zoom:5%;" /> 
+  <img src="pics_docu/IMG_1059.jpg" alt="IMG_1059" width="200" /> 
 
 - understand/implement triangle shape/int functions and mapping onto quad element
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1063-1639893.JPG" alt="IMG_1063" style="zoom:5%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1064.JPG" alt="IMG_1064" style="zoom:5%;" />
+  <img src="pics_docu/IMG_1063-1639893.JPG" alt="IMG_1063" width="200" /> <img src="pics_docu/IMG_1064.JPG" alt="IMG_1064" width="200" />
 
 - include continous boundary and domain 2D mesh as FP
 
 - how to properly visualize discontinous boundary solution >> idea: use cont mesh nodes as fieldpoints (results wrong by factor 2 or 4 >> FP analysis must include integral free term calculation c(y)*p(y) = ... )
 
-  ![image-20200827152915997](file:///Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200827152915997.png?lastModify=1598626071)
+  <img src="pics_docu/image-20200827152915997.png" alt="image-20200827152915997" width="400" /> 
 
   Fig.: duct with linear quadrilateral/triangle elements, 100 Hz, 0.001 m/s excitation at front, characteristic impedance at end, 1. exterior problem, 2./4. interior problem with fieldpoints on continous nodes of quad/tri elements, 3. interior problem with fieldpoints on centerpoint of quad element
 
-  ![image-20200828112013445](file:///Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200828112013445.png?lastModify=1598626071)
+  <img src="pics_docu/image-20200828112013445.png" alt="image-20200828112013445" width="600" /> 
 
   Fig.: sphere with linear triangle elements, 100 Hz, 0.1 m/s, right: interior problem with fieldpoints at boundary and inside domain, excitation at front, characteristic impedance on all elements, left: exterior problem with fieldpoints at boundary and outside domain, sound hard, excitation in all disc nodes
 
-  ![image-20200828162018126](file:///Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200828162018126.png?lastModify=1598626071)
+  <img src="pics_docu/image-20200828162018126.png" alt="image-20200828162018126" width="600" /> 
 
 
 
-![ductIntQuad100Hz0001mPs_FPatCenter](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/ductIntQuad100Hz0001mPs_FPatCenter-8626522.png).![ductIntQuad100Hz0001mPs_FP](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/ductIntQuad100Hz0001mPs_FP-8626522.png)
+![ductIntQuad100Hz0001mPs_FPatCenter](pics_docu/ductIntQuad100Hz0001mPs_FPatCenter-8626522.png).![ductIntQuad100Hz0001mPs_FP](pics_docu/ductIntQuad100Hz0001mPs_FP-8626522.png)
 
-![ductIntTri100Hz0001mPs_FP](file:///Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/ductIntTri100Hz0001mPs_FP.png?lastModify=1598626071) ![ductIntQuad100Hz0001mPs_FP001fromBound](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/ductIntQuad100Hz0001mPs_FP001fromBound-8626522.png) 
+![ductIntQuad100Hz0001mPs_FP](pics_docu/ductIntQuad100Hz0001mPs_FP.png) ![ductIntQuad100Hz0001mPs_FP001fromBound](pics_docu/ductIntQuad100Hz0001mPs_FP001fromBound-8626522.png) 
 
 Marburg/Kaltenbacher 2018
 
-<img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200827145317012.png" alt="image-20200827145317012" style="zoom:90%;" />
+<img src="pics_docu/image-20200827145317012.png" alt="image-20200827145317012" width="400" /> 
 
 - delete considerLosses query --> extra branch for lossy implementation
 
@@ -237,27 +237,27 @@ Marburg/Kaltenbacher 2018
 
 - Fig.: duct with linear quadrilateral elements, 100 Hz, 0.001 m/s excitation at front, characteristic impedance at end, back: exterior problem with fieldpoints outside duct, front: interior problem with fieldpoints inside
 
-  ![image-20200901201107177](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200901201107177.png)
+  <img src="pics_docu/image-20200901201107177.png" alt="image-20200901201107177" width="600" /> 
 
 - adapt Daniels plotting routine to visualize normal/tangential vectors
 
-  ![sphereCoarse_contMesh](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/sphereCoarse_contMesh.png).![sphereCoarse_discMesh](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/sphereCoarse_discMesh.png)
+  <img src="pics_docu/sphereCoarse_contMesh.png" alt="sphereCoarse_contMesh" width="400" /><img src="pics_docu/sphereCoarse_discMesh.png" alt="sphereCoarse_discMesh" width="400" />
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200907180501407.png" alt="image-20200907180501407" style="zoom:67%;" /> 													<img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200907180534036.png" alt="image-20200907180534036" style="zoom:67%;" />
+  <img src="pics_docu/image-20200907180501407.png" alt="image-20200907180501407" width="400" /> <img src="pics_docu/image-20200907180534036.png" alt="image-20200907180534036" width="400" />
 
 - implement analytic solution of pulsating sphere + according plotting routine.
 
   Marburg/Kaltenbacher 2018
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200828181615752.png" alt="image-20200828181615752" style="zoom:50%;" />
+  <img src="pics_docu/image-20200828181615752.png" alt="image-20200828181615752" width="400" /> 
 
   Wu 2000:
 
-<img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200903174922796.png" alt="image-20200903174922796"  />
+<img src="pics_docu/image-20200903174922796.png" alt="image-20200903174922796" width="400" /> 
 
 -> abs(p(r=R)) same as formula 129 from  
 
-<img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200903175203056.png" alt="image-20200903175203056" style="zoom: 50%;" />
+<img src="pics_docu/image-20200903175203056.png" alt="image-20200903175203056" width="200" /> 
 
 since Wu uses opposite time harmonic ansatz and normal vector direction formula needs to be adapted to
 $$
@@ -268,7 +268,7 @@ $$
 
 - implement and validate exterior domain solution (same results for duct as COMSOL)
 
-  ![ductExt100Hz0001mPs_lineFP](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/ductExt100Hz0001mPs_lineFP.png).<img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200828184624596.png" alt="image-20200828184624596" style="zoom: 33%;" />
+  <img src="pics_docu/ductExt100Hz0001mPs_lineFP.png" alt="ductExt100Hz0001mPs_lineFP" width="400" /><img src="pics_docu/image-20200828184624596.png" alt="image-20200828184624596" width="400" />
 
 - use python profiler to determine speed bottleneck >> cProfile (https://docs.python.org/3.4/library/profile.html#module-profile) + visualisation (https://jiffyclub.github.io/snakeviz/, https://github.com/nschloe/tuna)
 
@@ -364,7 +364,7 @@ $$
   
 - invert normal vector and node numbering of COMSOL meshes (using trimesh library)
 
-  ![carCabin_contMesh_inverted](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/carCabin_contMesh_inverted.png).![carCabin_contMesh](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/carCabin_contMesh.png)
+  ![carCabin_contMesh_inverted](pics_docu/carCabin_contMesh_inverted.png).![carCabin_contMesh](pics_docu/carCabin_contMesh.png)
 
 - return most important outputs from main function
 
@@ -386,7 +386,7 @@ $$
 
   Marburg/Kaltenbacher 2018 (I didn't get Steffens explanation)
 
-  ![image-20200903155703093](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200903155703093.png)
+  <img src="pics_docu/image-20200903155703093.png" alt="image-20200903155703093" width="400" /> 
 
 - [ ] how to manually calculate irregular frequencies?
 
@@ -402,11 +402,11 @@ $$
       ...
       locationVeloBC, locationAdmBC = 'right', 'left' # chose from front/end/right/left/bottom/top/all/none
   ```
-  ![image-20201020153045960](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20201020153045960.png)
+  ![image-20201020153045960](pics_docu/image-20201020153045960.png) 
 
   mesh, real, imag, abs pressure
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20201020130936921.png" alt="image-20201020130936921" style="zoom: 50%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20201020131206860.png" alt="image-20201020131206860" style="zoom:50%;" /><img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20201020131321613.png" alt="image-20201020131321613" style="zoom:50%;" /><img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20201020131341094.png" alt="image-20201020131341094" style="zoom:50%;" />
+  <img src="pics_docu/image-20201020130936921.png" alt="image-20201020130936921" width="400" /><img src="pics_docu/image-20201020131206860.png" alt="image-20201020131206860" width="400" /><img src="pics_docu/image-20201020131321613.png" alt="image-20201020131321613" width="400" /><img src="pics_docu/image-20201020131341094.png" alt="image-20201020131341094" width="400" />
 
   - [ ] ==comparison to COMSOL== (definition on BC domains required)
 
@@ -416,7 +416,7 @@ $$
 
   - [x] check if node id in veloIdx/admIdx and color if so during discMeshPlot (doesn't give so much information >> implementation discarded)
 
-    ![image-20201020153045960](file:///Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20201020153045960.png?lastModify=1603202601)
+    ![image-20201020153045960](file://pics_docu/image-20201020153045960.png?lastModify=1603202601)
 
   - [x] export BC values and discontinous geometry as point cload to paraview
 
@@ -434,9 +434,9 @@ $$
      pointsToVTK("./points", x, y, z, data = {"temp" : temp, "pressure" : pressure})
     ```
 
-<img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20201020193722943.png" alt="image-20201020193722943" style="zoom: 67%;" /><img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20201020193817639.png" alt="image-20201020193817639" style="zoom:67%;" />
+<img src="pics_docu/image-20201020193722943.png" alt="image-20201020193722943" width="400" /><img src="pics_docu/image-20201020193817639.png" alt="image-20201020193817639" width="400" />
 
-<img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20201021175119881.png" alt="image-20201021175119881" style="zoom: 67%;" />
+<img src="pics_docu/image-20201021175119881.png" alt="image-20201021175119881" width="800" /> 
 
 - [ ] use trimesh library to invert normal vectors
 
@@ -492,17 +492,17 @@ $$
 
   
 
-  ![image-20200827145615975](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200827145615975.png)
+  <img src="pics_docu/image-20200827145615975.png" alt="image-20200827145615975" width="400" /> 
 
   Marburg/Kaltenbacher 2018
 
-  ![image-20200827150035584](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200827150035584.png)
+  <img src="pics_docu/image-20200827150035584.png" alt="image-20200827150035584" width="400" /> 
 
-  ![image-20200827150156990](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200827150156990.png)
+  <img src="pics_docu/image-20200827150156990.png" alt="image-20200827150156990" width="400" /> 
 
   - [x] doesn't work, transformed GP coordinates are >1! AKUSTA has different sign of denominator of a,b,c >> typo in book!
 
-    <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/IMG_1067-1665840.jpg" alt="IMG_1067" style="zoom: 10%;" />
+    <img src="pics_docu/IMG_1067-1665840.jpg" alt="IMG_1067" width="200" /> 
 
   - [x] clarify what etaS is (local coordinates of closest GP / corner point to singularity?)
 
@@ -516,7 +516,7 @@ $$
 
     - works for etaS beeing local coordinate of corner node clostest to CP
 
-      ![GP_trafo_quadDuct_result](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/GP_trafo_quadDuct_result.png)
+      ![GP_trafo_quadDuct_result](pics_docu/GP_trafo_quadDuct_result.png) 
 
   - [ ] ==implement Steffen's grid approach for eta_S==
 
@@ -524,15 +524,15 @@ $$
 
   - [x] plot gauss point positions before/after transformation
 
-    <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/GP_trafo_quadDuct.png" alt="GP_trafo_quadDuct" style="zoom: 50%;" />
+    <img src="pics_docu/GP_trafo_quadDuct.png" alt="GP_trafo_quadDuct" width="300" /> 
 
     ==right like this? why is the transformation so symmetric and not only in the relevant corner?==
 
     for triangle element corner local coordinates of corner nodes are inside element? does tri/quad mapping correct this afterwords? result seems to be right
 
-    ![GP_trafo_triDuct_result](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/GP_trafo_triDuct_result.png)
+    ![GP_trafo_triDuct_result](pics_docu/GP_trafo_triDuct_result.png) 
 
-    <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/GP_trafo_triDuct_DOF1.png" alt="GP_trafo_triDuct_DOF1" style="zoom: 50%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/GP_trafo_triDuct_DOF2.png" alt="GP_trafo_triDuct_DOF2" style="zoom: 50%;" /><img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/GP_trafo_triDuct_DOF3.png" alt="GP_trafo_triDuct_DOF3" style="zoom: 50%;" /> 
+    <img src="pics_docu/GP_trafo_triDuct_DOF1.png" alt="GP_trafo_triDuct_DOF1" width="300" /> <img src="pics_docu/GP_trafo_triDuct_DOF2.png" alt="GP_trafo_triDuct_DOF2" width="300" /><img src="pics_docu/GP_trafo_triDuct_DOF3.png" alt="GP_trafo_triDuct_DOF3" width="300" /> 
 
   - [ ] ==field point analysis on continous nodes doesn't work anymore besides commenting out D > 0.04 --> fix by enabling singular Integration for corner nodes!==
 
@@ -585,7 +585,7 @@ $$
     ```
     **direct comparison error norm w/o and w Tellen trafo for 100Hz**	
 
-    <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/relErrorComparisonBarWithBreaks_duct_100Hz.png" alt="relErrorComparisonBarWithBreaks_duct_100Hz" style="zoom:40%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/absErrorComparisonBarWithBreaks_duct_100Hz.png" alt="absErrorComparisonBarWithBreaks_duct_100Hz" style="zoom:40%;" />
+    <img src="pics_docu/relErrorComparisonBarWithBreaks_duct_100Hz.png" alt="relErrorComparisonBarWithBreaks_duct_100Hz" width="400" /> <img src="pics_docu/absErrorComparisonBarWithBreaks_duct_100Hz.png" alt="absErrorComparisonBarWithBreaks_duct_100Hz" width="400" />
 
     nearly no difference, because discretization error is much larger than integration error (direct solver must be used, otherwise error will be according to iterative solver tolerance!)
 
@@ -596,7 +596,7 @@ $$
     diffRelEpsValues = (np.array(epsRelValueswOT)-np.array(epsRelValueswT))/np.array(epsRelValueswOT)
     ```
 
-    <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/simpleErrorBar_Diff-3468339.png" alt="simpleErrorBar_Diff" style="zoom:35%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/simpleRelErrorBar_Diff-3468339.png" alt="simpleRelErrorBar_Diff" style="zoom:35%;" />
+    <img src="pics_docu/simpleErrorBar_Diff-3468339.png" alt="simpleErrorBar_Diff" width="400" /> <img src="pics_docu/simpleRelErrorBar_Diff-3468339.png" alt="simpleRelErrorBar_Diff" width="400" />
 
     doubling the GP number has nearly same effect than using poly trafo!
 
@@ -610,7 +610,7 @@ $$
     numFP, FPcoord = createCartesianFieldPointLine(evalCoord,anaCoord,discMesh['nodes'])
     ```
 
-    ![image-20201022155013493](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20201022155013493.png)	
+    <img src="pics_docu/image-20201022155013493.png" alt="image-20201022155013493" width="800" />	
 
 
 ```python
@@ -630,7 +630,7 @@ axB.set_ylabel('absolute error',fontsize = fs)
 pyplot.show()
 ```
 
-<img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/errorMeasures_TellesTrafo_QuadTri_50To500Hz.png" alt="errorMeasures_TellesTrafo_QuadTri_50To500Hz" style="zoom:80%;" /> <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/DiffErrorMeasures_TellesTrafo_QuadTri_50To500Hz.png" alt="DiffErrorMeasures_TellesTrafo_QuadTri_50To500Hz" style="zoom:80%;" />
+<img src="pics_docu/errorMeasures_TellesTrafo_QuadTri_50To500Hz.png" alt="errorMeasures_TellesTrafo_QuadTri_50To500Hz" width="400" /> <img src="pics_docu/DiffErrorMeasures_TellesTrafo_QuadTri_50To500Hz.png" alt="DiffErrorMeasures_TellesTrafo_QuadTri_50To500Hz" width="400" />
 
 
 
@@ -681,7 +681,7 @@ pyplot.show()
 
   Sgard/Atalla 2015 FEM BEM:
 
-  ![image-20200827144929842](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200827144929842.png)
+  <img src="pics_docu/image-20200827144929842.png" alt="image-20200827144929842" width="400" /> 
 
 - [ ] fix problem of not seeing typora picture on git
 
@@ -733,11 +733,11 @@ pyplot.show()
 
 - [ ] convergence study fo duct and sphere compared to analytical solution for boundary and domain values (FEM 3D mesh as fieldpoints) (accuracy should increase according to computational effort depending on DOFs)
 
-  <img src="/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200827162929210.jpg" alt="image-20200827162929210" style="zoom:20%;" />
+  <img src="pics_docu/image-20200827162929210.jpg" alt="image-20200827162929210" width="200" /> 
 
   Marburg/Kaltenbacher 2018:
 
-  ![image-20200903181536219](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/image-20200903181536219.png)
+  <img src="pics_docu/image-20200903181536219.png" alt="image-20200903181536219" width="400" /> 
 
   
 
@@ -758,7 +758,7 @@ pyplot.show()
 
 - [ ] supervise student theses
 
-  ![lossyFMFSIBEM_projectPlan](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/lossyFMFSIBEM_projectPlan-4687466.svg)
+  <img src="pics_docu/lossyFMFSIBEM_projectPlan-4687466.svg" alt="lossyFMFSIBEM_projectPlan" width="800" /> 
 
 
 
