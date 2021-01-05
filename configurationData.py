@@ -11,7 +11,7 @@ def config(elType,analysisType):
     """
     Define frequency independent configuration data.
     
-    returns dictionary
+    Returns dictionary.
     """
 
     conf = {}
@@ -43,9 +43,8 @@ def config(elType,analysisType):
 def matConfig(conf,mat,curFreq):
     """
     Define configuration data according to the chosen material and current frequency.
-    If losses are considered, additional properties will be calculated.
     
-    returns dictionary
+    Returns dictionary.
     """
     assert mat in ('air',), "Material not defined yet!"
     

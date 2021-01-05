@@ -48,8 +48,8 @@ BC: boundary conditions
 
 - why do we differentiate between small integration distance between elements and on same element?
 
-  - because latter can be handled with polar trafo and r can actually get zero
-  - between elements other workaround (like polynomtrafo) need to be found
+  - between elements r cannot get zero >> integral is only nearly singular and accuracy can be increased by using more gaussian points >> adaptive GP scheme + polynomtrafo
+  - on same element distance r between GP and CP doesn't get zero either but integral itself is singular (defined over whole element area and not only in discrete points) >> regular gauss integration doesn't converge anymore by using more points >> other integration scheme needed, e.g. polartrafo to cancel out 1/r from Green's function with jacobian ~r
 
 - what is influenced by normal vector direction and sign of time harmonic ansatz? 
 
@@ -362,7 +362,7 @@ $$
   
 - add root process function with possibilty to give testcase as sys arg >> can be called from terminal without using spyder
   
-- invert normal vector and node numbering of COMSOL/openBEM meshes (using trimesh library)
+- invert normal vector and node numbering of COMSOL meshes (using trimesh library)
 
   ![carCabin_contMesh_inverted](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/carCabin_contMesh_inverted.png).![carCabin_contMesh](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/carCabin_contMesh.png)
 
@@ -600,7 +600,7 @@ $$
 
     doubling the GP number has nearly same effect than using poly trafo!
 
-    for quad structure error increases through trafo?
+    ==for quad structure error increases through trafo?==
 
     
 
@@ -752,22 +752,13 @@ pyplot.show()
 
 - [ ] Fast Multipole
 
-- [ ] GPU acceleration (github: c. cecka >> wavey) + GPU Antrag mit NVIDIA
+- [ ] GPU acceleration (github: c. cecka >> wavey) + GPU hardware proposal with NVIDIA
 
 - [ ] FSI
 
-- [ ] EVP
+- [ ] supervise student theses
 
-- [ ] include effects of flow
-
-  - [ ] test it for ultra open silencer (Boston)
-
-
-
-- Hiwi
-- student thesis
-
-
+  ![lossyFMFSIBEM_projectPlan](/Users/simonep/Documents/Arbeit/BEMCode/BEMpy/pics_docu/lossyFMFSIBEM_projectPlan-4687466.svg)
 
 
 

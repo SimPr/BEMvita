@@ -185,17 +185,17 @@ def polynomTrafoGaussPoints(etaGP,eltype,idxRmin,D):
 
 def getRegularGaussianPoints(numNodPerEl,eltype,elCoord,cpCoord):
     """
-    Determine appropiate number of gaussian points, calculate their local coordinates and integration weights.
+    Determine appropiate number of gaussian points, calculate their local coordinates and integration weights, transform the coordinates.
     """
     relDist,idxRmin = evalDecisionCriterion(numNodPerEl,elCoord,cpCoord)
     numGP = numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance   
     GP1D,w1D = np.polynomial.legendre.leggauss(numGP) # get 1D local gauss point coordinates and weights on standard interval -1,1
     etaGP = np.array(np.meshgrid(GP1D,GP1D)).T.reshape(-1,2) # matrix of local 2D gauss point coordinates as all combination of 1D coords
-    #etaGP_trans,Jdet_trans = polynomTrafoGaussPoints(etaGP,eltype,idxRmin,relDist)   
+    etaGP_trans,Jdet_trans = polynomTrafoGaussPoints(etaGP,eltype,idxRmin,relDist)   
     w2D = np.array(np.meshgrid(w1D,w1D)).T.reshape(-1,2) # matrix of all weight combinations
     weight = w2D[:,0]*w2D[:,1] # array of integration weights
     
-    return etaGP,weight,np.ones(numGP**2)#Jdet_trans#
+    return etaGP_trans,weight,Jdet_trans#np.ones(numGP**2)#
 
 def getSingularGaussianPoints():
     """

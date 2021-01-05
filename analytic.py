@@ -68,7 +68,7 @@ def pulsatingSphereScattering(conf,theta,radii,numAnPts,nMax,p0):
 
 def pulsatingSphereScattering2(conf,theta,radii,Ieps):
     """
-    according to openBEM (prob. wrong due to pos. harmonic ansatz)
+    according to VCH (gives different results due to pos. harmonic ansatz)
     """
     R = radii[0] 
     ka=conf['k']*R

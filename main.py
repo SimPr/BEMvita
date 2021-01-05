@@ -5,14 +5,15 @@ Created on Thu Apr  9 09:28:52 2020
 @author: Simone Preuss <simone.preuss@tum.de>
 
 Major changes to be made depending on application:
-    frequency/boundary values (in config())
-    testcase, plotMesh
-    material, domains for boundary conditions
-    evaluateFieldPoints, fieldpoint mesh file, disable/enable according fieldpoint sampling strategy
-    exportResults, exportName, disable/enable according export function
-    evaluateAnalytic, unique coordinate direction for evaluation, disable/enable according analytic function
-    plotResults, unique coordinate direction for plotting, disable/enable according plotting function, constant plane in plot mesh
-    config("tri"/"quad,"interior"/"exterior")     
+    testcase, element type, domain
+    plotMesh (True/False?)
+    frequency/values for boundary conditions (in config())
+    material
+    domains for boundary conditions
+    evaluateFieldPoints (True/False?), fieldpoint mesh file , disable/enable according fieldpoint sampling strategy
+    exportResults (True/False?), export name, disable/enable according export function
+    evaluateAnalytic (True/False?), unique coordinate direction for evaluation, disable/enable according analytic function
+    plotResults (True/False?), unique coordinate direction for plotting, disable/enable according plotting function, constant plane in plot mesh    
 """
 def BEM3D():
     
@@ -30,22 +31,23 @@ def BEM3D():
     # PREPROCESSING #
     
     # main options
-    testcase = 'ductTriMeshLin.msh'
-    eltype =  'tri'
-    #radius = 0.5
+    testcase = 'ductQuadMeshLin.msh'
+    eltype =  'quad' # element type
+    domain = 'interior' # calculation of interior or exterior problem
     plotMesh = True
     material = 'air'
-    locationVeloBC, locationAdmBC = 'xMin', 'xMax' # chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
-    evaluateFieldPoints, fpGeometry = True, '....stl' 
+    locationVeloBC, locationAdmBC = 'xMin', 'xMax' # domains for boundary conditions, chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
+    evaluateFieldPoints, fpGeometry = True, '....stl' # geometry not needed for manual sampling of FPs
     exportResults, exportName = False, '...'
     evaluateAnalytic = True
     evaluateError = True
-    anaCoord, anaLocation,   = 0, 'yMax' 
-    #maxRadius, numRadialPts, numTangentialPts = 20*radius, 40, 1
-    plotResults, plotCoord, plotLocation, constPlane = False, 0, 'yMax', 2
+    anaCoord, anaLocation,   = 0, 'yMax' # coordinate direction and unique position for analytic evaluation
+    plotResults, plotCoord, plotLocation, constPlane = True, 0, 'yMax', 2
+    #radius = 0.5 # radius of sphere model (not needed for duct)
+    #maxRadius, numRadialPts, numTangentialPts = 20*radius, 40, 1 # properties for spherical FP sampling  
     
     # load frequency independend configuration data
-    conf = config(eltype,'interior')
+    conf = config(eltype,domain)
     
     # import and check physical mesh, calc normals and tangentials
     contMesh = readMesh(testcase,conf['IntExt'])
@@ -55,8 +57,8 @@ def BEM3D():
     
     if plotMesh:
     
-        contMeshPlot(contMesh,eltype,False,True,True,False,70,0.05) # inputs: nodeNumOn,centerPteNumOn,NormOn,TangOn
-        discMeshPlot(contMesh,discMesh,eltype,True,False,True,False,70,0.05) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
+        contMeshPlot(contMesh,eltype,True,True,True,True,70,0.05) # inputs: nodeNumOn,centerPteNumOn,NormOn,TangOn
+        discMeshPlot(contMesh,discMesh,eltype,False,False,True,True,70,0.05) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
         #contMeshPlotDuct(contMesh,eltype,True,False,True,True,0.07) # inputs: nodeNumOn,centerPteNumOn,NormOn,TangOn
         #discMeshPlotDuct(contMesh,discMesh,eltype,True,False,True,True,0.12) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
      
@@ -212,14 +214,14 @@ def BEM3D():
     # EXPORT #
     
     if exportResults:
-        #vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName)
-        #vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,exportName)
-        #vtkExport_CellBoundaryValues(contMesh,p_fp_array,exportName)
-        vtkExport_discGeometry(discMesh,contMesh['elTypes'][0])
-        vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx)
+        #vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in continous nodes of testcase geometry
+        #vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,exportName) # export fieldpoint results in continous nodes of fieldpoint geometry
+        #vtkExport_CellBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in center nodes of testcase geometry
+        vtkExport_discGeometry(discMesh,contMesh['elTypes'][0]) # export coordinates of discontinous geometry
+        vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx) # export values and coordinates of boundary conditions
         
         
-    return eps,epsRel #contMesh,discMesh,G,H,Y,vs,p_array,p_fp_array,p_analytic_array,
+    return eps,epsRel,contMesh,discMesh,G,H,Y,vs,p_array,p_fp_array,p_analytic_array
         
 
 if __name__ == "__main__": # root process to call from terminal with arguments 

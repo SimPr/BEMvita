@@ -472,10 +472,6 @@ def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,TangOn,view,sca
     to the second, the second to the third, the third to the fourth. We also need
     to reconnect the fourth to the first. For that we extract all the respective
     indices and pass them together to the second ax.plot3D command.
-    Attention!! here it is very important to know wether the data is generated
-    in Matlab or Python. In Matlab, arrays start at 1, so it is necessary to
-    write X[k-1], Y[k-1], Z[k-1], X[index-1], Y[index-1], Z[index-1]. Otherwise
-    the the connections will be across other elements resulting in a total mess.
     '''
     for k in a_elements:
                 
@@ -493,17 +489,6 @@ def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,TangOn,view,sca
             else:
                 label = '%d' % (k+1)
                 
-            '''
-            The following cases are just cosmetics for the plot, to avoid that the labels
-            for the given vectors are placed unfortunately (e.g. the vector going through etc.)
-            For vectors where we do not specifically define the shift of the label relative to
-            the center node position, we have a default case. It is not guaranteed that these
-            cases are valid or optimal for every mesh configurations. If in doubt, one can
-            just simply comment out the if and elif clause and adjust the else clause globally
-            for every vector.
-            The first case corresponds to the normalvector [1 0 0], i.e the right wall.
-            The second case for the normal vector [0 1 0], i.e. the back wall.
-            '''
             ax.text(a_el_centerpoints[k,0]+0.01, a_el_centerpoints[k,1]+0.01, a_el_centerpoints[k,2]-0.01,       \
                     label, c='tab:red', fontdict={'weight': 'ultralight'})
         
@@ -513,7 +498,7 @@ def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,TangOn,view,sca
         and give quiver the starting points (centerpoints) and the components of the
         vector (normalvectors) as an input. This resulting vector has length 1
         (because the normal vectors are normed to 1) which is why we scale them
-        appropriately to a desired length (here:0.1)
+        appropriately to a desired length
         '''
         
         if NormOn: 
