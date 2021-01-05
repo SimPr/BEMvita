@@ -146,6 +146,8 @@ BC: boundary conditions
 
   <img src="pics_docu/image-20200901115452989.png" alt="image-20200901115452989" width="400" /> 
 
+  
+
   <img src="pics_docu/image-20200901115549817.png" alt="image-20200901115549817" width="400" /> 
 
 - why do we use discontinous meshes? 
@@ -406,7 +408,9 @@ $$
 
   mesh, real, imag, abs pressure
 
-  <img src="pics_docu/image-20201020130936921.png" alt="image-20201020130936921" width="400" /><img src="pics_docu/image-20201020131206860.png" alt="image-20201020131206860" width="400" /><img src="pics_docu/image-20201020131321613.png" alt="image-20201020131321613" width="400" /><img src="pics_docu/image-20201020131341094.png" alt="image-20201020131341094" width="400" />
+  <img src="pics_docu/image-20201020130936921.png" alt="image-20201020130936921" width="400" /><img src="pics_docu/image-20201020131206860.png" alt="image-20201020131206860" width="400" />
+
+  <img src="pics_docu/image-20201020131321613.png" alt="image-20201020131321613" width="400" /><img src="pics_docu/image-20201020131341094.png" alt="image-20201020131341094" width="400" />
 
   - [ ] ==comparison to COMSOL== (definition on BC domains required)
 
@@ -416,7 +420,7 @@ $$
 
   - [x] check if node id in veloIdx/admIdx and color if so during discMeshPlot (doesn't give so much information >> implementation discarded)
 
-    ![image-20201020153045960](file://pics_docu/image-20201020153045960.png?lastModify=1603202601)
+    <img src="pics_docu/image-20201020153045960.png" alt="image-20201020153045960" width="400" />
 
   - [x] export BC values and discontinous geometry as point cload to paraview
 
@@ -498,7 +502,9 @@ $$
 
   <img src="pics_docu/image-20200827150035584.png" alt="image-20200827150035584" width="400" /> 
 
-  <img src="pics_docu/image-20200827150156990.png" alt="image-20200827150156990" width="400" /> 
+  
+
+  <img src="pics_docu/image-20200827150156990.png" alt="image-20200827150156990" width="400" />  
 
   - [x] doesn't work, transformed GP coordinates are >1! AKUSTA has different sign of denominator of a,b,c >> typo in book!
 
@@ -537,7 +543,7 @@ $$
   - [ ] ==field point analysis on continous nodes doesn't work anymore besides commenting out D > 0.04 --> fix by enabling singular Integration for corner nodes!==
 
   - [x] evaluate speed with Telles transformation
-
+  
     ```python
     # main options
     testcase = 'ductQuadMeshLin.msh'
@@ -550,23 +556,23 @@ $$
     evaluateAnalytic = False
     anaCoord, anaLocation, radius, maxRadius, numRadialPts, numTangentialPts  = 0, 'zMax', 0.5, 20*radius, 40, 1
     plotResults, plotCoord, plotLocation, constPlane = False, 0, 'zMax', 2
-    ```
+  ```
     speed:
 
     ​	**with Telles**
-
-    ​	CPU times: user 18.5 s, sys: 441 ms, total: 18.9 s
+  
+  ​	CPU times: user 18.5 s, sys: 441 ms, total: 18.9 s
     ​	Wall time: 18.6 s
 
     ​	**wO Telles**
-
-    ​	CPU times: user 16.6 s, sys: 516 ms, total: 17.1 s
+  
+  ​	CPU times: user 16.6 s, sys: 516 ms, total: 17.1 s
     ​	Wall time: 16.8 s
 
     ​	algorithm gets slower since polynom trafo needs to be done addionally!
 
   - [x] evaluate error with Telles transformation:
-
+  
     ```python
     # main options
     testcase = 'ductQuadMeshLin.msh'
@@ -582,7 +588,7 @@ $$
     anaCoord, anaLocation,   = 0, 'yMax' 
     #maxRadius, numRadialPts, numTangentialPts = 20*radius, 40, 1
     plotResults, plotCoord, plotLocation, constPlane = False, 0, 'yMax', 2
-    ```
+  ```
     **direct comparison error norm w/o and w Tellen trafo for 100Hz**	
 
     <img src="pics_docu/relErrorComparisonBarWithBreaks_duct_100Hz.png" alt="relErrorComparisonBarWithBreaks_duct_100Hz" width="400" /> <img src="pics_docu/absErrorComparisonBarWithBreaks_duct_100Hz.png" alt="absErrorComparisonBarWithBreaks_duct_100Hz" width="400" />
@@ -590,10 +596,10 @@ $$
     nearly no difference, because discretization error is much larger than integration error (direct solver must be used, otherwise error will be according to iterative solver tolerance!)
 
     **relative comparison for 100 Hz:**
-
+  
     ```python
     diffEpsValues = (np.array(epsValueswOT)-np.array(epsValueswT))/np.array(epsValueswOT)
-    diffRelEpsValues = (np.array(epsRelValueswOT)-np.array(epsRelValueswT))/np.array(epsRelValueswOT)
+  diffRelEpsValues = (np.array(epsRelValueswOT)-np.array(epsRelValueswT))/np.array(epsRelValueswOT)
     ```
 
     <img src="pics_docu/simpleErrorBar_Diff-3468339.png" alt="simpleErrorBar_Diff" width="400" /> <img src="pics_docu/simpleRelErrorBar_Diff-3468339.png" alt="simpleRelErrorBar_Diff" width="400" />
@@ -605,11 +611,11 @@ $$
     
 
     **direct and relative comparison for tri duct with FP sample in middle for 50-500 Hz**
-
+  
     ```python
-    numFP, FPcoord = createCartesianFieldPointLine(evalCoord,anaCoord,discMesh['nodes'])
+  numFP, FPcoord = createCartesianFieldPointLine(evalCoord,anaCoord,discMesh['nodes'])
     ```
-
+  
     <img src="pics_docu/image-20201022155013493.png" alt="image-20201022155013493" width="800" />	
 
 
