@@ -4,3 +4,5 @@
 .vscode
 __pycache__
 working_directories
+comsol_validation
+meshes_from_others
