@@ -67,7 +67,7 @@ def readMesh(file,intExt):
 
         for nd in range(numNodPerEl): # for each node
             shapeFuncDeriv = dNi(elTypes[0], eta[nd, :])
-            J = np.matmul(shapeFuncDeriv.T,elCoord)
+            J = np.matmul(shapeFuncDeriv,elCoord)
             # Wu - Boundary Element Acoustics, p. 53-54
             tvec1 = J[0, :] # tangential vector in cont nodes
             tvec2 = J[1, :]
@@ -132,12 +132,12 @@ def discMeshConversion(contMesh,alpha):
         for DOF in range(contMesh['numNodPerEl']): # node loop on every element
 
             shapeFunc = Ni(contMesh['elTypes'][0], eta[DOF,:]) # linear lagrangian polynomial 
-            discCoord = np.matmul(shapeFunc.T,elCoord) # discontinous nodal coordinates of the mapped element
+            discCoord = np.matmul(shapeFunc,elCoord) # discontinous nodal coordinates of the mapped element
 
             # Get mapped local coordinate system in discontinous nodes        
-            nvec = np.matmul(shapeFunc.T,nvecCont) # discontinous nodal normal vectors of the mapped element
-            tvec1 = np.matmul(shapeFunc.T,tvec1Cont) # discontinous nodal tangential vectors of the mapped element
-            tvec2 = np.matmul(shapeFunc.T,tvec2Cont)
+            nvec = np.matmul(shapeFunc,nvecCont) # discontinous nodal normal vectors of the mapped element
+            tvec1 = np.matmul(shapeFunc,tvec1Cont) # discontinous nodal tangential vectors of the mapped element
+            tvec2 = np.matmul(shapeFunc,tvec2Cont)
 
             # fill matrices
             nodes[counter2,:] = discCoord

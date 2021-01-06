@@ -5,44 +5,49 @@ Created on Thu Apr  9 09:28:52 2020
 @author: Simone Preuss <simone.preuss@tum.de>
 
 Major changes to be made depending on application:
-    frequency/boundary values (in config())
-    testcase, plotMesh
-    material, domains for boundary conditions
-    evaluateFieldPoints, fieldpoint mesh file, disable/enable according fieldpoint sampling strategy
-    exportResults, exportName, disable/enable according export function
-    evaluateAnalytic, unique coordinate direction for evaluation, disable/enable according analytic function
-    plotResults, unique coordinate direction for plotting, disable/enable according plotting function, constant plane in plot mesh
-    config("tri"/"quad,"interior"/"exterior")     
+    testcase, element type, domain
+    plotMesh (True/False?)
+    frequency/values for boundary conditions (in config())
+    material
+    domains for boundary conditions
+    evaluateFieldPoints (True/False?), fieldpoint mesh file , disable/enable according fieldpoint sampling strategy
+    exportResults (True/False?), export name, disable/enable according export function
+    evaluateAnalytic (True/False?), unique coordinate direction for evaluation, disable/enable according analytic function
+    plotResults (True/False?), unique coordinate direction for plotting, disable/enable according plotting function, constant plane in plot mesh    
 """
-def main():
+def BEM3D():
     
     from configurationData import config, matConfig
-    from configurationFunctions import create3DCartesianFieldPointGrid, create3DSphericalFieldPointGrid, get3DCartesianBoundaryIndices, getUnique1DIndices, samplePolarCoords
+    from auxiliaryFunctions import createCartesianFieldPointGrid, createCartesianFieldPointLine, createSphericalFieldPointLine, getCartesianBoundaryIndices, getUnique1DIndices, samplePolarCoords
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
     from analytic import planeWave1Dduct,pulsatingSphereRadiation, pulsatingSphereScattering, pulsatingSphereScattering2, pulsatingSphereSurf_abs
-    from plotting import contMeshPlot, discMeshPlot, contMeshPlotDuct, discMeshPlotDuct, linePlotDuct, contourPlotDuct, gridPlotFPDuct,contour2DPlotFPDuct,contour3DPlotFPDuct, coordPlotFP, valuePlotFP, triSurf3DPlotFP
-    from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues
+    from plotting import errorPlot, contMeshPlot, discMeshPlot, contMeshPlotDuct, discMeshPlotDuct, linePlotDuct, contourPlotDuct, gridPlotFPDuct,contour2DPlotFPDuct,contour3DPlotFPDuct, coordPlotFP, valuePlotFP, triSurf3DPlotFP
+    from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry
+    from errorMeasures import boundaryError
     
-    import cProfile # to run cProfile.run("main('testcase')")
     import numpy as np
     
     # PREPROCESSING #
     
     # main options
     testcase = 'ductQuadMeshLin.msh'
-    eltype,radius =  'quad', 0.5
+    eltype =  'quad' # element type
+    domain = 'interior' # calculation of interior or exterior problem
     plotMesh = True
     material = 'air'
-    locationVeloBC, locationAdmBC = 'front', 'end' # chose from front/end/right/left/bottom/top/all/none
-    evaluateFieldPoints, fpGeometry = True, '....stl' 
-    exportResults, exportName = False, 'cavityTriLin_IntBoundary'
+    locationVeloBC, locationAdmBC = 'xMin', 'xMax' # domains for boundary conditions, chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
+    evaluateFieldPoints, fpGeometry = True, '....stl' # geometry not needed for manual sampling of FPs
+    exportResults, exportName = False, '...'
     evaluateAnalytic = True
-    anaCoord, anaLocation, radius, maxRadius, numRadialPts, numTangentialPts  = 0, 'top', 0.5, 20*radius, 40, 1
-    plotResults, plotCoord, plotLocation, constPlane = True, 0, 'top', 2
+    evaluateError = True
+    anaCoord, anaLocation,   = 0, 'yMax' # coordinate direction and unique position for analytic evaluation
+    plotResults, plotCoord, plotLocation, constPlane = True, 0, 'yMax', 2
+    #radius = 0.5 # radius of sphere model (not needed for duct)
+    #maxRadius, numRadialPts, numTangentialPts = 20*radius, 40, 1 # properties for spherical FP sampling  
     
     # load frequency independend configuration data
-    conf = config(eltype,'interior')
+    conf = config(eltype,domain)
     
     # import and check physical mesh, calc normals and tangentials
     contMesh = readMesh(testcase,conf['IntExt'])
@@ -52,13 +57,13 @@ def main():
     
     if plotMesh:
     
-        #contMeshPlot(contMesh,eltype,True,False,False,False,70,0.05) # inpts: nodeNumOn,centerPteNumOn,NormOn,TangOn
-        #discMeshPlot(contMesh,discMesh,eltype,False,False,False,False,70,0.05) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
-        contMeshPlotDuct(contMesh,eltype,True,False,True,True,0.07) # inpts: nodeNumOn,centerPteNumOn,NormOn,TangOn
-        discMeshPlotDuct(contMesh,discMesh,eltype,True,False,True,True,0.12) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
+        contMeshPlot(contMesh,eltype,True,True,True,True,70,0.05) # inputs: nodeNumOn,centerPteNumOn,NormOn,TangOn
+        discMeshPlot(contMesh,discMesh,eltype,False,False,True,True,70,0.05) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
+        #contMeshPlotDuct(contMesh,eltype,True,False,True,True,0.07) # inputs: nodeNumOn,centerPteNumOn,NormOn,TangOn
+        #discMeshPlotDuct(contMesh,discMesh,eltype,True,False,True,True,0.12) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
      
     # get indices for boundary conditions
-    veloIdx,admIdx = get3DCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discMesh['nodes'])
+    veloIdx,admIdx = getCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discMesh['nodes'])
     
     # initialize solution array
     p_array = np.zeros((discMesh['numNodes'],len(conf['freqList'])),dtype=complex)
@@ -98,54 +103,6 @@ def main():
         #p_abs = np.absolute(p) # should be close to rho*c for Y=1/rho*c and 0 for standing wave at Y=0
         
         print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz successful!")
-     
-    
-    # FIELD POINT EVALUATION # 
-    
-    if evaluateFieldPoints: 
-           
-        # create grid of fielpoints
-        
-        # some manually created points
-        #numFP, FPcoord = 4,np.array([0+0.01,0+0.01,0+0.01,1-0.01,0+0.01,0+0.01,2-0.01,0+0.01,0+0.01,3.4-0.01,0+0.01,0+0.01]).reshape(-1,3)
-        
-        # sampled cartesian/spherical grid
-        #numFP, FPcoord = create3DCartesianFieldPointGrid(conf,discMesh['nodes']) # default zero plane: z
-        #numFP, FPcoord = create3DSphericalFieldPointGrid(radius,maxRadius,numRadialPts,numTangentialPts,constPlane,conf['IntExt']) # inputs: sphereRadius,maxRadius,numRadialPts,numTangentialPts,constPlane
-        
-        # use nodes of continous mesh or it prior calculated center nodes as field points
-        numFP, FPcoord = contMesh['numNodes'], contMesh['nodes'] # use continous element nodes as fieldpoints to visualize boundary solution
-        #numFP, FPcoord = contMesh['numElements'],contMesh['elcenterpoint']
-        
-        # load extra mesh file for field points
-        #fpMesh = readMesh(fpGeometry,conf['IntExt'])
-        #numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
-        
-        # initialize solution array
-        p_fp_array = np.zeros((numFP,len(conf['freqList'])),dtype=complex)
-        
-        for f in range(len(conf['freqList'])): # frequency loop
-        
-            print("Calculation of acoustic pressure at field pointst for "+ str(conf['freqList'][f])+" Hz started!")
-        
-            # load material data (partially frequency dependend)
-            matConfig(conf,material,f)
-                     
-            # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
-            g,h,c0 = matrixAssembly(conf,discMesh,contMesh,numFP,FPcoord,False)
-                    
-            # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
-            p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p)
-            if np.all(np.abs(c0) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
-                p_fp = p_fp/c0.T 
-            else: print("Due to some points in complementary domain no division by c0!")
-            
-            # save results
-            p_fp_array[:,f] = p_fp[:,0]
-            
-            print("Calculation of acoustic pressure at field pointst for "+ str(conf['freqList'][f])+" Hz successful!")
-    
-    else: p_fp_array = 0 # define solution array anyways to avoid errors in plotting calls
        
         
     # ANALYTIC VALIDATION #
@@ -176,12 +133,66 @@ def main():
             print("Calculation of analytic solution for "+ str(conf['freqList'][f])+" Hz successful!")  
     
     else: p_analytic_array = 0 # define solution array anyways to avoid errors in plotting calls
+    
+    # FIELD POINT EVALUATION # 
+    
+    if evaluateFieldPoints: 
+           
+        # create grid of fielpoints
+        
+        # some manually created points
+        #numFP, FPcoord = 4,np.array([0+0.01,0+0.01,0+0.01,1-0.01,0+0.01,0+0.01,2-0.01,0+0.01,0+0.01,3.4-0.01,0+0.01,0+0.01]).reshape(-1,3)
+        
+        # sampled cartesian/spherical grid
+        numFP, FPcoord = createCartesianFieldPointLine(evalCoord,anaCoord,discMesh['nodes'])
+        #numFP, FPcoord = createCartesianFieldPointGrid(conf,discMesh['nodes']) # default zero plane: z
+        #numFP, FPcoord = createSphericalFieldPointLine(radius,maxRadius,numRadialPts,numTangentialPts,constPlane,conf['IntExt']) # inputs: sphereRadius,maxRadius,numRadialPts,numTangentialPts,constPlane
+        
+        # use nodes of continous mesh or it prior calculated center nodes as field points
+        #numFP, FPcoord = contMesh['numNodes'], contMesh['nodes'] # use continous element nodes as fieldpoints to visualize boundary solution
+        #numFP, FPcoord = contMesh['numElements'],contMesh['elcenterpoint']
+        
+        # load extra mesh file for field points
+        #fpMesh = readMesh(fpGeometry,conf['IntExt'])
+        #numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
+        
+        # initialize solution array
+        p_fp_array = np.zeros((numFP,len(conf['freqList'])),dtype=complex)
+        
+        for f in range(len(conf['freqList'])): # frequency loop
+        
+            print("Calculation of acoustic pressure at field points for "+ str(conf['freqList'][f])+" Hz started!")
+        
+            # load material data (partially frequency dependend)
+            matConfig(conf,material,f)
+                     
+            # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
+            g,h,c0 = matrixAssembly(conf,discMesh,contMesh,numFP,FPcoord,False)
+                    
+            # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
+            p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p_array[:,f][:,None])
+            if np.all(np.abs(c0) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
+                p_fp = p_fp/c0.T 
+            else: print("Due to some points in complementary domain no division by c0!")
+            
+            # save results
+            p_fp_array[:,f] = p_fp[:,0]
+            
+            print("Calculation of acoustic pressure at field points for "+ str(conf['freqList'][f])+" Hz successful!")
+    
+    else: p_fp_array, FPcoord = 0,0 # define solution array anyways to avoid errors in plotting calls
+    
+    if evaluateError:
+        eps, epsRel = boundaryError(p_analytic_array,p_fp_array,2) #p_array[evalIdx,:]
+        print("Absolute and relative L2 error: "+ str(eps)+", "+str(epsRel)) 
+        errorPlot(conf['freqList'],eps,epsRel)
+    
         
     # POSTPROCESSING #
     
     if plotResults:
     
-        # swap sign of real part (= COMSOL solution): needs to be fixed!
+        # swap sign of real part to equal COMSOL solution
         #p_array = -np.conjugate(p_array)
         #p_fp_array = -np.conjugate(p_fp_array)
             
@@ -192,23 +203,31 @@ def main():
         linePlotDuct(conf,evalCoord,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
         contourPlotDuct(conf,f,evalCoord,evalIdx,20,p_array,discMesh['nodes'])
         gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
-        contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array)
-        contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array)
+        #contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array)
+        #contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         
         # plotting calls (works for sphere and duct)    
-        coordPlotFP(conf,FPcoord.T,constPlane)
-        valuePlotFP(conf,FPcoord[:numRadialPts,:].T,f,p_fp_array[:numRadialPts,:],p_analytic_array,constPlane)
-        triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,constPlane,-45)
+        #coordPlotFP(conf,FPcoord.T,constPlane)
+        #valuePlotFP(conf,FPcoord[:numRadialPts,:].T,f,p_fp_array[:numRadialPts,:],p_analytic_array,constPlane)
+        #triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,constPlane,-45)
     
     # EXPORT #
     
     if exportResults:
-        vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName)
-        #vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,exportName)
-        #vtkExport_CellBoundaryValues(contMesh,p_fp_array,exportName)
+        #vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in continous nodes of testcase geometry
+        #vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,exportName) # export fieldpoint results in continous nodes of fieldpoint geometry
+        #vtkExport_CellBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in center nodes of testcase geometry
+        vtkExport_discGeometry(discMesh,contMesh['elTypes'][0]) # export coordinates of discontinous geometry
+        vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx) # export values and coordinates of boundary conditions
+        
+        
+    return eps,epsRel,contMesh,discMesh,G,H,Y,vs,p_array,p_fp_array,p_analytic_array
+        
 
 if __name__ == "__main__": # root process to call from terminal with arguments 
     import sys
+    import cProfile
     #testcase = sys.argv[1]
-    #main(testcase)
-    main()
+    #BEM3D(testcase)
+    #cProfile.run("BEM3D()",filename='BEMpyStats2')    
+    BEM3D()

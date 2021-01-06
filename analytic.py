@@ -31,7 +31,8 @@ def planeWave1Dduct(conf,evalx):
 
 def pulsatingSphereSurf_abs(conf,R):
     """
-    ...
+    according to Marburg/Kaltenbacher 2018
+    gives same solution as pulsatingSphereRadiation for radii = R
     """
     p_analytic_surf_abs = conf['rho']*conf['c']*conf['vBC']*conf['k']*R/np.sqrt(1+conf['k']**2*R**2)
     print('Analytic solution for surface pressure: '+str(p_analytic_surf_abs)+' Pa')
@@ -67,7 +68,7 @@ def pulsatingSphereScattering(conf,theta,radii,numAnPts,nMax,p0):
 
 def pulsatingSphereScattering2(conf,theta,radii,Ieps):
     """
-    according to openBEM
+    according to VCH (gives different results due to pos. harmonic ansatz)
     """
     R = radii[0] 
     ka=conf['k']*R
@@ -92,12 +93,12 @@ def pulsatingSphereScattering2(conf,theta,radii,Ieps):
 
 def pulsatingSphereRadiation(conf,theta,radii,numAnPts,nMax):
     """
-    according to Wu 2000
+    according to Wu 2000, but with neg. harmonic ansatz
     """
     p_analytic = np.zeros((numAnPts,1),dtype=complex)
     R = radii[0]    
-    p = R**2/radii*1j*conf['rho']*conf['omega']/(1+1j*conf['k']*R)*np.exp(-1j*conf['k']*(radii-R))
-    p_analytic [:,0] = conf['vBC']*p
+    p = R**2/radii*(-1j)*conf['rho']*conf['omega']/(1-1j*conf['k']*R)*np.exp(1j*conf['k']*(radii-R))
+    p_analytic [:,0] = -conf['vBC']*p # for exterior problem v points in neg. normal direction
     
     return p_analytic
 
