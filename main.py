@@ -1,20 +1,4 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-Created on Thu Apr  9 09:28:52 2020
-@author: Simone Preuss <simone.preuss@tum.de>
-
-Major changes to be made depending on application:
-    testcase, element type, domain
-    plotMesh (True/False?)
-    frequency/values for boundary conditions (in config())
-    material
-    domains for boundary conditions
-    evaluateFieldPoints (True/False?), fieldpoint mesh file , disable/enable according fieldpoint sampling strategy
-    exportResults (True/False?), export name, disable/enable according export function
-    evaluateAnalytic (True/False?), unique coordinate direction for evaluation, disable/enable according analytic function
-    plotResults (True/False?), unique coordinate direction for plotting, disable/enable according plotting function, constant plane in plot mesh    
-"""
+#
 def BEM3D():
     
     from configurationData import config, matConfig
@@ -226,7 +210,6 @@ def BEM3D():
 
 if __name__ == "__main__": # root process to call from terminal with arguments 
     import sys
-    import cProfile
     #testcase = sys.argv[1]
     #BEM3D(testcase)
     #cProfile.run("BEM3D()",filename='BEMpyStats2')    

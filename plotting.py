@@ -1,21 +1,9 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-Created on Tue Apr 21 15:59:53 2020
-
-@author: Simone Preuss <simone.preuss@tum.de>
-"""
 from auxiliaryFunctions import evaluateModelDimensions
 import numpy as np
 from matplotlib import pyplot
 from mpl_toolkits.mplot3d import Axes3D
 from matplotlib import cm
-import plotinpy as pnp
-
-#import seaborn as sns
-
-#matplotlib.rcParams['figure.dpi'] = 200    
-    
+# import plotinpy as pnp
 
 def linePlotDuct(conf,evalx,idx,FPcoord,p_array,p_analytic_array,p_fp_array):
     """
@@ -410,7 +398,7 @@ def brokenBarChart(values1,values2,labels,saveName):
     pyplot.show()
 
 
-def simpleBarChartWithBreaks(values,saveName):
+# def simpleBarChartWithBreaks(values,saveName):
     
     # to call for error measures:
     # epsValues = [epsQwOT[0],epsQwOTdGP[0],epsQwOTFP[0],epsQwOTFPdGP[0],epsTwOT[0],epsTwOTdGP[0],epsTwOTFP[0],epsTwOTFPdGP[0]]
@@ -418,15 +406,15 @@ def simpleBarChartWithBreaks(values,saveName):
     # simpleBarChartWithBreaks(epsValues,"simpleAbsErrorBarWithBreaks.png")
     # simpleBarChartWithBreaks(epsRelValues,"simpleRelErrorBarWithBreaks.png")
 
-    pyplot.figure()
-    pnp.plot_bars_with_breaks(
-        values,
-        [(0.05*np.min(values), 0.95*np.min(values))],
-        style="~~",
-        numOn = False,
-        style_inv=True,
-        break_args={"hatch": '///'})
-    pyplot.savefig(saveName)
+    # pyplot.figure()
+    # pnp.plot_bars_with_breaks(
+    #     values,
+    #     [(0.05*np.min(values), 0.95*np.min(values))],
+    #     style="~~",
+    #     numOn = False,
+    #     style_inv=True,
+    #     break_args={"hatch": '///'})
+    # pyplot.savefig(saveName)
     
     
 def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,TangOn,view,scalingFactor):
