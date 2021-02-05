@@ -15,7 +15,8 @@ def BEM3D():
     # PREPROCESSING #
     
     # main options
-    testcase = 'ductTriMeshLin.msh'
+    # testcase = 'ductTriMeshLin.msh'
+    testcase = '../data/msh/sphere_768ele.msh'
     eltype =  'tri' # element type
     domain = 'interior' # calculation of interior or exterior problem
     plotMesh = True
@@ -38,7 +39,8 @@ def BEM3D():
     
     # convert to discontinous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf['DiscAlpha']) # returns dic
-    
+    savemat('mesh_data.mat',discMesh)
+
     if plotMesh:
     
         contMeshPlot(contMesh,eltype,True,True,True,True,70,0.05) # inputs: nodeNumOn,centerPteNumOn,NormOn,TangOn
@@ -65,12 +67,16 @@ def BEM3D():
         G,H,C0 = matrixAssembly(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],True)
     
         # initialize Robin boundary condition 
-        vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
-        Y = np.zeros((1,discMesh['numNodes']),dtype=float)
-        
+        # vs = np.zeros((discMesh['numNodes'],1),dtype=float)
+        # Y = np.zeros((1,discMesh['numNodes']),dtype=float)
         # fill in vector entries
-        vs[veloIdx] = conf['vBC'] # column vector for velocity
-        Y[0,admIdx] = conf['YBC'] 
+        # vs[veloIdx] = conf['vBC'] # column vector for velocity
+        # Y[0,admIdx] = conf['YBC']
+
+        # sphere: ones for vs, zerosf for Y
+        vs = np.ones((discMesh['numNodes'], 1), dtype=float)
+        vs[:,0] = conf['vBC']
+        Y = np.zeros((1, discMesh['numNodes']), dtype=float)
         Y = np.diag(Y[0]) # diagonal matrix for admittance
         
         # solve BEM equation: (H-GY)p = Gvs
@@ -81,6 +87,10 @@ def BEM3D():
         
         # save results
         p_array[:,f] = p[:,0]
+
+        # export dict with G, H, Y, p, vs and f
+        # mdict = {"G": G, "H": H, "Y": Y, "p": p, "vs": vs, "f": conf['freqList'][f]}
+        # savemat("system_matrices.mat", mdict)
         
         # checks (duct specific)
         #row_sum = np.sum(H,axis=1) # should be nearly 0 for 0Hz
@@ -198,11 +208,11 @@ def BEM3D():
     # EXPORT #
     
     if exportResults:
-        #vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in continous nodes of testcase geometry
+        vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in continous nodes of testcase geometry
         #vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,exportName) # export fieldpoint results in continous nodes of fieldpoint geometry
         #vtkExport_CellBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in center nodes of testcase geometry
-        vtkExport_discGeometry(discMesh,contMesh['elTypes'][0]) # export coordinates of discontinous geometry
-        vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx) # export values and coordinates of boundary conditions
+        # vtkExport_discGeometry(discMesh,contMesh['elTypes'][0]) # export coordinates of discontinous geometry
+        # vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx) # export values and coordinates of boundary conditions
         
         
     return eps,epsRel,contMesh,discMesh,G,H,Y,vs,p_array,p_fp_array,p_analytic_array
@@ -210,6 +220,7 @@ def BEM3D():
 
 if __name__ == "__main__": # root process to call from terminal with arguments 
     import sys
+    from scipy.io import savemat
     #testcase = sys.argv[1]
     #BEM3D(testcase)
     #cProfile.run("BEM3D()",filename='BEMpyStats2')    
