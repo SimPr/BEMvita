@@ -15,8 +15,8 @@ def BEM3D():
     # PREPROCESSING #
     
     # main options
-    testcase = 'ductQuadMeshLin.msh'
-    eltype =  'quad' # element type
+    testcase = 'ductTriMeshLin.msh'
+    eltype =  'tri' # element type
     domain = 'interior' # calculation of interior or exterior problem
     plotMesh = True
     material = 'air'
