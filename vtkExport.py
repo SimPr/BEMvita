@@ -56,4 +56,8 @@ def vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx):
             z = discMesh['nodes'][:,2]
             pointsToVTK("./velocityBC", x[veloIdx], y[veloIdx], z[veloIdx], data = {"velocity_BC" : vs[veloIdx,0]})
             pointsToVTK("./admittanceBC", x[admIdx], y[admIdx], z[admIdx], data = {"admittance_BC" : Y.diagonal()[admIdx]})
+
+def exportDiscPointData2VTK(discMesh, Ni):
+    a = 0
+
             
