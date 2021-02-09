@@ -118,8 +118,12 @@ def NiDisc(eltype,alpha,eta):
     Evaluate interpolation function (shape function for discontinous nodes) at current collocation point in isoparametric space
     """
 
-    etaX = eta[:,0]
-    etaY = eta[:,1]
+    try:
+        etaX = eta[:,0]
+        etaY = eta[:,1]
+    except IndexError: # for readmesh routine eta consists of only one DOF
+        etaX = eta[0]
+        etaY = eta[1]
     
     etaZ = 1 - alpha
     
