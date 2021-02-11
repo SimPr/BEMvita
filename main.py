@@ -16,18 +16,19 @@ def BEM3D():
     
     # main options
     # testcase = 'ductTriMeshLin.msh'
-    testcase = '../data/msh/sphere_768ele.msh'
+    # testcase = '../data/msh/sphere_768ele.msh'
+    testcase = '../data/msh/cavity_100Hz.msh'
     eltype =  'tri' # element type
     domain = 'interior' # calculation of interior or exterior problem
-    plotMesh = True
+    plotMesh = False
     material = 'air'
     locationVeloBC, locationAdmBC = 'xMin', 'xMax' # domains for boundary conditions, chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
-    evaluateFieldPoints, fpGeometry = True, '....stl' # geometry not needed for manual sampling of FPs
+    evaluateFieldPoints, fpGeometry = False, '....stl' # geometry not needed for manual sampling of FPs
     exportResults, exportName = False, '...'
-    evaluateAnalytic = True
-    evaluateError = True
+    evaluateAnalytic = False
+    evaluateError = False
     anaCoord, anaLocation,   = 0, 'yMax' # coordinate direction and unique position for analytic evaluation
-    plotResults, plotCoord, plotLocation, constPlane = True, 0, 'yMax', 2
+    plotResults, plotCoord, plotLocation, constPlane = False, 0, 'yMax', 2
     #radius = 0.5 # radius of sphere model (not needed for duct)
     #maxRadius, numRadialPts, numTangentialPts = 20*radius, 40, 1 # properties for spherical FP sampling  
     
@@ -39,7 +40,7 @@ def BEM3D():
     
     # convert to discontinous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf['DiscAlpha']) # returns dic
-    savemat('mesh_data.mat',discMesh)
+    savemat('mesh_cavity.mat',discMesh)
 
     if plotMesh:
     
@@ -67,17 +68,18 @@ def BEM3D():
         G,H,C0 = matrixAssembly(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],True)
     
         # initialize Robin boundary condition 
-        # vs = np.zeros((discMesh['numNodes'],1),dtype=float)
-        # Y = np.zeros((1,discMesh['numNodes']),dtype=float)
+        vs = np.zeros((discMesh['numNodes'],1),dtype=float)
+        Y = np.zeros((1,discMesh['numNodes']),dtype=float)
         # fill in vector entries
-        # vs[veloIdx] = conf['vBC'] # column vector for velocity
-        # Y[0,admIdx] = conf['YBC']
+        vs[veloIdx] = conf['vBC'] # column vector for velocity
+        Y[0,admIdx] = conf['YBC']
+        Y = np.diag(Y[0])  # diagonal matrix for admittance
 
         # sphere: ones for vs, zerosf for Y
-        vs = np.ones((discMesh['numNodes'], 1), dtype=float)
-        vs[:,0] = conf['vBC']
-        Y = np.zeros((1, discMesh['numNodes']), dtype=float)
-        Y = np.diag(Y[0]) # diagonal matrix for admittance
+        # vs = np.ones((discMesh['numNodes'], 1), dtype=float)
+        # vs[:,0] = conf['vBC']
+        # Y = np.zeros((1, discMesh['numNodes']), dtype=float)
+        # Y = np.diag(Y[0]) # diagonal matrix for admittance
         
         # solve BEM equation: (H-GY)p = Gvs
         H += np.diag(C0[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
@@ -89,8 +91,8 @@ def BEM3D():
         p_array[:,f] = p[:,0]
 
         # export dict with G, H, Y, p, vs and f
-        # mdict = {"G": G, "H": H, "Y": Y, "p": p, "vs": vs, "f": conf['freqList'][f]}
-        # savemat("system_matrices.mat", mdict)
+        mdict = {"G": G, "H": H, "Y": Y, "p": p, "vs": vs, "f": conf['freqList'][f]}
+        savemat("system_matrices_cavity.mat", mdict)
         
         # checks (duct specific)
         #row_sum = np.sum(H,axis=1) # should be nearly 0 for 0Hz

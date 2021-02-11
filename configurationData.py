@@ -55,7 +55,7 @@ def matConfig(conf,mat,curFreq):
             
         # material properties for isentropic BEM
         conf['c'] = 343. # [m/s] speed of sound
-        conf['rho'] = 1.2041 # [kg/m^3] density
+        conf['rho'] = 1.21 # [kg/m^3] density
         conf['lambda'] = conf['c']/conf['frq'] # [m] wave length
         conf['k'] = conf['omega']/conf['c'] # [1/m] wave number
         conf['YBC'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance

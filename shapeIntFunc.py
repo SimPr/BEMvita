@@ -134,6 +134,12 @@ def NiDisc(eltype,alpha,eta):
     if eltype =="triangle": intFunc = np.array([[(1-etaX-etaY-alpha)/(1-3*alpha)],
                              [(etaX-alpha)/(1-3*alpha)],
                              [(etaY-alpha)/(1-3*alpha)]]) # 3-node triangle
+
+    elif eltype == 'tri3': intFunc = np.array([[(2 -4*alpha-2*etaX)/(4-12*alpha)],
+                                               [(1-4*alpha+etaX-etaY-etaX*etaY)/(4-12*alpha)],
+                                               [(1-4*alpha+etaX+etaY+etaX*etaY)/(4-12*alpha)]
+                                               ])
+
     elif eltype =="quad": intFunc =np.array([[(1/2 - etaX/(2*etaZ))*(1/2 - etaY/(2*etaZ))],
                           [(1/2 + etaX/(2*etaZ))*(1/2 - etaY/(2*etaZ))],
                           [(1/2 + etaX/(2*etaZ))*(1/2 + etaY/(2*etaZ))],
