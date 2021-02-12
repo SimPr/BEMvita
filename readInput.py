@@ -24,6 +24,8 @@ def readMesh(file,intExt):
     file_path = os.path.join("meshes", file)
     mesh = meshio.read(file_path,)   
     elTypes = [*mesh.cells_dict.keys()] # element types in mesh file | alt: [key for key in mesh.cells_dict.keys()]
+    eleTags = [*mesh.cell_data['gmsh:geometrical'][0]]
+
     assert len(elTypes) == 1, "Warning: More than one element type in mesh file. Mesh properties are not unique and cannot be handeled!"
     
     nodes = mesh.points # node coordinates
@@ -92,7 +94,8 @@ def readMesh(file,intExt):
             'elnormalvector':elnormalvector, # not necessary 
             'elnodalnvec':elnodalnormals,
             'elnodaltvec1':elnodaltang1,
-            'elnodaltvec2':elnodaltang2         
+            'elnodaltvec2':elnodaltang2,
+            'elementTags': eleTags,
            }
     
     return contMesh
@@ -114,6 +117,8 @@ def discMeshConversion(contMesh,alpha):
     nodaltvec1 = np.zeros((numNodes,3),dtype=float)
     nodaltvec2 = np.zeros((numNodes,3),dtype=float)
 
+    nodesTags = np.zeros((numNodes,1), dtype=int)
+
     counter = 0
     counter2 = 0
 
@@ -126,6 +131,8 @@ def discMeshConversion(contMesh,alpha):
         tvec1Cont = contMesh['elnodaltvec1'][:,:,el] # nodal tangential vectors
         tvec2Cont = contMesh['elnodaltvec2'][:,:,el]
         elements[el,:] = range(counter,counter + contMesh['numNodPerEl']) # new sortet node ids for disc mesh
+
+        nodesTags[elements[el,:].astype(int)] = contMesh['elementTags'][el]
 
         counter += contMesh['numNodPerEl']
 
@@ -154,7 +161,8 @@ def discMeshConversion(contMesh,alpha):
         'numNodPerEl':numNodPerEl,
         'nodalnvec':nodalnvec,
         'nodaltvec1':nodaltvec1,
-        'nodaltvec2':nodaltvec2         
+        'nodaltvec2':nodaltvec2,
+        'nodesTags': nodesTags,
        }
                                                                     
     return discMesh
