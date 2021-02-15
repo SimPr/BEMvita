@@ -7,6 +7,12 @@ Created on Wed Apr 15 12:02:50 2020
 """
 import numpy as np
 
+def getVeloNodes(nodesTags):
+    return 1 if nodesTags == 2 else 0
+
+def getAdmNodes(nodesTags):
+    return 1 if nodesTags == 1 else 0
+
 def evaluateModelDimensions(discCoord):
     
     bounds = [[discCoord[:,i].min(),discCoord[:,i].max()] for i in range(3)]

@@ -2,7 +2,7 @@
 def BEM3D():
     
     from configurationData import config, matConfig
-    from auxiliaryFunctions import createCartesianFieldPointGrid, createCartesianFieldPointLine, createSphericalFieldPointLine, getCartesianBoundaryIndices, getUnique1DIndices, samplePolarCoords
+    from auxiliaryFunctions import getVeloNodes, getAdmNodes, createCartesianFieldPointLine, createSphericalFieldPointLine, getCartesianBoundaryIndices, getUnique1DIndices, samplePolarCoords
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
     from analytic import planeWave1Dduct,pulsatingSphereRadiation, pulsatingSphereScattering, pulsatingSphereScattering2, pulsatingSphereSurf_abs
@@ -50,8 +50,10 @@ def BEM3D():
         #discMeshPlotDuct(contMesh,discMesh,eltype,True,False,True,True,0.12) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
      
     # get indices for boundary conditions
-    veloIdx,admIdx = getCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discMesh['nodes'])
-    
+    # veloIdx,admIdx = getCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discMesh['nodes'])
+    veloNodeIDs = [getVeloNodes(discMesh['nodesTags'][i]) for i in range(discMesh['numNodes'])]
+    admNodeIDS = [getAdmNodes(discMesh['nodesTags'][i]) for i in range(discMesh['numNodes'])]
+
     # initialize solution array
     p_array = np.zeros((discMesh['numNodes'],len(conf['freqList'])),dtype=complex)
     
@@ -71,8 +73,8 @@ def BEM3D():
         vs = np.zeros((discMesh['numNodes'],1),dtype=float)
         Y = np.zeros((1,discMesh['numNodes']),dtype=float)
         # fill in vector entries
-        vs[veloIdx] = conf['vBC'] # column vector for velocity
-        Y[0,admIdx] = conf['YBC']
+        vs[veloNodeIDs] = conf['vBC'] # column vector for velocity
+        # Y[0,admIdx] = conf['YBC']
         Y = np.diag(Y[0])  # diagonal matrix for admittance
 
         # sphere: ones for vs, zerosf for Y
