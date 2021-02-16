@@ -16,8 +16,8 @@ def BEM3D():
     
     # main options
     # testcase = 'ductTriMeshLin.msh'
-    # testcase = '../data/msh/sphere_768ele.msh'
-    testcase = '../data/msh/cavity_100Hz.msh'
+    testcase = '../data/msh/sphere_768ele.msh'
+    # testcase = '../data/msh/cavity_100Hz.msh'
     eltype =  'tri' # element type
     domain = 'interior' # calculation of interior or exterior problem
     plotMesh = False
@@ -37,10 +37,11 @@ def BEM3D():
     
     # import and check physical mesh, calc normals and tangentials
     contMesh = readMesh(testcase,conf['IntExt'])
-    
+    # np.save('contMesh_sphere.npy', contMesh)
+
     # convert to discontinous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf['DiscAlpha']) # returns dic
-    savemat('mesh_cavity.mat',discMesh)
+    # np.save('discMesh_sphere.npy', discMesh)
 
     if plotMesh:
     
@@ -65,7 +66,8 @@ def BEM3D():
         
         # load material data (partially frequency dependend)
         matConfig(conf,material,f)
-        
+        np.save('conf_sphere.npy', conf)
+
         # initialize, calculate and assemble global system matrices
         G,H,C0 = matrixAssembly(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],True)
     

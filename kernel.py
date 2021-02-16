@@ -314,7 +314,7 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
         sk = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
         
         ## INITIALIZE ##
-        G = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential
+        G = np.zeros((1,discMesh['numNodes']),dtype=complex) # single layer potential
         H = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential
         c0 = np.zeros((1,numCollocFieldPoints),dtype=float) # intialize integral free term for every cp
         #countSing = 0 # counter to check total number of regular/singular integrations

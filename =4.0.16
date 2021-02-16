@@ -1,0 +1,8 @@
+Requirement already satisfied: numpy in /home/caglar/anaconda3/lib/python3.7/site-packages (1.19.2)
+Requirement already satisfied: scipy in /home/caglar/anaconda3/lib/python3.7/site-packages (1.5.2)
+Requirement already satisfied: numba in /home/caglar/anaconda3/lib/python3.7/site-packages (0.51.2)
+Requirement already satisfied: meshio in /home/caglar/anaconda3/lib/python3.7/site-packages (4.0.11)
+Requirement already satisfied: llvmlite<0.35,>=0.34.0.dev0 in /home/caglar/anaconda3/lib/python3.7/site-packages (from numba) (0.34.0)
+Requirement already satisfied: setuptools in /home/caglar/anaconda3/lib/python3.7/site-packages (from numba) (50.3.1.post20201107)
+Requirement already satisfied: importlib-metadata in /home/caglar/anaconda3/lib/python3.7/site-packages (from meshio) (2.0.0)
+Requirement already satisfied: zipp>=0.5 in /home/caglar/anaconda3/lib/python3.7/site-packages (from importlib-metadata->meshio) (3.4.0)

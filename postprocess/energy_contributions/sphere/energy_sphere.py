@@ -2,11 +2,17 @@ import numpy as np
 import meshio
 from scipy.io import loadmat
 from shapeIntFunc import Ni, NiDisc
+from kernel import matrixAssembly
 from vtkExport import exportDiscPointData2VTK
 
 bem_data = loadmat('msh_data/sphere_system_100.mat')
-msh = loadmat('msh_data/sphere_mesh.mat')
+# msh = loadmat('msh_data/sphere_mesh.mat')
+msh = np.load('msh_data/discMesh_sphere.npy', allow_pickle='TRUE').item()
 mshio = meshio.read('../../../data/msh/sphere_768ele.msh')
+# contmesh is the same data as in mshio, but as dictionary
+contMesh = np.load('msh_data/contMesh_sphere.npy', allow_pickle='TRUE').item()
+conf = np.load('msh_data/conf_sphere.npy', allow_pickle='TRUE').item()
+
 
 # write 3 vertices for vtk export
 eta_1 = np.array([0.0, 0.0])
@@ -57,10 +63,23 @@ for ele, id in zip(msh['elements'], range(nb_ele)):
     sol4vtk[3 * id+2, 1] = vtk_sp_3.imag
     sol4vtk[3 * id+2, 2] = np.absolute((vtk_sp_3))
 
-meshio.write_points_cells("sphere_results_100.vtk", points=points4vtk, cells=ele4vtk,
-                        point_data= {'sp_real': sol4vtk[:,0],
-                                     'sp_imag': sol4vtk[:,1],
-                                     'sp_abs': sol4vtk[:,2],
-                                     })
+# meshio.write_points_cells("sphere_results_100.vtk", points=points4vtk, cells=ele4vtk,
+#                         point_data= {'sp_real': sol4vtk[:,0],
+#                                      'sp_imag': sol4vtk[:,1],
+#                                      'sp_abs': sol4vtk[:,2],
+#                                      })
+
+# sound pressure at single point
+
+
+fp = np.zeros((1, 3), dtype=float)
+fp[0,:] = np.array([0.0, 0.5, 0.5])
+nb_fp = fp.shape[0]
+
+discMesh = msh
+# discMesh['numNodes'] = msh['nodes'].shape[0]
+# discMesh['numElements'] = msh['elements'].shape[0]
+g,h,c0 = matrixAssembly(conf,discMesh,contMesh,nb_fp,fp,False)
+# TODO: field point particle velocity, gj hj
 
 print("END")
