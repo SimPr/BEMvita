@@ -172,6 +172,7 @@ def polynomTrafoGaussPoints(etaGP,eltype,idxRmin,D):
     Jdet2D = 3*a*etaGP**2+2*b*etaGP+c
     Jdet_trans = Jdet2D[:,0]*Jdet2D[:,1]
     
+    # plot gaussian points before and after trafo
     # if .05<D and D <= 1.3: # visualize GP grid for small D
     #     figA, (axA) = pyplot.subplots(nrows=1, figsize=(9, 9))
     #     axA.plot(etaGP[:,0],etaGP[:,1],'rx')
@@ -191,11 +192,11 @@ def getRegularGaussianPoints(numNodPerEl,eltype,elCoord,cpCoord):
     numGP = numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance   
     GP1D,w1D = np.polynomial.legendre.leggauss(numGP) # get 1D local gauss point coordinates and weights on standard interval -1,1
     etaGP = np.array(np.meshgrid(GP1D,GP1D)).T.reshape(-1,2) # matrix of local 2D gauss point coordinates as all combination of 1D coords
-    etaGP_trans,Jdet_trans = polynomTrafoGaussPoints(etaGP,eltype,idxRmin,relDist)   
+    #etaGP_trans,Jdet_trans = polynomTrafoGaussPoints(etaGP,eltype,idxRmin,relDist)   
     w2D = np.array(np.meshgrid(w1D,w1D)).T.reshape(-1,2) # matrix of all weight combinations
     weight = w2D[:,0]*w2D[:,1] # array of integration weights
     
-    return etaGP_trans,weight,Jdet_trans#np.ones(numGP**2)#
+    return etaGP,weight,np.ones(numGP**2)#etaGP_trans, Jdet_trans
 
 def getSingularGaussianPoints():
     """

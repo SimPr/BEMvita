@@ -42,6 +42,14 @@ BC: boundary conditions
   - type "git clone https://gitlab.lrz.de/ge82qer/lossyfmbem.git"
   - enter LRZ gitLab username (ge82qer) and PW
 
+- How to export gmsh with physical groups (for BCs)
+
+  - load geometry/mesh file with entities (COMSOL export with domains!) boundary surface can only be selected as a whole
+  - save all non .msh files as msh first
+  - reopen >> geometry >> physical groups >> add >> surface >> click on surface >> chose name and numbering >> click "e"
+  - export as ascii 2 with "save all elements" checked (creates file without name)
+  - rename file as name.msh
+
 - Whats difference between 2D/3D anayltical solution of sphere? 2D is cylinder
 
 - how to calc memory usage of matrices: n x n x 128 bit /8 byte/bit * 10^-9 Giga byte/byte
@@ -372,6 +380,10 @@ $$
 
 - fix FP calculation for multiple frequencies, using p_array[:,f] [:,None] instead of just last p
 
+- extract domains for boundary conditions from input mesh
+
+  - meshio can handle physical groups from gmsh. Comsol domains need to be formatted in gmsh first
+
 ## To discuss:
 
 - [ ] why do we use isoparametric concept? (only useful if elements are deformed?)
@@ -556,21 +568,22 @@ $$
     evaluateAnalytic = False
     anaCoord, anaLocation, radius, maxRadius, numRadialPts, numTangentialPts  = 0, 'zMax', 0.5, 20*radius, 40, 1
     plotResults, plotCoord, plotLocation, constPlane = False, 0, 'zMax', 2
+    ```
   ```
-    speed:
-
+  speed:
+  
     ​	**with Telles**
   
   ​	CPU times: user 18.5 s, sys: 441 ms, total: 18.9 s
-    ​	Wall time: 18.6 s
-
+  ​	Wall time: 18.6 s
+  
     ​	**wO Telles**
   
   ​	CPU times: user 16.6 s, sys: 516 ms, total: 17.1 s
-    ​	Wall time: 16.8 s
-
-    ​	algorithm gets slower since polynom trafo needs to be done addionally!
-
+  ​	Wall time: 16.8 s
+  
+  ​	algorithm gets slower since polynom trafo needs to be done addionally!
+  
   - [x] evaluate error with Telles transformation:
   
     ```python
@@ -589,27 +602,27 @@ $$
     #maxRadius, numRadialPts, numTangentialPts = 20*radius, 40, 1
     plotResults, plotCoord, plotLocation, constPlane = False, 0, 'yMax', 2
   ```
-    **direct comparison error norm w/o and w Tellen trafo for 100Hz**	
-
-    <img src="pics_docu/relErrorComparisonBarWithBreaks_duct_100Hz.png" alt="relErrorComparisonBarWithBreaks_duct_100Hz" width="400" /> <img src="pics_docu/absErrorComparisonBarWithBreaks_duct_100Hz.png" alt="absErrorComparisonBarWithBreaks_duct_100Hz" width="400" />
-
-    nearly no difference, because discretization error is much larger than integration error (direct solver must be used, otherwise error will be according to iterative solver tolerance!)
-
+  **direct comparison error norm w/o and w Tellen trafo for 100Hz**	
+  
+  <img src="pics_docu/relErrorComparisonBarWithBreaks_duct_100Hz.png" alt="relErrorComparisonBarWithBreaks_duct_100Hz" width="400" /> <img src="pics_docu/absErrorComparisonBarWithBreaks_duct_100Hz.png" alt="absErrorComparisonBarWithBreaks_duct_100Hz" width="400" />
+  
+  nearly no difference, because discretization error is much larger than integration error (direct solver must be used, otherwise error will be according to iterative solver tolerance!)
+  
     **relative comparison for 100 Hz:**
   
     ```python
     diffEpsValues = (np.array(epsValueswOT)-np.array(epsValueswT))/np.array(epsValueswOT)
   diffRelEpsValues = (np.array(epsRelValueswOT)-np.array(epsRelValueswT))/np.array(epsRelValueswOT)
-    ```
-
-    <img src="pics_docu/simpleErrorBar_Diff-3468339.png" alt="simpleErrorBar_Diff" width="400" /> <img src="pics_docu/simpleRelErrorBar_Diff-3468339.png" alt="simpleRelErrorBar_Diff" width="400" />
-
-    doubling the GP number has nearly same effect than using poly trafo!
-
-    ==for quad structure error increases through trafo?==
-
-    
-
+  ```
+  
+  <img src="pics_docu/simpleErrorBar_Diff-3468339.png" alt="simpleErrorBar_Diff" width="400" /> <img src="pics_docu/simpleRelErrorBar_Diff-3468339.png" alt="simpleRelErrorBar_Diff" width="400" />
+  
+  doubling the GP number has nearly same effect than using poly trafo!
+  
+  ==for quad structure error increases through trafo?==
+  
+  
+  
     **direct and relative comparison for tri duct with FP sample in middle for 50-500 Hz**
   
     ```python
@@ -728,10 +741,6 @@ pyplot.show()
 - [ ] include continous volume mesh as FP 
 
 - [ ] include vtk handling into spyder
-
-- [ ] extract domains for boundary conditions from input mesh
-
-  - maybe meshio can handle physical entities from gmsh or domains from comsol
 
 - [ ] include handling of different element types
 

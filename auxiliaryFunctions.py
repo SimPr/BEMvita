@@ -14,7 +14,7 @@ def evaluateModelDimensions(discCoord):
 
     return xMinMax,yMinMax,zMinMax
 
-def getCartesianBoundaryIndices(veloSurf,admittanceSurf,discCoord):
+def getCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discCoord):
     
     xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
     
@@ -29,8 +29,18 @@ def getCartesianBoundaryIndices(veloSurf,admittanceSurf,discCoord):
         'none': np.arange(0) # no node indices (empty array)
     }
     
-    veloIdx = BCindices.get(veloSurf, 'Not supported boundary surface for structural velocity')
-    admIdx = BCindices.get(admittanceSurf, 'Not supported boundary surface for admittance')
+    veloIdx = BCindices.get(locationVeloBC, 'Not supported boundary surface for structural velocity')
+    admIdx = BCindices.get(locationAdmBC, 'Not supported boundary surface for admittance')
+    
+    return veloIdx,admIdx
+
+def getTaggedBoundaryIndices(tagNameVeloBC,tagNameAdmBC,discMesh):
+    
+    tagVeloBC = discMesh['groupTags'][tagNameVeloBC][0]
+    tagAdmBC = discMesh['groupTags'][tagNameAdmBC][0]
+    
+    veloIdx = np.argwhere(discMesh['nodeTags'] == tagVeloBC)[:,0]
+    admIdx = np.argwhere(discMesh['nodeTags'] == tagAdmBC)[:,0]
     
     return veloIdx,admIdx
 

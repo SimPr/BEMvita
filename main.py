@@ -9,7 +9,7 @@ Major changes to be made depending on application:
     plotMesh (True/False?)
     frequency/values for boundary conditions (in config())
     material
-    domains for boundary conditions
+    location or tag name for boundary conditions, disable/enable according BC Idx function
     evaluateFieldPoints (True/False?), fieldpoint mesh file , disable/enable according fieldpoint sampling strategy
     exportResults (True/False?), export name, disable/enable according export function
     evaluateAnalytic (True/False?), unique coordinate direction for evaluation, disable/enable according analytic function
@@ -18,10 +18,10 @@ Major changes to be made depending on application:
 def BEM3D():
     
     from configurationData import config, matConfig
-    from auxiliaryFunctions import createCartesianFieldPointGrid, createCartesianFieldPointLine, createSphericalFieldPointLine, getCartesianBoundaryIndices, getUnique1DIndices, samplePolarCoords
+    from auxiliaryFunctions import createCartesianFieldPointGrid, createCartesianFieldPointLine, createSphericalFieldPointLine, getTaggedBoundaryIndices, getCartesianBoundaryIndices, getUnique1DIndices, samplePolarCoords
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
-    from analytic import planeWave1Dduct,pulsatingSphereRadiation, pulsatingSphereScattering, pulsatingSphereScattering2, pulsatingSphereSurf_abs
+    from analytic import planeWave1Dduct,pulsatingSphereRadiation
     from plotting import errorPlot, contMeshPlot, discMeshPlot, contMeshPlotDuct, discMeshPlotDuct, linePlotDuct, contourPlotDuct, gridPlotFPDuct,contour2DPlotFPDuct,contour3DPlotFPDuct, coordPlotFP, valuePlotFP, triSurf3DPlotFP
     from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry
     from errorMeasures import boundaryError
@@ -31,16 +31,17 @@ def BEM3D():
     # PREPROCESSING #
     
     # main options
-    testcase = 'ductQuadMeshLin.msh'
-    eltype =  'quad' # element type
+    testcase = 'ductTriMeshLin_wGroups.msh'
+    eltype =  'tri' # element type tri or quad
     domain = 'interior' # calculation of interior or exterior problem
-    plotMesh = True
+    plotMesh = False
     material = 'air'
     locationVeloBC, locationAdmBC = 'xMin', 'xMax' # domains for boundary conditions, chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
+    tagNameVeloBC, tagNameAdmBC = 'front', 'back' # name of geometrical element groups for BCs
     evaluateFieldPoints, fpGeometry = True, '....stl' # geometry not needed for manual sampling of FPs
     exportResults, exportName = False, '...'
     evaluateAnalytic = True
-    evaluateError = True
+    evaluateError, plotError = True, False
     anaCoord, anaLocation,   = 0, 'yMax' # coordinate direction and unique position for analytic evaluation
     plotResults, plotCoord, plotLocation, constPlane = True, 0, 'yMax', 2
     #radius = 0.5 # radius of sphere model (not needed for duct)
@@ -57,13 +58,14 @@ def BEM3D():
     
     if plotMesh:
     
-        contMeshPlot(contMesh,eltype,True,True,True,True,70,0.05) # inputs: nodeNumOn,centerPteNumOn,NormOn,TangOn
-        discMeshPlot(contMesh,discMesh,eltype,False,False,True,True,70,0.05) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
-        #contMeshPlotDuct(contMesh,eltype,True,False,True,True,0.07) # inputs: nodeNumOn,centerPteNumOn,NormOn,TangOn
-        #discMeshPlotDuct(contMesh,discMesh,eltype,True,False,True,True,0.12) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
+        contMeshPlot(contMesh,eltype,True,True,True,70,0.05) # inputs: nodeNumOn,centerPteNumOn,NormOn
+        discMeshPlot(contMesh,discMesh,eltype,False,False,True,70,0.05) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
+        #contMeshPlotDuct(contMesh,eltype,True,False,True,0.07) # inputs: nodeNumOn,centerPteNumOn,NormOn
+        #discMeshPlotDuct(contMesh,discMesh,eltype,True,False,True,0.12) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
      
     # get indices for boundary conditions
-    veloIdx,admIdx = getCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discMesh['nodes'])
+    #veloIdx,admIdx = getCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discMesh['nodes'])
+    veloIdx,admIdx = getTaggedBoundaryIndices(tagNameVeloBC,tagNameAdmBC,discMesh)
     
     # initialize solution array
     p_array = np.zeros((discMesh['numNodes'],len(conf['freqList'])),dtype=complex)
@@ -85,7 +87,7 @@ def BEM3D():
         Y = np.zeros((1,discMesh['numNodes']),dtype=float)
         
         # fill in vector entries
-        vs[veloIdx] = conf['vBC'] # column vector for velocity
+        vs[veloIdx,0] = conf['vBC'] # column vector for velocity
         Y[0,admIdx] = conf['YBC'] 
         Y = np.diag(Y[0]) # diagonal matrix for admittance
         
@@ -185,7 +187,7 @@ def BEM3D():
     if evaluateError:
         eps, epsRel = boundaryError(p_analytic_array,p_fp_array,2) #p_array[evalIdx,:]
         print("Absolute and relative L2 error: "+ str(eps)+", "+str(epsRel)) 
-        errorPlot(conf['freqList'],eps,epsRel)
+        if plotError: errorPlot(conf['freqList'],eps,epsRel)
     
         
     # POSTPROCESSING #
