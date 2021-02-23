@@ -31,7 +31,8 @@ def linePlotDuct(conf,evalx,idx,FPcoord,p_array,p_analytic_array,p_fp_array):
     if np.all(p_fp_array):  pyplot.plot(FPcoord[:,0],p_fp_array.real,'rx',FPcoord[:,0],p_fp_array.imag,'bx')
     pyplot.xlabel('duct length x [m]')
     pyplot.ylabel('acoustic pressure pa [Pa]')
-    pyplot.title(figName)                                               
+    pyplot.title(figName)     
+    pyplot.legend(['p_real','p_imag','p_abs'])                                          
     pyplot.show()
 
     
@@ -742,7 +743,7 @@ def discMeshPlotDuct(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,sca
     font = {'weight': 'ultralight',
             'size': 8}
 
-    ax2 = contMeshPlotDuct(contMesh,eltype,nodeNumOn,False,False,False,scalingFactor)
+    ax2 = contMeshPlotDuct(contMesh,eltype,nodeNumOn,False,False,scalingFactor)
     
     ax2.scatter3D(b_nodes[:,0],b_nodes[:,1], b_nodes[:,2], c='k', marker='o', depthshade=False, s=4)
     

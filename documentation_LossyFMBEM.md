@@ -140,9 +140,8 @@ BC: boundary conditions
 
   - no, method from Hamdi/Pierce is Galerkin based
 
-- why does analytic duct solution doesn't work if Y!=1/rho*c? Why does it produce same wrong sign of real acoustic pressure than code?
+- Why does it produce same wrong sign of real acoustic pressure than code?
 
-  - it should work (try again, maybe look into Akusta and if not, send Steffen an example to check)
   - sign is not wrong but just a convention thing
 
 - nodewise discretization of Y: already implemented or does formulation change?
@@ -383,6 +382,12 @@ $$
 - extract domains for boundary conditions from input mesh
 
   - meshio can handle physical groups from gmsh. Comsol domains need to be formatted in gmsh first
+  
+- save and load working directories (as .npy or .mat)
+
+  - save by using scipy.io.savemat(name,var) or np.save(name,var)
+  - load by using wd = np.load(exportName+".npy")
+  - access numpy object by using wd.item()['...']
 
 ## To discuss:
 
@@ -405,6 +410,8 @@ $$
 - [ ] how to manually calculate irregular frequencies?
 
 ## To do:
+
+- [ ] why does analytic duct solution doesn't work if Y!=1/rho*c? Why does it produce same wrong sign of real acoustic pressure than code? It should work (try again, maybe look into Akusta and if not, send Steffen an example to check)
 
 - [x] test code for car cabin model
 
@@ -613,7 +620,7 @@ $$
     ```python
     diffEpsValues = (np.array(epsValueswOT)-np.array(epsValueswT))/np.array(epsValueswOT)
   diffRelEpsValues = (np.array(epsRelValueswOT)-np.array(epsRelValueswT))/np.array(epsRelValueswOT)
-  ```
+    ```
   
   <img src="pics_docu/simpleErrorBar_Diff-3468339.png" alt="simpleErrorBar_Diff" width="400" /> <img src="pics_docu/simpleRelErrorBar_Diff-3468339.png" alt="simpleRelErrorBar_Diff" width="400" />
   
