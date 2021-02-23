@@ -541,7 +541,7 @@ def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,view,sc
     font = {'weight': 'ultralight',
             'size': 8}
 
-    ax2 = contMeshPlot(contMesh,eltype,nodeNumOn,False,False,False,view,scalingFactor)
+    ax2 = contMeshPlot(contMesh,eltype,nodeNumOn,False,False,view,scalingFactor)
     
     ax2.scatter3D(b_nodes[:,0],b_nodes[:,1], b_nodes[:,2], c='k', marker='o', depthshade=False, s=4)
     

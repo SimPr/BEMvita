@@ -32,8 +32,8 @@ def config(elType,analysisType):
     #conf['DiscIntOrder'] = 1 # order of interpolation functions
     
     alpha = {
-        "tri": 0.16667, # optimal position of linear triangle isoparametric coord
-        "quad": 0.4226497308103743 # optimal position of quad isoparametric coord in zeros of lin. lagrangian polynomials, only for pure Neumann prob, tbd: variable freq dependent alpha
+        "triLin": 0.16667, # optimal position of linear triangle isoparametric coord
+        "quadLin": 0.4226497308103743 # optimal position of quad isoparametric coord in zeros of lin. lagrangian polynomials, only for pure Neumann prob, tbd: variable freq dependent alpha
         }
     conf['DiscAlpha'] = alpha.get(elType, 'Not supported type')
     

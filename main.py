@@ -31,21 +31,21 @@ def BEM3D():
     # PREPROCESSING #
     
     # main options
-    testcase = 'ductTriMeshLin_wGroups.msh'
-    eltype =  'tri' # element type tri or quad
-    domain = 'interior' # calculation of interior or exterior problem
-    plotMesh = False
+    testcase = 'sphereTriMeshLin_coarse.stl'
+    eltype =  'triLin' # element type triLin or quadLin
+    domain = 'exterior' # calculation of interior or exterior problem
+    plotMesh = True
     material = 'air'
-    locationVeloBC, locationAdmBC = 'xMin', 'xMax' # domains for boundary conditions, chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
+    locationVeloBC, locationAdmBC = 'all', 'none' # domains for boundary conditions, chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
     tagNameVeloBC, tagNameAdmBC = 'front', 'back' # name of geometrical element groups for BCs
     evaluateFieldPoints, fpGeometry = True, '....stl' # geometry not needed for manual sampling of FPs
     exportResults, exportName = False, '...'
     evaluateAnalytic = True
-    evaluateError, plotError = True, False
     anaCoord, anaLocation,   = 0, 'yMax' # coordinate direction and unique position for analytic evaluation
+    evaluateError, plotError = True, False
     plotResults, plotCoord, plotLocation, constPlane = True, 0, 'yMax', 2
-    #radius = 0.5 # radius of sphere model (not needed for duct)
-    #maxRadius, numRadialPts, numTangentialPts = 20*radius, 40, 1 # properties for spherical FP sampling  
+    radius = 0.5 # radius of sphere model (not needed for duct)
+    maxRadius, numRadialPts, numTangentialPts = 20*radius, 40, 1 # properties for spherical FP sampling  
     
     # load frequency independend configuration data
     conf = config(eltype,domain)
@@ -64,8 +64,8 @@ def BEM3D():
         #discMeshPlotDuct(contMesh,discMesh,eltype,True,False,True,0.12) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
      
     # get indices for boundary conditions
-    #veloIdx,admIdx = getCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discMesh['nodes'])
-    veloIdx,admIdx = getTaggedBoundaryIndices(tagNameVeloBC,tagNameAdmBC,discMesh)
+    veloIdx,admIdx = getCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discMesh['nodes'])
+    #veloIdx,admIdx = getTaggedBoundaryIndices(tagNameVeloBC,tagNameAdmBC,discMesh)
     
     # initialize solution array
     p_array = np.zeros((discMesh['numNodes'],len(conf['freqList'])),dtype=complex)
@@ -81,7 +81,8 @@ def BEM3D():
         
         # initialize, calculate and assemble global system matrices
         G,H,C0 = matrixAssembly(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],True)
-    
+        H += np.diag(C0[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
+        
         # initialize Robin boundary condition 
         vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
         Y = np.zeros((1,discMesh['numNodes']),dtype=float)
@@ -92,7 +93,6 @@ def BEM3D():
         Y = np.diag(Y[0]) # diagonal matrix for admittance
         
         # solve BEM equation: (H-GY)p = Gvs
-        H += np.diag(C0[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
         b = np.matmul(G,vs) # multiplication (otherwise elementwise)
         A = H - np.matmul(G,Y)
         p = np.linalg.solve(A,b)
@@ -112,8 +112,8 @@ def BEM3D():
     if evaluateAnalytic:  
     
         # get unique coordinate and according index for analytic validation
-        evalCoord,evalIdx,numAnPts = getUnique1DIndices (anaCoord,anaLocation,discMesh['nodes'])
-        #theta,radii,numAnPts = samplePolarCoords(radius,maxRadius,numRadialPts,1,conf['IntExt'])
+        #evalCoord,evalIdx,numAnPts = getUnique1DIndices (anaCoord,anaLocation,discMesh['nodes'])
+        theta,radii,numAnPts = samplePolarCoords(radius,maxRadius,numRadialPts,1,conf['IntExt'])
         
          # initialize solution array
         p_analytic_array = np.zeros ((numAnPts,len(conf['freqList'])),dtype=complex)
@@ -126,8 +126,8 @@ def BEM3D():
             matConfig(conf,material,f)
             
             # calculate analytic acoustic sound pressure
-            p_analytic = planeWave1Dduct(conf,evalCoord)
-            #p_analytic = pulsatingSphereRadiation(conf,theta,radii,numAnPts,4)
+            #p_analytic = planeWave1Dduct(conf,evalCoord)
+            p_analytic = pulsatingSphereRadiation(conf,theta,radii,numAnPts,4)
             
             # save results
             p_analytic_array[:,f] = p_analytic[:,0]
@@ -146,9 +146,9 @@ def BEM3D():
         #numFP, FPcoord = 4,np.array([0+0.01,0+0.01,0+0.01,1-0.01,0+0.01,0+0.01,2-0.01,0+0.01,0+0.01,3.4-0.01,0+0.01,0+0.01]).reshape(-1,3)
         
         # sampled cartesian/spherical grid
-        numFP, FPcoord = createCartesianFieldPointLine(evalCoord,anaCoord,discMesh['nodes'])
+        #numFP, FPcoord = createCartesianFieldPointLine(evalCoord,anaCoord,discMesh['nodes'])
         #numFP, FPcoord = createCartesianFieldPointGrid(conf,discMesh['nodes']) # default zero plane: z
-        #numFP, FPcoord = createSphericalFieldPointLine(radius,maxRadius,numRadialPts,numTangentialPts,constPlane,conf['IntExt']) # inputs: sphereRadius,maxRadius,numRadialPts,numTangentialPts,constPlane
+        numFP, FPcoord = createSphericalFieldPointLine(radius,maxRadius,numRadialPts,numTangentialPts,constPlane,conf['IntExt']) # inputs: sphereRadius,maxRadius,numRadialPts,numTangentialPts,constPlane
         
         # use nodes of continous mesh or it prior calculated center nodes as field points
         #numFP, FPcoord = contMesh['numNodes'], contMesh['nodes'] # use continous element nodes as fieldpoints to visualize boundary solution
@@ -202,15 +202,15 @@ def BEM3D():
         if evaluateAnalytic==False:
             # get unique coordinate and according index for analytic validation
             evalCoord,evalIdx,numAnPts = getUnique1DIndices (anaCoord,anaLocation,discMesh['nodes'])
-        linePlotDuct(conf,evalCoord,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
-        contourPlotDuct(conf,f,evalCoord,evalIdx,20,p_array,discMesh['nodes'])
-        gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
+        #linePlotDuct(conf,evalCoord,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
+        #contourPlotDuct(conf,f,evalCoord,evalIdx,20,p_array,discMesh['nodes'])
+        #gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
         #contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         #contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         
         # plotting calls (works for sphere and duct)    
-        #coordPlotFP(conf,FPcoord.T,constPlane)
-        #valuePlotFP(conf,FPcoord[:numRadialPts,:].T,f,p_fp_array[:numRadialPts,:],p_analytic_array,constPlane)
+        coordPlotFP(conf,FPcoord.T,constPlane)
+        valuePlotFP(conf,FPcoord[:numRadialPts,:].T,f,p_fp_array[:numRadialPts,:],p_analytic_array,constPlane)
         #triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,constPlane,-45)
     
     # EXPORT #
