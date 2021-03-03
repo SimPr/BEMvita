@@ -7,6 +7,18 @@ Created on Wed Apr 15 12:02:50 2020
 """
 import numpy as np
 
+def getElementType(elementType,numPhysNodes):
+    
+    if (elementType,numPhysNodes) == ('quadrilateral',1): equivElementType = 'vertex'
+    elif (elementType,numPhysNodes) == ('quadrilateral',4): equivElementType = 'quad'
+    elif (elementType,numPhysNodes) == ('quadrilateral',8): equivElementType = 'quad8'
+    elif (elementType,numPhysNodes) == ('quadrilateral',9): equivElementType = 'quad9'
+    elif (elementType,numPhysNodes) == ('triangular',1): equivElementType = 'vertex'
+    elif (elementType,numPhysNodes) == ('triangular',3): equivElementType = 'triangle'
+    elif (elementType,numPhysNodes) == ('triangular',6): equivElementType = 'triangle6'   
+    
+    return equivElementType
+
 def evaluateModelDimensions(discCoord):
     
     bounds = [[discCoord[:,i].min(),discCoord[:,i].max()] for i in range(3)]
@@ -76,7 +88,7 @@ def createCartesianFieldPointGrid(conf,discCoord):
     xRange = xMinMax[1]-xMinMax[0]
     yRange = yMinMax[1]-yMinMax[0]
     
-    if conf['IntExt'] == 1: # generate grid of FPs in interior domain       
+    if conf['intExt'] == 1: # generate grid of FPs in interior domain       
         
         factor = (1, 4)[spacingFP > 0.5*(xRange-2*minDis)] # if-else statement to avoid less than 2 FPs per dir
         xFP = np.arange(xMinMax[0]+.025, xMinMax[1]-.025, spacingFP/factor)
@@ -120,36 +132,48 @@ def createCartesianFieldPointLine(coordValues,coord,discCoord):
     return numFP, FPcoord
 
 
-def samplePolarCoords(R,Rmax,numRadialPts,numTangentialPts,intExt):
+def samplePolarCoords(conf,puffer):
     
     # calculate angle spacing inside the sphere
-    dtheta = 360./numTangentialPts				
+    dtheta = 360./conf['numTangentialPts']		
     theta = np.arange(0.,360.,dtheta)
     theta = theta*np.pi/180.	
     
-    if intExt == 1: # generate grid of FPs in interior domain
-        dRadius = R/numRadialPts
-        radii = np.arange(R,0.,-dRadius)
+    if conf['intExt'] == 1: # generate grid of FPs in interior domain
+        dRadius = (conf['radius']-puffer)/conf['numRadialPts']
+        radii = np.arange((conf['radius']-puffer),0.,-dRadius)
     else:
-        dRadius = (Rmax-R)/numRadialPts
-        radii = np.arange(R,Rmax,dRadius)
+        dRadius = (conf['maxRadius']-(conf['radius']+puffer))/conf['numRadialPts']
+        radii = np.arange(conf['radius']+puffer,conf['maxRadius'],dRadius)
         
-    numPts = numRadialPts*numTangentialPts
+    numPts = conf['numRadialPts']*conf['numTangentialPts']
         
     return theta,radii,numPts
 
 
-def createSphericalFieldPointLine(R,Rmax,numRadialPts,numTangentialPts,zeroPlane,intExt):
-    
-    theta,radii,numFP = samplePolarCoords(R,Rmax,numRadialPts,numTangentialPts,intExt)
+def createSphericalFieldPointLine(conf,zeroPlane,puffer):
+    theta,radii,numFP = samplePolarCoords(conf,puffer)
     	
     FPcoord = np.zeros((3,numFP),dtype=float)
     FPcoord[zeroPlane,:] = 0  
     remainingIdx = np.where(np.array([0,1,2]) != zeroPlane)[0]
     
     # calculating coordinates of field points
-    for i in range(numTangentialPts):
-        FPcoord[remainingIdx[0],i*numRadialPts:(i+1)*numRadialPts] = radii*np.cos(theta[i])
-        FPcoord[remainingIdx[1],i*numRadialPts:(i+1)*numRadialPts] = radii*np.sin(theta[i])
+    for i in range(conf['numTangentialPts']):
+        FPcoord[remainingIdx[0],i*conf['numRadialPts']:(i+1)*conf['numRadialPts']] = radii*np.cos(theta[i])
+        FPcoord[remainingIdx[1],i*conf['numRadialPts']:(i+1)*conf['numRadialPts']] = radii*np.sin(theta[i])
 
     return numFP,FPcoord.T
+
+def transformIntoSameOrigin(fpMesh,contMesh):
+    
+    xMinMax,yMinMax,zMinMax = evaluateModelDimensions(fpMesh['nodes'])
+    midPointsFP = np.array([(xMinMax[1]+xMinMax[0])/2,(yMinMax[1]+yMinMax[0])/2,(zMinMax[1]+zMinMax[0])/2])
+
+    xMinMax,yMinMax,zMinMax = evaluateModelDimensions(contMesh['nodes'])
+    midPointsGeo = np.array([(xMinMax[1]+xMinMax[0])/2,(yMinMax[1]+yMinMax[0])/2,(zMinMax[1]+zMinMax[0])/2])
+
+    diff = midPointsGeo - midPointsFP
+    fpMesh['nodes'] += diff
+    
+    return fpMesh

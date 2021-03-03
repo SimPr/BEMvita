@@ -30,6 +30,12 @@ def singularityCheck(elindices,cp):
 
 #@njit 
 def polarTrafoTri(etaCP,etaGP,numTri):
+    """
+    split quad elements into 4 triangles starting from the singularity
+    perform a polar transformation of the gauss point coordinates to eliminate weak singularity (1/r cancels out with jacobian rho)
+    back-transform into cartsian coordinates
+    calculate jacobians of transformations
+    """
     
     etaCPx,etaCPy = etaCP[0],etaCP[1]
     etaGPx,etaGPy = etaGP[:,0],etaGP[:,1]
@@ -74,21 +80,21 @@ def polarTrafoTri(etaCP,etaGP,numTri):
 @njit 
 def mappingTriQuad(gamma):
     """
-    Mapping from iso triangle element into quad format, by projecting corner gamma1 = gamma2 = 0 onto side etaX = -1 
-    Purpose: Perform same integration routine/ singularity treatment for quad and tri (Rego da Silva p. 23)
+    mapping from iso triangle element into quad format, by projecting corner gamma1 = gamma2 = 0 onto side etaX = -1 
+    purpose: Perform same singularity treatment (polartrafo) for quad and tri (Rego da Silva p. 23)
     """
     gammaX = gamma[0]
     gammaY = gamma[1]
         
-    etaX = 2*(gammaX+gammaY)-1
-    etaY = (gammaY-gammaX)/(gammaY+gammaX)
+    etaX = (gammaY-gammaX)/(gammaY+gammaX)
+    etaY = 2*(gammaX+gammaY)-1
     eta = np.array([etaX,etaY])
     return eta
 
 #@njit 
 def mappingQuadTri(GP):
     """
-    Mapping (backtranformation) from iso quad format onto iso triangle element.
+    mapping (backtranformation) from iso quad format onto iso triangle element
     """
 
     GPx = GP[:,0]
@@ -104,10 +110,10 @@ def mappingQuadTri(GP):
 #@njit 
 def evalDecisionCriterion(nodesPerElem,coordElemNodes,coordCollocPoint):
     """
-    Evaluate the center-point of the element
-    Determine the distance R between the collocation point and the center of the element
-    Determine the element length h via the distance of two adjacent element nodes
-    Remark: This works only if the nodes are numbered clockwise or anti-clockwise
+    evaluate the center-point of the element
+    determine the distance R between the collocation point and the center of the element
+    determine the element length h via the distance of two adjacent element nodes
+    remark: This works only if the nodes are numbered clockwise or anti-clockwise
     """
     #coordCenterElem = np.sum(coordElemNodes,axis=0)/nodesPerElem
     R = np.linalg.norm(coordElemNodes - coordCollocPoint,axis=1)
@@ -122,11 +128,11 @@ def evalDecisionCriterion(nodesPerElem,coordElemNodes,coordCollocPoint):
 @njit 
 def numberOfGaussPoints(D):
     """
-    Decide on number of Gauss points for integration on (non-sigular)
+    decide on number of Gauss points for integration on (non-sigular)
     boundary elements based on the relative distance D to the collocation
     point
     """
-    assert D >.05, 'Warning: Relative distance is too small. Please use a finer mesh.'
+    #assert D >.05, 'Warning: Relative distance is too small. Please use a finer mesh.'
     
     if D > 20.:
         ngp = 4
@@ -140,14 +146,14 @@ def numberOfGaussPoints(D):
         ngp = 12
     elif .4<D and D<=1.2:
         ngp = 24
-    elif .05<D and D<=.4:
+    elif D<=.4: #.05<D and 
         ngp = 36
     return ngp
 
 def polynomTrafoGaussPoints(etaGP,eltype,idxRmin,D):
     """
     3rd grade polynomial transformation of gauss point coordinates 
-    according to Telles87 to condense GPs near singularity
+    according to Telles87 to condense GPs near singularity 
     """
     
     assert D >.05, 'Warning: Relative distance is too small. Please use a finer mesh.'
@@ -186,13 +192,13 @@ def polynomTrafoGaussPoints(etaGP,eltype,idxRmin,D):
 
 def getRegularGaussianPoints(numNodPerEl,eltype,elCoord,cpCoord):
     """
-    Determine appropiate number of gaussian points, calculate their local coordinates and integration weights, transform the coordinates.
+    determine appropiate number of gaussian points, calculate their local coordinates and integration weights, transform the coordinates.
     """
     relDist,idxRmin = evalDecisionCriterion(numNodPerEl,elCoord,cpCoord)
     numGP = numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance   
     GP1D,w1D = np.polynomial.legendre.leggauss(numGP) # get 1D local gauss point coordinates and weights on standard interval -1,1
     etaGP = np.array(np.meshgrid(GP1D,GP1D)).T.reshape(-1,2) # matrix of local 2D gauss point coordinates as all combination of 1D coords
-    #etaGP_trans,Jdet_trans = polynomTrafoGaussPoints(etaGP,eltype,idxRmin,relDist)   
+    #etaGP_trans,Jdet_trans = polynomTrafoGaussPoints(etaGP,eltype,idxRmin,relDist) # Telles trafo doesn't work propperly 
     w2D = np.array(np.meshgrid(w1D,w1D)).T.reshape(-1,2) # matrix of all weight combinations
     weight = w2D[:,0]*w2D[:,1] # array of integration weights
     
@@ -200,7 +206,7 @@ def getRegularGaussianPoints(numNodPerEl,eltype,elCoord,cpCoord):
 
 def getSingularGaussianPoints():
     """
-    Determine appropiate number of gaussian points, calculate their local coordinates and integration weights.
+    determine appropiate number of gaussian points, calculate their local coordinates and integration weights.
     """
 
     numGP = 36 # get number of gauss points depending on relative distance   
@@ -216,15 +222,16 @@ def integrationRoutine(contMesh,conf,cpCoord,elCoord,etaGP,weightGP):
     integration kernel for singular and regular integration
     """
     
-    if contMesh['elTypes'][0] in ['triangle','triangle6']:
-        # mapping between triangle and iso quad element
-        # coordinate transformation leads to change in shape function derivate
-        shapeFuncDeriv = dNi_MappedTri(contMesh['elTypes'][0], etaGP) # shape function derivative for jacobian (since coord transform included, orginal GP coord has to be taken)           
+    if conf['elementType'] == 'triangular':
+        # mapping of gaussian quad coordinates from singular/regularIntegration() 
+        # onto triangle (according to geometry nodes) for further integration
+        # shape function derivate (dNi()) and jacobian change due to coordinate transformation
+        shapeFuncDeriv = dNi_MappedTri(contMesh['elType'], etaGP) # shape function derivative for jacobian        
         etaGP = mappingQuadTri(etaGP) # overwrite eta with local quad gauss point coordinates mapped onto triangle element
     else:              
-        shapeFuncDeriv = dNi(contMesh['elTypes'][0], etaGP)
+        shapeFuncDeriv = dNi(contMesh['elType'], etaGP)
         
-    shapeFunc = Ni(contMesh['elTypes'][0], etaGP) # shape function  
+    shapeFunc = Ni(contMesh['elType'], etaGP) # shape function  
     GPcoord = np.matmul(shapeFunc,elCoord) # discontinous nodal coordinates of the mapped element
      
     # determinante (Wu p. 53)
@@ -233,7 +240,7 @@ def integrationRoutine(contMesh,conf,cpCoord,elCoord,etaGP,weightGP):
     tvec2 = J[:,1,:]
     nvec = np.cross(tvec1,tvec2) # normal vector in cont nodes
     Jdet = np.linalg.norm(nvec,axis=1)
-    nvec_unit = nvec/Jdet[:,None]*conf['IntExt'] # unit normal vector
+    nvec_unit = nvec/Jdet[:,None]*conf['intExt'] # unit normal vector
  
     # Green's function (fundamental solution)
     r_vec = GPcoord[:,0,:]-cpCoord
@@ -243,7 +250,7 @@ def integrationRoutine(contMesh,conf,cpCoord,elCoord,etaGP,weightGP):
     G_gradnGP = G*(1j*conf['k']-1/r)*r_gradnGP
     
     # interpolation function 
-    intFunc = NiDisc(contMesh['elTypes'][0],conf['DiscAlpha'],etaGP) 
+    intFunc = NiDisc(conf['elementType'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaGP) 
     
     # element matrices
     g_el = G[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
@@ -262,7 +269,7 @@ def regularIntegration(contMesh,conf,cpCoord,el):
     """
     elindices = contMesh['elements'][el,:] # cont node ids of the current element
     elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
-    etaGP,weightGP,Jdet_GPtrafo = getRegularGaussianPoints(contMesh['numNodPerEl'],contMesh['elTypes'][0],elCoord,cpCoord)
+    etaGP,weightGP,Jdet_GPtrafo = getRegularGaussianPoints(contMesh['numNodPerEl'],contMesh['elType'],elCoord,cpCoord)
             
     g_el_GP,h_el_GP,c_el_GP = integrationRoutine(contMesh,conf,cpCoord,elCoord,etaGP,weightGP)
     
@@ -281,8 +288,8 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF):
     singular integration routine to evaluate system matrices 
     of isentropic collocation BEM
     """
-    etaCP_sing = evalDiscLocCoord(contMesh['elTypes'][0],conf['DiscAlpha'])[DOF,:] # isoparametric space coord of singular collocation point
-    if contMesh['elTypes'][0] in ['triangle','triangle6']:
+    etaCP_sing = evalDiscLocCoord(conf['elementType'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'])[DOF,:] # isoparametric space coord of singular collocation point
+    if conf['elementType'] == 'triangular':
         etaCP_sing = mappingTriQuad(etaCP_sing) # overwrite eta by mapping local triangle coords of CP onto quad to ensure funct. of polarTrafoTri
         
     elindices = contMesh['elements'][el,:] # cont node ids of the current element
@@ -290,8 +297,8 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF):
     numGP,etaGP,weightGP = getSingularGaussianPoints()
     
     # initialize
-    g_el = np.zeros((numGP,contMesh['numNodPerEl']),dtype=complex)
-    h_el = np.zeros((numGP,contMesh['numNodPerEl']),dtype=complex)
+    g_el = np.zeros((numGP,conf['numPhysNodes']),dtype=complex)
+    h_el = np.zeros((numGP,conf['numPhysNodes']),dtype=complex)
     c_el = np.zeros((numGP,),dtype=float)
     numTri = 4 # number triangles on (quadrilaterial) element
 
@@ -311,46 +318,52 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF):
     return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el)
 
 def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing):
+    """
+    assemble system matrices H, G of collocation BEM
+    """
         
-        sk = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
-        
-        ## INITIALIZE ##
-        G = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential
-        H = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential
-        c0 = np.zeros((1,numCollocFieldPoints),dtype=float) # intialize integral free term for every cp
-        #countSing = 0 # counter to check total number of regular/singular integrations
-        #countReg = 0
+    sk = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
     
-        ## MATRIX ASSEMBLY ##
-        for pte in range(numCollocFieldPoints): # collocation/field point loop
+    ## INITIALIZE ##
+    G = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential
+    H = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential
+    c0 = np.zeros((1,numCollocFieldPoints),dtype=float) # intialize integral free term for every cp
+    countSing = 0 # counter to check total number of regular/singular integrations
+    countReg = 0
+
+    ## MATRIX ASSEMBLY ##
+    for pte in range(numCollocFieldPoints): # collocation/field point loop
+        
+        singularityFound = False # for each collocation point there is only one singularity -> perform singularityCheck only until sing found
+        
+        for el in range(discMesh['numElements']): # element loop
+        
+            pCoord = pointsCoord[pte,:] # collocation/field point coordinates
             
-            singularityFound = False # for each collocation point there is only one singularity -> perform singularityCheck only until sing found
+            # singularity check
+            if performSing and singularityFound == False: isSingular,DOF = singularityCheck(discMesh['elements'][el,:],pte) # for field point analysis only regular integration
+            else: isSingular = False
+                    
+            # ... choose then the relevant integration technique *tbd: near singularity treatment)
+            if isSingular:
+                # singular integration via polar coordinate transformation
+                g_el,h_el,c_el = singularIntegration(contMesh,conf,pCoord,el,DOF)
+                countSing += 1
+            else:
+                # regular Gauss integration
+                g_el,h_el,c_el = regularIntegration(contMesh,conf,pCoord,el)
+                countReg += 1
             
-            for el in range(discMesh['numElements']): # element loop
+            # fill matrices with element vectors
+            G[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = sk*g_el
+            H[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = h_el
+            c0[0,pte] += c_el # sum up integral free term for every cp over all elements (=1/0/0.5 inside domain/outside domain/on boundary)
             
-                pCoord = pointsCoord[pte,:] # collocation/field point coordinates
-                
-                # singularity check
-                if performSing and singularityFound == False: isSingular,DOF = singularityCheck(discMesh['elements'][el,:],pte) # for field point analysis only regular integration
-                else: isSingular = False
-                        
-                # ... choose then the relevant integration technique *tbd: near singularity treatment)
-                if isSingular:
-                    # singular integration via polar coordinate transformation
-                    g_el,h_el,c_el = singularIntegration(contMesh,conf,pCoord,el,DOF)
-                    #countSing += 1
-                else:
-                    # regular Gauss integration
-                    g_el,h_el,c_el = regularIntegration(contMesh,conf,pCoord,el)
-                    #countReg += 1
-                
-                # fill matrices with element vectors
-                G[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = sk*g_el
-                H[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = h_el
-                c0[0,pte] += c_el # sum up integral free term for every cp over all elements (=1/0/0.5 inside domain/outside domain/on boundary)
-                
-            if conf['IntExt'] == -1: c0[0,pte] = 1+c0[0,pte] # complementary for exterior problems
-            outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 =' + str(np.round(c0[0,pte],8))
-            print(outputMsgC0) # output message to check singularity
-            
-        return G,H,c0 #,countSing,countReg
+        if conf['intExt'] == -1: c0[0,pte] = 1+c0[0,pte] # complementary for exterior problems
+        outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
+        print(outputMsgC0) # output message to check singularity
+    
+    print("Performed singular integrations:", countSing)   
+    print("Performed regular integrations:", countReg)
+    
+    return G,H,c0 #,countSing,countReg

@@ -83,31 +83,29 @@ def readMesh(file,intExt):
             'numNodes':numNodes,
             'numElements':numElements,
             'numNodPerEl':numNodPerEl,
-            'elTypes':elTypes,
+            'elType':elTypes[0],
             'elcenterpoint':elcenterpoint, # only required for mesh plotting
             'elnodalnvec':elnodalnormals       
            }
     
     return contMesh
 
-def discMeshConversion(contMesh,alpha):
+def discMeshConversion(contMesh,conf):
     """
     map in isoparametric space
     transfer continous Lagrangian elements into discontinous elements of same order (no shared nodes)
     """
 
     # initialize
-    eta = evalDiscLocCoord(contMesh['elTypes'][0],alpha) # isoparametric space coord
-    numNodes = contMesh['numElements']*contMesh['numNodPerEl'] # number discontinous nodes
+    eta = evalDiscLocCoord(conf['elementType'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha']) # isoparametric space coord
+    numNodPerEl = conf['numPhysNodes']
     numElements = contMesh['numElements'] # number elements (doesn't change for disc mesh)
-    numNodPerEl = contMesh['numNodPerEl'] # number nodes per elements (doesn't change for disc mesh)
+    numNodes = numNodPerEl*numElements # number discontinous nodes
+    
     nodes = np.zeros((numNodes, 3),dtype=float) 
     nodeTags = np.zeros(numNodes, dtype=int)
     elements = np.zeros((numElements, numNodPerEl),dtype=float)
     nodalnvec = np.zeros((numNodes,3),dtype=float)
-
-    counter = 0
-    counter2 = 0
 
     for el in range(contMesh['numElements']): # element loop
 
@@ -115,23 +113,18 @@ def discMeshConversion(contMesh,alpha):
         elindices = contMesh['elements'][el,:] # cont node ids of the current element
         elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
         nvecCont = contMesh['elnodalnvec'][:,:,el] # nodal normal vectors
-        elements[el,:] = range(counter,counter + contMesh['numNodPerEl']) # new sortet node ids for disc mesh
+        elements[el,:] = range(numNodPerEl*el,numNodPerEl*(el+1)) # new sortet node ids for disc mesh
         nodeTags[elements[el,:].astype(int)] = contMesh['elementTags'][el] # tag according to physical group element belongs to
-        counter += contMesh['numNodPerEl']
+        
+        shapeFunc = Ni(contMesh['elType'], eta) # linear lagrangian polynomial 
+        discCoord = np.matmul(shapeFunc,elCoord) # discontinous nodal coordinates of the mapped element 4x1x9 x 9x3 = 4x1x3
 
-        for DOF in range(contMesh['numNodPerEl']): # node loop on every element
+        # Get mapped local coordinate system in discontinous nodes        
+        nvec = np.matmul(shapeFunc,nvecCont) # discontinous nodal normal vectors of the mapped element
 
-            shapeFunc = Ni(contMesh['elTypes'][0], eta[DOF,:]) # linear lagrangian polynomial 
-            discCoord = np.matmul(shapeFunc,elCoord) # discontinous nodal coordinates of the mapped element
-
-            # Get mapped local coordinate system in discontinous nodes        
-            nvec = np.matmul(shapeFunc,nvecCont) # discontinous nodal normal vectors of the mapped element
-
-            # fill matrices
-            nodes[counter2,:] = discCoord
-            nodalnvec[counter2,:] = nvec
-
-            counter2 += 1
+        # fill matrices
+        nodes[numNodPerEl*el:numNodPerEl*(el+1),:] = discCoord[:,0,:]
+        nodalnvec[numNodPerEl*el:numNodPerEl*(el+1),:] = nvec[:,0,:]
                                                                    
     discMesh = {'nodes':nodes,
         'nodeTags':nodeTags,

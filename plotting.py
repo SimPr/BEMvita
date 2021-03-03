@@ -197,7 +197,7 @@ def coordPlotFP(conf,FPcoord3D,constPlane):
     remainingIdx = np.where(np.array([0,1,2]) != constPlane)[0]
     FPcoord = np.concatenate(([FPcoord3D[remainingIdx[0],:]],[FPcoord3D[remainingIdx[1],:]]), axis=0).T
 
-    constPos = (FPcoord3D[:,constPlane].min()+FPcoord3D[:,constPlane].max())/2
+    constPos = (FPcoord3D[constPlane,:].min()+FPcoord3D[constPlane,:].max())/2
     coords = ['x','y','z']
     fs = 16
     
@@ -221,7 +221,7 @@ def valuePlotFP(conf,FPcoord3D,fIdx,p_fp_array,p_analytic_array,constPlane):
     FPcoord = np.concatenate(([FPcoord3D[remainingIdx[0],:]],[FPcoord3D[remainingIdx[1],:]]), axis=0).T
       
     coords = ['x','y','z']
-    constPos = (FPcoord3D[:,constPlane].min()+FPcoord3D[:,constPlane].max())/2
+    constPos = (FPcoord3D[constPlane,:].min()+FPcoord3D[constPlane,:].max())/2
     curFreq = conf['freqList'][fIdx]
     fs = 16
     
@@ -249,7 +249,7 @@ def triSurf3DPlotFP(conf,FPcoord3D,fIdx,p_fp_array,constPlane,view):
     FPcoord = np.concatenate(([FPcoord3D[remainingIdx[0],:]],[FPcoord3D[remainingIdx[1],:]]), axis=0).T
     
     coords = ['x','y','z']
-    constPos = (FPcoord3D[:,constPlane].min()+FPcoord3D[:,constPlane].max())/2
+    constPos = (FPcoord3D[constPlane,:].min()+FPcoord3D[constPlane,:].max())/2
     curFreq = conf['freqList'][fIdx]
     fs = 16
     pFP = p_fp_array[:,fIdx]
@@ -271,7 +271,7 @@ def triSurf3DPlotFP(conf,FPcoord3D,fIdx,p_fp_array,constPlane,view):
         print("Coudn't execute triSurf3DPlotFP!")
         
         
-def errorPlot(freqList,eps,epsRel):
+def errorFreqPlot(freqList,eps,epsRel):
     
     fs = 16
     figA, (axA,axB) = pyplot.subplots(nrows=2, figsize=(16, 9))
@@ -281,6 +281,18 @@ def errorPlot(freqList,eps,epsRel):
     axB.plot(freqList,eps,'bx-',linewidth=0.1)
     axB.set_xlabel('Frequency [Hz]',fontsize = fs)
     axB.set_ylabel('absolute error',fontsize = fs)
+    pyplot.show()
+    
+def singleValueFreqPlot(freqList,p_abs,p_analytic_abs):
+    
+    fs = 16
+    figA, (axA) = pyplot.subplots(nrows=1, figsize=(16, 9))
+    axA.plot(freqList,p_analytic_abs,'r')
+    axA.plot(freqList,p_abs,'b')
+    axA.set_title('Comparison absolute surface pressure',fontsize = fs)
+    axA.set_ylabel('analytic / mean numerical [Pa]',fontsize = fs)
+    axA.set_xlabel('Frequency [Hz]',fontsize = fs)
+    pyplot.legend(['p_analytic','p_numerical'])  
     pyplot.show()
     
     

@@ -10,10 +10,12 @@ import meshio
 import numpy as np
 from pyevtk.hl import pointsToVTK
 
+from auxiliaryFunctions import getElementType
+
 def vtkExport_ContNodesBoundaryValues(contMesh,nodalPressure,name):
     
     points = contMesh['nodes']
-    cells = [(contMesh['elTypes'][0], contMesh['elements'])]
+    cells = [(contMesh['elType'], contMesh['elements'])]
     meshio.write_points_cells(
         name+".vtk",
         points,
@@ -29,21 +31,34 @@ def vtkExport_ContNodesBoundaryValues(contMesh,nodalPressure,name):
 def vtkExport_CellBoundaryValues(contMesh,nodalPressure,name):
 
     points = contMesh['nodes']
-    cells = [(contMesh['elTypes'][0], contMesh['elements'])]
+    cells = [(contMesh['elType'],contMesh['elements'])]
     meshio.write_points_cells(
         name+".vtk",
         points,
         cells,
         # Optionally provide extra data on points, cells, etc.
-        cell_data={'real_pressure': nodalPressure.real,
-                    'imag_pressure': nodalPressure.imag,
-                    'abs_pessure': np.absolute(nodalPressure)}
+        cell_data={'real_pressure': [nodalPressure.real],
+                    'imag_pressure': [nodalPressure.imag],
+                    'abs_pessure': [np.absolute(nodalPressure)]}
         )
+
+def vtkExport_contGeometry(contMesh):
     
-def vtkExport_discGeometry(discMesh,eltype):
+    points = contMesh['nodes']
+    cells = [(contMesh['elType'], contMesh['elements'])]
+    meshio.write_points_cells(
+        "contGeometry.vtk",
+        points,
+        cells) 
+    
+    
+def vtkExport_discGeometry(discMesh,conf):
+    
+    # find element type of discontinous mesh equivalent to meshio convention in readMesh()
+    equivDiscElementType = getElementType(conf['elementType'],conf['numPhysNodes'])
     
     points = discMesh['nodes']
-    cells = [(eltype, discMesh['elements'])]
+    cells = [(equivDiscElementType, discMesh['elements'])]
     meshio.write_points_cells(
         "discGeometry.vtk",
         points,

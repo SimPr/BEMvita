@@ -23,11 +23,7 @@ def Ni(eltype, eta):
         
     lengthEqualizer = np.ones_like(etaX)
 
-    # 1D
-    if eltype == "line": shapeFunc = np.array([[1/2 - etaX/2],[etaX/2 + 1/2]]) # 2-node line
-    elif eltype == "line3": shapeFunc =np.array([[etaX*(etaX/2 - 1/2)],[-(etaX - 1)*(etaX + 1)],[etaX*(etaX/2 + 1/2)]]) # 3-node second order line
-    # 2D
-    elif eltype == "triangle":shapeFunc =np.array([[1 - etaX - etaY],[etaX],[etaY]]) # 3-node triangle
+    if eltype == "triangle":shapeFunc =np.array([[1 - etaX - etaY],[etaX],[etaY]]) # 3-node triangle
     elif eltype == "quad": shapeFunc =np.array([[(etaY/2 - 1/2)*(etaX/2 - 1/2)],
                     [-(etaY/2 - 1/2)*(etaX/2 + 1/2)],
                     [(etaY/2 + 1/2)*(etaX/2 + 1/2)],
@@ -38,14 +34,14 @@ def Ni(eltype, eta):
                     [4 * etaX * (1 - etaX - etaY)],
                     [4 * etaX * etaY],
                     [4 * etaY * (1 - etaX - etaY)]]) # 6-node second order triangle
-    elif eltype == "quad8": shapeFunc =np.array([[etaY*etaX*(etaY/2 - 1/2)*(etaX/2 - 1/2)],
-                         [etaY*etaX*(etaY/2 - 1/2)*(etaX/2 + 1/2)],
-                         [etaY*etaX*(etaY/2 + 1/2)*(etaX/2 + 1/2)],
-                         [etaY*etaX*(etaY/2 + 1/2)*(etaX/2 - 1/2)],
-                         [-etaY*(etaY/2 - 1/2)*(etaX - 1)*(etaX + 1)],
-                         [-etaX*(etaX/2 + 1/2)*(etaY - 1)*(etaY + 1)],
-                         [-etaY*(etaY/2 + 1/2)*(etaX - 1)*(etaX + 1)],
-                         [-etaX*(etaX/2 - 1/2)*(etaY - 1)*(etaY + 1)]])  # 8-node second order quadrangle
+    # elif eltype == "quad8": shapeFunc =np.array([[etaY*etaX*(etaY/2 - 1/2)*(etaX/2 - 1/2)], #check for correctness
+    #                      [etaY*etaX*(etaY/2 - 1/2)*(etaX/2 + 1/2)],
+    #                      [etaY*etaX*(etaY/2 + 1/2)*(etaX/2 + 1/2)],
+    #                      [etaY*etaX*(etaY/2 + 1/2)*(etaX/2 - 1/2)],
+    #                      [-etaY*(etaY/2 - 1/2)*(etaX - 1)*(etaX + 1)],
+    #                      [-etaX*(etaX/2 + 1/2)*(etaY - 1)*(etaY + 1)],
+    #                      [-etaY*(etaY/2 + 1/2)*(etaX - 1)*(etaX + 1)],
+    #                      [-etaX*(etaX/2 - 1/2)*(etaY - 1)*(etaY + 1)]])  # 8-node second order quadrangle
     elif eltype == "quad9": shapeFunc =np.array([[etaY*etaX*(etaY/2 - 1/2)*(etaX/2 - 1/2)],
                          [etaY*etaX*(etaY/2 - 1/2)*(etaX/2 + 1/2)],
                          [etaY*etaX*(etaY/2 + 1/2)*(etaX/2 + 1/2)],
@@ -74,11 +70,8 @@ def dNi(eltype, eta):
      
     lengthEqualizer = np.ones_like(etaX)
     
-    # 1D
-    if eltype == "line": shapeFuncDer =np.array([[-1/2*lengthEqualizer],[1/2*lengthEqualizer]]) # 2-node line
-    elif eltype == "line3": shapeFuncDer =np.array([[etaX - 1/2],[-2*etaX],[etaX + 1/2]]) # 3-node second order line
     # 2D
-    elif eltype == "triangle": shapeFuncDer =np.array([[-lengthEqualizer, -lengthEqualizer],
+    if eltype == "triangle": shapeFuncDer =np.array([[-lengthEqualizer, -lengthEqualizer],
                                [lengthEqualizer, 0*lengthEqualizer],[0*lengthEqualizer, lengthEqualizer]]) # 3-node triangle
     elif eltype == "quad": shapeFuncDer =np.array([[etaY/4 - 1/4,   etaX/4 - 1/4],
                     [1/4 - etaY/4, - etaX/4 - 1/4],
@@ -90,14 +83,14 @@ def dNi(eltype, eta):
                           [4 - 8*etaX - 4*etaY, -4*etaX],
                           [4*etaY, 4*etaX],
                           [-4*etaY, 4 - 4*etaX - 8*etaY]]) # 6-node second order triangle
-    elif eltype == "quad8": shapeFuncDer =np.array([[etaY*(etaY/2 - 1/2)*(etaX/2 - 1/2) + (etaY*etaX*(etaY/2 - 1/2))/2, etaX*(etaY/2 - 1/2)*(etaX/2 - 1/2) + (etaY*etaX*(etaX/2 - 1/2))/2],
-                          [etaY*(etaY/2 - 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaY/2 - 1/2))/2, etaX*(etaY/2 - 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaX/2 + 1/2))/2],
-                          [etaY*(etaY/2 + 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaY/2 + 1/2))/2, etaX*(etaY/2 + 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaX/2 + 1/2))/2],
-                          [etaY*(etaY/2 + 1/2)*(etaX/2 - 1/2) + (etaY*etaX*(etaY/2 + 1/2))/2, etaX*(etaY/2 + 1/2)*(etaX/2 - 1/2) + (etaY*etaX*(etaX/2 - 1/2))/2],
-                          [- etaY*(etaY/2 - 1/2)*(etaX - 1) - etaY*(etaY/2 - 1/2)*(etaX + 1), - (etaY/2 - 1/2)*(etaX - 1)*(etaX + 1) - (etaY*(etaX - 1)*(etaX + 1))/2],
-                          [- (etaX/2 + 1/2)*(etaY - 1)*(etaY + 1) - (etaX*(etaY - 1)*(etaY + 1))/2, - etaX*(etaX/2 + 1/2)*(etaY - 1) - etaX*(etaX/2 + 1/2)*(etaY + 1)],
-                          [- etaY*(etaY/2 + 1/2)*(etaX - 1) - etaY*(etaY/2 + 1/2)*(etaX + 1), - (etaY/2 + 1/2)*(etaX - 1)*(etaX + 1) - (etaY*(etaX - 1)*(etaX + 1))/2],
-                          [- (etaX/2 - 1/2)*(etaY - 1)*(etaY + 1) - (etaX*(etaY - 1)*(etaY + 1))/2, - etaX*(etaX/2 - 1/2)*(etaY - 1) - etaX*(etaX/2 - 1/2)*(etaY + 1)]])  # 8-node second order quadrangle
+    # elif eltype == "quad8": shapeFuncDer =np.array([[etaY*(etaY/2 - 1/2)*(etaX/2 - 1/2) + (etaY*etaX*(etaY/2 - 1/2))/2, etaX*(etaY/2 - 1/2)*(etaX/2 - 1/2) + (etaY*etaX*(etaX/2 - 1/2))/2], #check for correctness
+    #                       [etaY*(etaY/2 - 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaY/2 - 1/2))/2, etaX*(etaY/2 - 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaX/2 + 1/2))/2],
+    #                       [etaY*(etaY/2 + 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaY/2 + 1/2))/2, etaX*(etaY/2 + 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaX/2 + 1/2))/2],
+    #                       [etaY*(etaY/2 + 1/2)*(etaX/2 - 1/2) + (etaY*etaX*(etaY/2 + 1/2))/2, etaX*(etaY/2 + 1/2)*(etaX/2 - 1/2) + (etaY*etaX*(etaX/2 - 1/2))/2],
+    #                       [- etaY*(etaY/2 - 1/2)*(etaX - 1) - etaY*(etaY/2 - 1/2)*(etaX + 1), - (etaY/2 - 1/2)*(etaX - 1)*(etaX + 1) - (etaY*(etaX - 1)*(etaX + 1))/2],
+    #                       [- (etaX/2 + 1/2)*(etaY - 1)*(etaY + 1) - (etaX*(etaY - 1)*(etaY + 1))/2, - etaX*(etaX/2 + 1/2)*(etaY - 1) - etaX*(etaX/2 + 1/2)*(etaY + 1)],
+    #                       [- etaY*(etaY/2 + 1/2)*(etaX - 1) - etaY*(etaY/2 + 1/2)*(etaX + 1), - (etaY/2 + 1/2)*(etaX - 1)*(etaX + 1) - (etaY*(etaX - 1)*(etaX + 1))/2],
+    #                       [- (etaX/2 - 1/2)*(etaY - 1)*(etaY + 1) - (etaX*(etaY - 1)*(etaY + 1))/2, - etaX*(etaX/2 - 1/2)*(etaY - 1) - etaX*(etaX/2 - 1/2)*(etaY + 1)]])  # 8-node second order quadrangle
     elif eltype == "quad9": shapeFuncDer =np.array([[etaY*(etaY/2 - 1/2)*(etaX/2 - 1/2) + (etaY*etaX*(etaY/2 - 1/2))/2, etaX*(etaY/2 - 1/2)*(etaX/2 - 1/2) + (etaY*etaX*(etaX/2 - 1/2))/2],
                           [etaY*(etaY/2 - 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaY/2 - 1/2))/2, etaX*(etaY/2 - 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaX/2 + 1/2))/2],
                           [etaY*(etaY/2 + 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaY/2 + 1/2))/2, etaX*(etaY/2 + 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaX/2 + 1/2))/2],
@@ -113,42 +106,40 @@ def dNi(eltype, eta):
     
 
 #@njit
-def NiDisc(eltype,alpha,eta):
+def NiDisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
     """
     Evaluate interpolation function (shape function for discontinous nodes) at current collocation point in isoparametric space
     """
 
     etaX = eta[:,0]
-    etaY = eta[:,1]
-    
+    etaY = eta[:,1]   
     etaZ = 1 - alpha
     
-    # 1D
-    #if eltype =="line": intFunc =np.array(), # 2-node line
-    #elif eltype =="line3": intFunc =np.array(), # 3-node second order line
+    lengthEqualizer = np.ones_like(etaX)
+    
     # 2D
-    if eltype =="triangle": intFunc = np.array([[(1-etaX-etaY-alpha)/(1-3*alpha)],
+    if polynomialOrder == 0:
+        intFunc = np.array([[1*lengthEqualizer]]) # 1-node triangle or quadrangle
+    elif elementType == "triangular" and polynomialOrder == 1:
+        intFunc = np.array([[(1-etaX-etaY-alpha)/(1-3*alpha)],
                              [(etaX-alpha)/(1-3*alpha)],
                              [(etaY-alpha)/(1-3*alpha)]]) # 3-node triangle
-    elif eltype =="quad": intFunc =np.array([[(1/2 - etaX/(2*etaZ))*(1/2 - etaY/(2*etaZ))],
+    elif elementType == "quadrilateral" and polynomialOrder == 1:
+        intFunc =np.array([[(1/2 - etaX/(2*etaZ))*(1/2 - etaY/(2*etaZ))],
                           [(1/2 + etaX/(2*etaZ))*(1/2 - etaY/(2*etaZ))],
                           [(1/2 + etaX/(2*etaZ))*(1/2 + etaY/(2*etaZ))],
                           [(1/2 - etaX/(2*etaZ))*(1/2 + etaY/(2*etaZ))]]) # 4-node quadrangle
-    elif eltype =="triangle6": intFunc = np.array([[(1-etaX-etaY-alpha)/(1-3*alpha)*(2*(1-etaX-etaY-alpha)/(1-3*alpha)-1)],
+    elif elementType == "triangular" and polynomialOrder == 2:
+        intFunc = np.array([[(1-etaX-etaY-alpha)/(1-3*alpha)*(2*(1-etaX-etaY-alpha)/(1-3*alpha)-1)],
                                [(etaX-alpha)/(1-3*alpha)*(2*(etaX-alpha)/(1-3*alpha)-1)],
                                [(etaY-alpha)/(1-3*alpha)*(2*(etaY-alpha)/(1-3*alpha)-1)],
                                [4*(etaX-alpha)/(1-3*alpha)*(1-etaX-etaY-alpha)/(1-3*alpha)],
                                [4*(etaX-alpha)/(1-3*alpha)*(etaY-alpha)/(1-3*alpha)],
                                [4*(etaY-alpha)/(1-3*alpha)*(1-etaX-etaY-alpha)/(1-3*alpha)]]) # 6-node second order triangle
-    elif eltype =="quad8": intFunc =np.array([[(etaX**2/(2*etaZ**2) - etaX/(2*etaZ))*(etaY**2/(2*etaZ**2) - etaY/(2*etaZ))],
-                          [(etaX**2/(2*etaZ**2) + etaX/(2*etaZ))*(etaY**2/(2*etaZ**2) - etaY/(2*etaZ))],
-                          [(etaX**2/(2*etaZ**2) + etaX/(2*etaZ))*(etaY**2/(2*etaZ**2) + etaY/(2*etaZ))],
-                          [(etaX**2/(2*etaZ**2) - etaX/(2*etaZ))*(etaY**2/(2*etaZ**2) + etaY/(2*etaZ))],
-                          [(1-(etaX**2/etaZ**2))*(etaY**2/(2*etaZ**2) - etaY/(2*etaZ))],
-                          [(etaX**2/(2*etaZ**2) + etaX/(2*etaZ))*(1-(etaY**2/etaZ**2))],
-                          [(1-(etaX**2/etaZ**2))*(etaY**2/(2*etaZ**2) + etaY/(2*etaZ))],
-                          [(etaX**2/(2*etaZ**2) - etaX/(2*etaZ))*(1-(etaY**2/etaZ**2))]])  # 8-node second order quadrangle
-    elif eltype =="quad9": intFunc =np.array([[(etaX**2/(2*etaZ**2) - etaX/(2*etaZ))*(etaY**2/(2*etaZ**2) - etaY/(2*etaZ))],
+    # elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 8:
+    #     intFunc =np.array([[]])  # 8-node second order quadrangle
+    elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 9:
+        intFunc =np.array([[(etaX**2/(2*etaZ**2) - etaX/(2*etaZ))*(etaY**2/(2*etaZ**2) - etaY/(2*etaZ))],
                           [(etaX**2/(2*etaZ**2) + etaX/(2*etaZ))*(etaY**2/(2*etaZ**2) - etaY/(2*etaZ))],
                           [(etaX**2/(2*etaZ**2) + etaX/(2*etaZ))*(etaY**2/(2*etaZ**2) + etaY/(2*etaZ))],
                           [(etaX**2/(2*etaZ**2) - etaX/(2*etaZ))*(etaY**2/(2*etaZ**2) + etaY/(2*etaZ))],

@@ -19,12 +19,8 @@ def evalContLocCoord(eltype):
     """
     Evaluate continous local coordinates of isoparametric element
     """    
-    
-    # 1D
-    if eltype == "line": contLocCoord =np.array([[-1.,0.],[1.,0.]]) # 2-node line
-    elif eltype == "line3": contLocCoord =np.array([[-1.,0.],[1.,0.],[0.,0.]]) # 3-node second order line
     # 2D
-    elif eltype =="triangle": contLocCoord =np.array([[0.,0.],[1.,0.],[0.,1.]]) # 3-node triangle
+    if eltype =="triangle": contLocCoord =np.array([[0.,0.],[1.,0.],[0.,1.]]) # 3-node triangle
     elif eltype =="quad": contLocCoord =np.array([[-1.,-1.],[1.,-1.],[1.,1.],[-1.,1.]]) # 4-node quadrangle
     elif eltype =="triangle6": contLocCoord =np.array([[0.,0.],[1.,0.],[0.,1.],[0.5,0.],[0.5,0.5],[0.,0.5]]) # 6-node second order triangle
     elif eltype =="quad8": contLocCoord =np.array([[-1.,-1.],[1.,-1.],[1.,1.],[-1.,1.],[0.,-1.],[1.,0.],[0.,1.],[-1.,0.]])  # 8-node second order quadrangle
@@ -33,8 +29,9 @@ def evalContLocCoord(eltype):
     
     return contLocCoord
 
-@njit
-def evalDiscLocCoord(eltype,alpha):
+#@njit
+def evalDiscLocCoord(elementType,polynomialOrder,numPhysNodes,alpha):
+    
     """
     Evaluate discontinous local coordinates of current collocation point on isoparametric element
     """
@@ -42,24 +39,29 @@ def evalDiscLocCoord(eltype,alpha):
     etaBasis =[-1.+alpha,0.,1.-alpha]
     etaBasisTri = [alpha,1./2-alpha/2,1.-2*alpha]
 
-    # 1D
-    if eltype == "line": eta =np.array([[etaBasis[0],etaBasis[2]]]) # 2-node line
-    elif eltype == "line3": eta =np.array([etaBasis]) # 3-node second order line
     # 2D
-    elif eltype == "triangle": eta =np.array([[etaBasisTri[0],etaBasisTri[0]],
+    if elementType == "triangular" and polynomialOrder == 0:
+       eta =np.array([[etaBasisTri[0],etaBasisTri[0]]])
+    elif elementType == "quadrilateral" and polynomialOrder == 0:
+       eta =np.array([[etaBasis[0],etaBasis[0]]]) 
+    elif elementType == "triangular" and polynomialOrder == 1:
+        eta =np.array([[etaBasisTri[0],etaBasisTri[0]],
                           [etaBasisTri[2],etaBasisTri[0]],
                           [etaBasisTri[0],etaBasisTri[2]]]) # 3-node triangle
-    elif eltype == "quad": eta =np.array([[etaBasis[0],etaBasis[0]],
+    elif elementType == "quadrilateral" and polynomialOrder == 1: 
+        eta =np.array([[etaBasis[0],etaBasis[0]],
                           [etaBasis[2],etaBasis[0]],
                           [etaBasis[2],etaBasis[2]],
                           [etaBasis[0],etaBasis[2]]]) # 4-node quadrangle
-    elif eltype == "triangle6": eta =np.array([[etaBasisTri[0],etaBasisTri[0]],
+    elif elementType == "triangular" and polynomialOrder == 2: 
+        eta =np.array([[etaBasisTri[0],etaBasisTri[0]],
                           [etaBasisTri[2],etaBasisTri[0]],
                           [etaBasisTri[0],etaBasisTri[2]],
                           [etaBasisTri[1],etaBasisTri[0]],
                           [etaBasisTri[1],etaBasisTri[1]],
                           [etaBasisTri[0],etaBasisTri[1]]]) # 6-node second order triangle
-    elif eltype == "quad8": eta =np.array([[etaBasis[0],etaBasis[0]],
+    elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 8: #check
+        eta =np.array([[etaBasis[0],etaBasis[0]],
                            [etaBasis[2],etaBasis[0]],
                            [etaBasis[2],etaBasis[2]],
                            [etaBasis[0],etaBasis[2]],
@@ -67,7 +69,8 @@ def evalDiscLocCoord(eltype,alpha):
                            [etaBasis[2],etaBasis[1]],
                            [etaBasis[1],etaBasis[2]],
                            [etaBasis[0],etaBasis[1]]])   # 8-node second order quadrangle
-    elif eltype == "quad9": eta =np.array([[etaBasis[0],etaBasis[0]],
+    elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 9: 
+        eta =np.array([[etaBasis[0],etaBasis[0]],
                            [etaBasis[2],etaBasis[0]],
                            [etaBasis[2],etaBasis[2]],
                            [etaBasis[0],etaBasis[2]],

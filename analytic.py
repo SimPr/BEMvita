@@ -29,13 +29,13 @@ def planeWave1Dduct(conf,evalx):
     
     return p_analytic
 
-def pulsatingSphereSurf_abs(conf,R):
+def pulsatingSphereSurf_abs(conf):
     """
     according to Marburg/Kaltenbacher 2018
     gives same solution as pulsatingSphereRadiation for radii = R
     """
-    p_analytic_surf_abs = conf['rho']*conf['c']*conf['vBC']*conf['k']*R/np.sqrt(1+conf['k']**2*R**2)
-    print('Analytic solution for surface pressure: '+str(p_analytic_surf_abs)+' Pa')
+    p_analytic_surf_abs = conf['rho']*conf['c']*conf['vBC']*conf['k']*conf['radius']/np.sqrt(1+conf['k']**2*conf['radius']**2)
+    #print('Analytic solution for surface pressure: '+str(p_analytic_surf_abs)+' Pa')
     
     return p_analytic_surf_abs 
 
