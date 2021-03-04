@@ -26,7 +26,7 @@ def configSphere():
     intExt = -1 # 1/-1 for interior/exterior problem
     
     # integration properties
-    elementType =  'quadrilateral' # element type: line/triangular/quadrilateral
+    elementType =  'quadrilateral' # element type: triangular/quadrilateral
     polynomialOrder = 0  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
     numPhysNodes = 1 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
     
@@ -75,7 +75,7 @@ def configDuct():
     ## MAIN OPTIONS ##
     
     # model
-    testcase = 'ductTriMeshLin_wGroups.msh'
+    testcase = 'ductQuadMeshLin.msh'
     
     # field point sampling/analytic evaluation
     evalCoord, evalLocation,   = 0,'zMax'  # coordinate direction and unique position for analytic evaluation
@@ -84,16 +84,16 @@ def configDuct():
     intExt = 1 # 1/-1 for interior/exterior problem
     
     # integration properties
-    elementType =  'triangular' # element type: line/triangular/quadrilateral
+    elementType =  'quadrilateral' # element type: triangular/quadrilateral
     polynomialOrder = 1  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
-    numPhysNodes = 3 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
+    numPhysNodes = 4 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
     
     # frequencies 
     freqList = np.arange(100,120,50) # for various freq ranges: np.concatenate((np.arange(),np.arange()))
     
     # boundary conditions
-    #locationVeloBC, locationAdmBC = 'all', 'none' # domains for boundary conditions, chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
-    tagNameVeloBC, tagNameAdmBC = 'front', 'back' # name of geometrical element groups for BCs
+    locationVeloBC, locationAdmBC = 'xMin', 'xMax' # domains for boundary conditions, chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
+    #tagNameVeloBC, tagNameAdmBC = 'front', 'back' # name of geometrical element groups for BCs
     vBC = .001 # [m/s] structural velocity
     
     # material properties (air)
@@ -112,10 +112,10 @@ def configDuct():
             'discAlpha':alpha,
             'numPhysNodes':numPhysNodes,
             'freqList':freqList,
-            #'locationVeloBC':locationVeloBC, 
-            #'locationAdmBC':locationAdmBC,
-            'tagNameVeloBC':tagNameVeloBC,
-            'tagNameAdmBC':tagNameAdmBC,
+            'locationVeloBC':locationVeloBC, 
+            'locationAdmBC':locationAdmBC,
+            #'tagNameVeloBC':tagNameVeloBC,
+            #'tagNameAdmBC':tagNameAdmBC,
             'vBC':vBC,
             'c':c,
             'rho':rho}

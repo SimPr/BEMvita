@@ -288,6 +288,12 @@ $$
 
   - alternative: use spyder internal profiler
 
+- check speed improvement inside spyder 
+
+  `from mainDuct import BEM3D`
+
+  `%time BEM3D()`
+
 - speed up code...
 
   - by using numba (https://numba.pydata.org, https://www.youtube.com/watch?v=x58W9A2lnQc&t=622s)
@@ -296,29 +302,28 @@ $$
 
     - numba cannot handle dictionaries and list comprehension -> use if/elif/else and numpy arrays
     - first executation always takes longer due to precompilations
-    - check improvement with %time main()
     - from numba import jit, njit, vectorize
       - apply on shape/int functions
       - apply on functions for local coordinates
       - apply on kernel functions except integrations routines and matrix assembly
       - problem: compilation fails if input arrays are of different size (different number of GPs depending on element, if integration is done without loops)
-
-  - by avoiding loops:
-
-    - eliminate 1 gauss loop by calculating weights and GP coords as all combinations of 1D arrays (using np.meshgrid) + create function for GP generation
+    
+- by avoiding loops:
+  
+  - eliminate 1 gauss loop by calculating weights and GP coords as all combinations of 1D arrays (using np.meshgrid) + create function for GP generation
     - totally avoid loops in singular/regular integration by doing operations on arrays
       - int/shape/mapping functions cannot be compiled anymore due to changing input size
       - try/catch needs to be added to Ni/dNi to handle scalar input from read mesh routine and array input from integration routines
-
-  - by avoiding code execution where not necessary
-
-    - only perform singularity check if singularity not found yet
-
-  - speed improvement: 
-
-    benchmark: 
-
-    ```python
+  
+- by avoiding code execution where not necessary
+  
+  - only perform singularity check if singularity not found yet
+  
+- speed improvement: 
+  
+  benchmark: 
+  
+  ```python
     # main options
     testcase = 'ductQuadMeshLin.msh'
     eltype,radius =  'quad', 0.5
@@ -342,16 +347,17 @@ $$
     ...
     ```
     before using numba and avoiding GP loops:
-
-    CPU times: user 11min 15s, sys: 19.7 s, total: 11min 34s
-    Wall time: 11min 21s
-
-    after:
-
+  
+  CPU times: user 11min 15s, sys: 19.7 s, total: 11min 34s 
+    
+  Wall time: 11min 21s
+  
+  after:
+  
     CPU times: user 21.7 s, sys: 462 ms, total: 22.2 s
-    Wall time: 20.8 s
-
-    CPU time improvement x 31,5
+  Wall time: 20.8 s
+  
+    CPU use time improvement x 31.1
 
 - change mapping/int/shape function to be transposed and 2D 
 
@@ -387,6 +393,75 @@ $$
   - save by using scipy.io.savemat(name,var) or np.save(name,var)
   - load by using wd = np.load(exportName+".npy")
   - access numpy object by using wd.item()['...']
+  
+- speed up code by calculating isoparametric GP coordinates only once and not inside each element loop
+
+  - Benchmark: (colloc point prints und countSing/Reg commented out)
+
+  - ```python
+    # main options (rest in configurationData.py)
+    evaluateFieldPoints, fpGeometry = False, '....stl'
+    exportResults, saveResults, exportName = False, False, 'testDuct'
+    evaluateAnalytic = True
+    evaluateError, plotError = True, False
+    plotMesh = False
+    plotResults, constPlane = False, 2 # constant coordinate for 2D plots of 3D model
+    
+    ## MAIN OPTIONS ##
+    
+    # model
+    testcase = 'ductQuadMeshLin.msh'
+    
+    # field point sampling/analytic evaluation
+    evalCoord, evalLocation,   = 0,'zMax'  # coordinate direction and unique position for analytic evaluation
+      
+    # analysis type
+    intExt = 1 # 1/-1 for interior/exterior problem
+    
+    # integration properties
+    elementType =  'quadrilateral' # element type: triangular/quadrilateral
+    polynomialOrder = 1  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
+    numPhysNodes = 4 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
+    
+    # frequencies 
+    freqList = np.arange(100,120,50) # for various freq ranges: np.concatenate((np.arange(),np.arange()))
+    
+    # boundary conditions
+    locationVeloBC, locationAdmBC = 'xMin', 'xMax' # domains for boundary conditions, chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
+    #tagNameVeloBC, tagNameAdmBC = 'front', 'back' # name of geometrical element groups for BCs
+    vBC = .001 # [m/s] structural velocity
+    
+    # material properties (air)
+    c = 343. # [m/s] speed of sound
+    rho = 1.3 # [kg/m^3] density
+    ```
+
+  - before outsourcing GP calculation:
+
+    In [11]: from mainDuct import BEM3D
+
+    In [12]: %time BEM3D()
+    Calculation of acoustic pressure at physical nodes for 100 Hz started!
+    Calculation of acoustic pressure at physical nodes for 100 Hz successful!
+    Calculation of analytic solution for 100 Hz started!
+    Calculation of analytic solution for 100 Hz successful!
+    Absolute and relative L2 error: [0.00275667], [0.00618225]
+    CPU times: user 15.8 s, sys: 161 ms, total: 15.9 s
+    Wall time: 15.6 s
+
+  - after outsourcing GP calculation:
+
+    Calculation of acoustic pressure at physical nodes for 100 Hz started!
+    Calculation of acoustic pressure at physical nodes for 100 Hz successful!
+    Calculation of analytic solution for 100 Hz started!
+    Calculation of analytic solution for 100 Hz successful!
+    Absolute and relative L2 error: [0.00275667], [0.00618225]
+    CPU times: user 7.76 s, sys: 62 ms, total: 7.82 s
+    Wall time: 7.69 s
+
+  - CPU use time improvement x 2.03
+
+  
 
 ## To discuss:
 

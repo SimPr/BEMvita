@@ -128,6 +128,7 @@ def evalDecisionCriterion(nodesPerElem,coordElemNodes,coordCollocPoint):
 @njit 
 def numberOfGaussPoints(D):
     """
+    To do: handling for D <.05
     decide on number of Gauss points for integration on (non-sigular)
     boundary elements based on the relative distance D to the collocation
     point
@@ -135,23 +136,24 @@ def numberOfGaussPoints(D):
     #assert D >.05, 'Warning: Relative distance is too small. Please use a finer mesh.'
     
     if D > 20.:
-        ngp = 4
+        numGP_1D = 4
     elif 12.<D and D<=20.:
-        ngp = 6
+        numGP_1D = 6
     elif 7.<D and D<=12.:
-        ngp = 8
+        numGP_1D = 8
     elif 3.6<D and D<=7:
-        ngp = 10
+        numGP_1D = 10
     elif 1.2<D and D<=3.6:
-        ngp = 12
+        numGP_1D = 12
     elif .4<D and D<=1.2:
-        ngp = 24
+        numGP_1D = 24
     elif D<=.4: #.05<D and 
-        ngp = 36
-    return ngp
+        numGP_1D = 36
+    return numGP_1D
 
 def polynomTrafoGaussPoints(etaGP,eltype,idxRmin,D):
     """
+    Doesn't work propperly yet!
     3rd grade polynomial transformation of gauss point coordinates 
     according to Telles87 to condense GPs near singularity 
     """
@@ -190,32 +192,30 @@ def polynomTrafoGaussPoints(etaGP,eltype,idxRmin,D):
     return etaGP_trans,Jdet_trans
 
 
-def getRegularGaussianPoints(numNodPerEl,eltype,elCoord,cpCoord):
+def getAdaptiveTransformedGaussianPoints(numNodPerEl,eltype,elCoord,cpCoord,GP_dict):
     """
     determine appropiate number of gaussian points, calculate their local coordinates and integration weights, transform the coordinates.
     """
     relDist,idxRmin = evalDecisionCriterion(numNodPerEl,elCoord,cpCoord)
-    numGP = numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance   
-    GP1D,w1D = np.polynomial.legendre.leggauss(numGP) # get 1D local gauss point coordinates and weights on standard interval -1,1
-    etaGP = np.array(np.meshgrid(GP1D,GP1D)).T.reshape(-1,2) # matrix of local 2D gauss point coordinates as all combination of 1D coords
+    numGP_1D = numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance   
+    etaGP,weight,numGP_2D = GP_dict[numGP_1D].values() # get 2D local coordinates, weights and total number of gaussian points for adaptive numGP
     #etaGP_trans,Jdet_trans = polynomTrafoGaussPoints(etaGP,eltype,idxRmin,relDist) # Telles trafo doesn't work propperly 
-    w2D = np.array(np.meshgrid(w1D,w1D)).T.reshape(-1,2) # matrix of all weight combinations
-    weight = w2D[:,0]*w2D[:,1] # array of integration weights
-    
-    return etaGP,weight,np.ones(numGP**2)#etaGP_trans, Jdet_trans
 
-def getSingularGaussianPoints():
-    """
-    determine appropiate number of gaussian points, calculate their local coordinates and integration weights.
-    """
+    return etaGP,weight,np.ones(numGP_2D)#etaGP_trans, Jdet_trans
 
-    numGP = 36 # get number of gauss points depending on relative distance   
-    GP1D,w1D = np.polynomial.legendre.leggauss(numGP) # get 1D local gauss point coordinates and weights on standard interval -1,1
-    etaGP = np.array(np.meshgrid(GP1D,GP1D)).T.reshape(-1,2) # matrix of local 2D gauss point coordinates as all combination of 1D coords
-    w2D = np.array(np.meshgrid(w1D,w1D)).T.reshape(-1,2) # matrix of all weight combinations
-    weight = w2D[:,0]*w2D[:,1] # array of integration weights
+def getAllGaussianPoints():
     
-    return numGP**2,etaGP,weight
+    GP_dict = {}
+    
+    for numGP_1D in [4,6,8,10,12,24,36]:
+        GP1D,w1D = np.polynomial.legendre.leggauss(numGP_1D) # get 1D local gauss point coordinates and weights on standard interval -1,1
+        etaGP = np.array(np.meshgrid(GP1D,GP1D)).T.reshape(-1,2) # matrix of local 2D gauss point coordinates as all combination of 1D coords
+        w2D = np.array(np.meshgrid(w1D,w1D)).T.reshape(-1,2) # matrix of all weight combinations
+        weight = w2D[:,0]*w2D[:,1] # array of integration weights
+        
+        GP_dict[numGP_1D]={'etaGP':etaGP,'weight':weight,'numGP_2D':numGP_1D**2}
+    
+    return GP_dict
 
 def integrationRoutine(contMesh,conf,cpCoord,elCoord,etaGP,weightGP):
     """
@@ -262,14 +262,15 @@ def integrationRoutine(contMesh,conf,cpCoord,elCoord,etaGP,weightGP):
     return g_el,h_el,c_el
                    
 
-def regularIntegration(contMesh,conf,cpCoord,el):
+def regularIntegration(contMesh,conf,cpCoord,el,GP_dict):
     """
     regular integration routine to evaluate system matrices 
     of isentropic collocation BEM
     """
     elindices = contMesh['elements'][el,:] # cont node ids of the current element
     elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
-    etaGP,weightGP,Jdet_GPtrafo = getRegularGaussianPoints(contMesh['numNodPerEl'],contMesh['elType'],elCoord,cpCoord)
+    
+    etaGP,weightGP,Jdet_GPtrafo = getAdaptiveTransformedGaussianPoints(contMesh['numNodPerEl'],contMesh['elType'],elCoord,cpCoord,GP_dict)
             
     g_el_GP,h_el_GP,c_el_GP = integrationRoutine(contMesh,conf,cpCoord,elCoord,etaGP,weightGP)
     
@@ -283,7 +284,7 @@ def regularIntegration(contMesh,conf,cpCoord,el):
     return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el)
     
     
-def singularIntegration(contMesh,conf,cpCoord,el,DOF):
+def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
     """
     singular integration routine to evaluate system matrices 
     of isentropic collocation BEM
@@ -294,12 +295,13 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF):
         
     elindices = contMesh['elements'][el,:] # cont node ids of the current element
     elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
-    numGP,etaGP,weightGP = getSingularGaussianPoints()
+      
+    etaGP,weightGP,numGP_2D = singGP_dict.values() # get 2D local coordinates, weights and total number of gaussian points for fix singNumGP 
     
     # initialize
-    g_el = np.zeros((numGP,conf['numPhysNodes']),dtype=complex)
-    h_el = np.zeros((numGP,conf['numPhysNodes']),dtype=complex)
-    c_el = np.zeros((numGP,),dtype=float)
+    g_el = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
+    h_el = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
+    c_el = np.zeros((numGP_2D,),dtype=float)
     numTri = 4 # number triangles on (quadrilaterial) element
 
     for tri in range(numTri): # triangle loop
@@ -323,13 +325,15 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
     """
         
     sk = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
+    GP_dict = getAllGaussianPoints()
+    singNumGP_1D = 36 # 1D integration order for singular integration
     
     ## INITIALIZE ##
     G = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential
     H = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential
     c0 = np.zeros((1,numCollocFieldPoints),dtype=float) # intialize integral free term for every cp
-    countSing = 0 # counter to check total number of regular/singular integrations
-    countReg = 0
+    #countSing = 0 # counter to check total number of regular/singular integrations
+    #countReg = 0
 
     ## MATRIX ASSEMBLY ##
     for pte in range(numCollocFieldPoints): # collocation/field point loop
@@ -344,15 +348,15 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
             if performSing and singularityFound == False: isSingular,DOF = singularityCheck(discMesh['elements'][el,:],pte) # for field point analysis only regular integration
             else: isSingular = False
                     
-            # ... choose then the relevant integration technique *tbd: near singularity treatment)
+            # ... choose then the relevant integration technique (tbd: near singularity treatment)
             if isSingular:
-                # singular integration via polar coordinate transformation
-                g_el,h_el,c_el = singularIntegration(contMesh,conf,pCoord,el,DOF)
-                countSing += 1
+                # singular integration via polar coordinate transformation with fix GP number
+                g_el,h_el,c_el = singularIntegration(contMesh,conf,pCoord,el,DOF,GP_dict[singNumGP_1D])
+                #countSing += 1
             else:
-                # regular Gauss integration
-                g_el,h_el,c_el = regularIntegration(contMesh,conf,pCoord,el)
-                countReg += 1
+                # regular Gauss integration with adaptive GP number
+                g_el,h_el,c_el = regularIntegration(contMesh,conf,pCoord,el,GP_dict)
+                #countReg += 1
             
             # fill matrices with element vectors
             G[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = sk*g_el
@@ -360,10 +364,10 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
             c0[0,pte] += c_el # sum up integral free term for every cp over all elements (=1/0/0.5 inside domain/outside domain/on boundary)
             
         if conf['intExt'] == -1: c0[0,pte] = 1+c0[0,pte] # complementary for exterior problems
-        outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
-        print(outputMsgC0) # output message to check singularity
+        #outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
+        #print(outputMsgC0) # output message to check singularity
     
-    print("Performed singular integrations:", countSing)   
-    print("Performed regular integrations:", countReg)
+    #print("Performed singular integrations:", countSing)   
+    #print("Performed regular integrations:", countReg)
     
     return G,H,c0 #,countSing,countReg

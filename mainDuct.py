@@ -38,12 +38,12 @@ def BEM3D():
 ##### PREPROCESSING ###########################################################
     
     # main options (rest in configurationData.py)
-    evaluateFieldPoints, fpGeometry = True, 'ductIntTriMesh_yPlane.stl' # optionally use additional mesh file as field points
-    exportResults, saveResults, exportName = True, True, 'testDuct'
+    evaluateFieldPoints, fpGeometry = False, 'ductIntTriMesh_yPlane.stl' # optionally use additional mesh file as field points
+    exportResults, saveResults, exportName = False, False, 'testDuct'
     evaluateAnalytic = True
-    evaluateError, plotError = True, True
-    plotMesh = True
-    plotResults, constPlane = True, 1 # constant coordinate for 2D plots of 3D model
+    evaluateError, plotError = True, False
+    plotMesh = False
+    plotResults, constPlane = False, 2 # constant coordinate for 2D plots of 3D model
   
     # load frequency independend configuration data
     conf = configDuct()
@@ -55,8 +55,8 @@ def BEM3D():
     discMesh = discMeshConversion(contMesh,conf) # returns dic
          
     # get indices for boundary conditions
-    #veloIdx,admIdx = getCartesianBoundaryIndices(conf['locationVeloBC'],conf['locationAdmBC'],discMesh['nodes'])
-    veloIdx,admIdx = getTaggedBoundaryIndices(conf['tagNameVeloBC'],conf['tagNameAdmBC'],discMesh)
+    veloIdx,admIdx = getCartesianBoundaryIndices(conf['locationVeloBC'],conf['locationAdmBC'],discMesh['nodes'])
+    #veloIdx,admIdx = getTaggedBoundaryIndices(conf['tagNameVeloBC'],conf['tagNameAdmBC'],discMesh)
     
     # get 1D coords and node Ids in direction evalCoord, which are unique in plane evalLocation (required for field point/analytic/plotting/error)
     evalCoords,evalIdx,numAnPts = getUnique1DIndices (conf['evalCoord'],conf['evalLocation'],discMesh['nodes']) 
@@ -199,12 +199,12 @@ def BEM3D():
         #p_fp_array = -np.conjugate(p_fp_array)
         
         # plotting calls
-        coordPlotFP(conf,FPcoord.T,constPlane)
+        #coordPlotFP(conf,FPcoord.T,constPlane)
         #valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,constPlane)
         #linePlotDuct(conf,evalCoords,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
         linePlotDuct(conf,evalCoords,evalIdx,0,p_array,p_analytic_array,0)
         contourPlotDuct(conf,f,evalCoords,evalIdx,20,p_array,discMesh['nodes'])
-        triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,constPlane,-45)
+        #triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,constPlane,-45)
         #gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
         #contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         #contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array)
@@ -214,7 +214,7 @@ def BEM3D():
         
 ##### POSTPROCESSING: EXPORT ##################################################
     
-    wd_dict = {"G": G, "H": H, "Y": Y, "vs": vs, "conf": conf,"p": p_array,"p_analytic":p_analytic_array,"p_fp":p_fp_array,"eps":eps,"epsRel":epsRel}
+    #wd_dict = {"G": G, "H": H, "Y": Y, "vs": vs, "conf": conf,"p": p_array,"p_analytic":p_analytic_array,"p_fp":p_fp_array,"eps":eps,"epsRel":epsRel}
    
     if saveResults:    
         #np.save(exportName+".npy", wd_dict)
@@ -229,7 +229,7 @@ def BEM3D():
         vtkExport_discGeometry(discMesh,conf) # export coordinates of discontinous geometry
         vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx) # export values and coordinates of boundary conditions    
         
-    return wd_dict
+    return #wd_dict
         
 ##### SYSTEM CALL #############################################################
 
