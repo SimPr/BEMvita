@@ -231,11 +231,12 @@ def BEM3D():
         
     return wd_dict
         
+##### SYSTEM CALL #############################################################
 
 if __name__ == "__main__": # root process to call from terminal with arguments 
     import sys
-    import cProfile
-    #testcase = sys.argv[1] # if BEM3D() required testcase as argument
-    #BEM3D(testcase)
-    #cProfile.run("BEM3D()",filename='BEMpyStats2') # to profile speed of code  
+    #import cProfile
     BEM3D()
+    #testcase = sys.argv[1] # if testcase should be given to BEM3D() as argument
+    #BEM3D(testcase)
+    #cProfile.run("BEM3D()",filename='BEMpyStats.prof') # to profile speed of code (visualize with conda snakeviz or pip tuna)

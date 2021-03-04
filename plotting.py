@@ -12,9 +12,10 @@ from mpl_toolkits.mplot3d import Axes3D
 from matplotlib import cm
 import plotinpy as pnp
 
-#import seaborn as sns
-
-#matplotlib.rcParams['figure.dpi'] = 200    
+# import seaborn as sns
+# matplotlib.rcParams['figure.dpi'] = 200
+# print("Matplotlib backend: ", pyplot.get_backend()) # possible backends: MacOSX Qt5Agg Gtk3Agg TkAgg WxAgg Agg Qt5Cairo GTK3Cairo TkCairo WxCairo Cairo
+# pyplot.switch_backend('TkAgg')   
     
 
 def linePlotDuct(conf,evalx,idx,FPcoord,p_array,p_analytic_array,p_fp_array):
