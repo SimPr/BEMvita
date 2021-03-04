@@ -125,11 +125,11 @@ def configDuct():
 def getDiscAlpha(polynomialOrder,elementType):
     # alpha: distance to element edge for optimal positions of pressure nodes (only valid for pure Neumann prob, tbd: freq dependent alpha)
     if polynomialOrder == 0 and elementType == "triangular":
-        alpha = 0.333
+        alpha = 1./3
     elif polynomialOrder == 0 and elementType == "quadrilateral":
         alpha = 1.0
     elif polynomialOrder == 1 and elementType == "triangular":
-        alpha = 0.333/2 # optimal position on tri isoparametric element in zeros of lin. lagrangian polynomials
+        alpha = 1./6 # optimal position on tri isoparametric element in zeros of lin. lagrangian polynomials
     elif polynomialOrder == 1 and elementType == "quadrilateral":
         alpha = 0.4226 # optimal position on quad isoparametric element in zeros of lin. lagrangian polynomials
     elif polynomialOrder == 2 and elementType == "triangular":

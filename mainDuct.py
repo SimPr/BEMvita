@@ -38,12 +38,12 @@ def BEM3D():
 ##### PREPROCESSING ###########################################################
     
     # main options (rest in configurationData.py)
-    evaluateFieldPoints, fpGeometry = False, 'ductIntTriMesh_yPlane.stl' # optionally use additional mesh file as field points
+    evaluateFieldPoints, fpGeometry = True, 'ductIntTriMesh_yPlane.stl' # optionally use additional mesh file as field points
     exportResults, saveResults, exportName = False, False, 'testDuct'
     evaluateAnalytic = True
     evaluateError, plotError = True, False
     plotMesh = False
-    plotResults, constPlane = False, 2 # constant coordinate for 2D plots of 3D model
+    plotResults, constPlane = True, 2 # constant coordinate for 2D plots of 3D model
   
     # load frequency independend configuration data
     conf = configDuct()
@@ -106,7 +106,7 @@ def BEM3D():
         #numFP, FPcoord = 4,np.array([0+0.01,0+0.01,0+0.01,1-0.01,0+0.01,0+0.01,2-0.01,0+0.01,0+0.01,3.4-0.01,0+0.01,0+0.01]).reshape(-1,3)
         
         # sampled cartesian field point line/grid
-        #numFP, FPcoord = createCartesianFieldPointLine(evalCoords,conf['evalCoord'],discMesh['nodes']) # same 1D coords as analytical, remaining dimensions middle position
+        numFP, FPcoord = createCartesianFieldPointLine(evalCoords,conf['evalCoord'],discMesh['nodes']) # same 1D coords as analytical, remaining dimensions middle position
         #numFP, FPcoord = createCartesianFieldPointGrid(conf,discMesh['nodes']) # default zero plane: z
         
         # use nodes of continous mesh or it prior calculated center nodes as field points
@@ -114,9 +114,9 @@ def BEM3D():
         #numFP, FPcoord = contMesh['numElements'],contMesh['elcenterpoint'] # use continous element center points as fieldpoints to visualize boundary solution
         
         # load extra mesh file for field points
-        fpMesh = readMesh(fpGeometry,conf['intExt'])
-        fpMesh = transformIntoSameOrigin(fpMesh,contMesh)
-        numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
+        #fpMesh = readMesh(fpGeometry,conf['intExt'])
+        #fpMesh = transformIntoSameOrigin(fpMesh,contMesh)
+        #numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
         
         # initialize solution array
         p_fp_array = np.zeros((numFP,len(conf['freqList'])),dtype=complex)
@@ -201,11 +201,11 @@ def BEM3D():
         # plotting calls
         #coordPlotFP(conf,FPcoord.T,constPlane)
         #valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,constPlane)
-        #linePlotDuct(conf,evalCoords,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
-        linePlotDuct(conf,evalCoords,evalIdx,0,p_array,p_analytic_array,0)
+        linePlotDuct(conf,evalCoords,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
+        #linePlotDuct(conf,evalCoords,evalIdx,0,p_array,p_analytic_array,0)
         contourPlotDuct(conf,f,evalCoords,evalIdx,20,p_array,discMesh['nodes'])
         #triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,constPlane,-45)
-        #gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
+        gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
         #contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         #contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         #singleValueFreqPlot(conf['freqList'][:,None],np.mean(np.absolute(p_array), axis=0)[:,None],p_analytic_array)

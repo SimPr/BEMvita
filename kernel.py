@@ -201,9 +201,12 @@ def getAdaptiveTransformedGaussianPoints(numNodPerEl,eltype,elCoord,cpCoord,GP_d
     etaGP,weight,numGP_2D = GP_dict[numGP_1D].values() # get 2D local coordinates, weights and total number of gaussian points for adaptive numGP
     #etaGP_trans,Jdet_trans = polynomTrafoGaussPoints(etaGP,eltype,idxRmin,relDist) # Telles trafo doesn't work propperly 
 
-    return etaGP,weight,np.ones(numGP_2D)#etaGP_trans, Jdet_trans
+    return weight,numGP_1D,np.ones(numGP_2D)#etaGP_trans, Jdet_trans
 
 def getAllGaussianPoints():
+    """
+    calculate local coordinates and integration weights for all possible gauss integration orders
+    """
     
     GP_dict = {}
     
@@ -217,21 +220,46 @@ def getAllGaussianPoints():
     
     return GP_dict
 
-def integrationRoutine(contMesh,conf,cpCoord,elCoord,etaGP,weightGP):
+def getAllShapeIntFunctions(conf,elType,GP_dict):
+    """
+    calculate shape function, interpolation function and shape function derivative (jacobian)
+    for all possible gauss integration orders
+    """
+    
+    shapeInt_dict = {}
+    valList = list(GP_dict.values())
+    numGP_keys = list(GP_dict.keys())
+    etaGPs = [valList[idx]['etaGP'] for idx in range(len(valList))]
+     
+    for etaGP,numGP_key in zip(etaGPs,numGP_keys):
+        
+        #if np.array(GP_dict[numGP_key]['etaGP'] == etaGP).all(): print("passt fuer ",numGP_key)
+    
+        if conf['elementType'] == 'triangular':
+            # mapping of gaussian quad coordinates from singular/regularIntegration() 
+            # onto triangle (according to geometry nodes) for further integration
+            # shape function derivate (dNi()) and jacobian change due to coordinate transformation
+            shapeFuncDeriv = dNi_MappedTri(elType, etaGP) # shape function derivative for jacobian        
+            etaGP = mappingQuadTri(etaGP) # overwrite eta with local quad gauss point coordinates mapped onto triangle element
+        else:              
+            shapeFuncDeriv = dNi(elType, etaGP)
+        #if np.array(GP_dict[numGP_key]['etaGP'] == etaGP).all(): print("passt immernoch fuer ",numGP_key)  
+        # shape function
+        shapeFunc = Ni(elType, etaGP)
+        
+        # interpolation function 
+        intFunc = NiDisc(conf['elementType'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaGP) 
+        
+        shapeInt_dict[numGP_key]={'shapeFunc':shapeFunc,'intFunc':intFunc,'shapeFuncDeriv':shapeFuncDeriv}
+        
+    return shapeInt_dict
+    
+
+def integrationRoutine(conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv):
     """
     integration kernel for singular and regular integration
     """
-    
-    if conf['elementType'] == 'triangular':
-        # mapping of gaussian quad coordinates from singular/regularIntegration() 
-        # onto triangle (according to geometry nodes) for further integration
-        # shape function derivate (dNi()) and jacobian change due to coordinate transformation
-        shapeFuncDeriv = dNi_MappedTri(contMesh['elType'], etaGP) # shape function derivative for jacobian        
-        etaGP = mappingQuadTri(etaGP) # overwrite eta with local quad gauss point coordinates mapped onto triangle element
-    else:              
-        shapeFuncDeriv = dNi(contMesh['elType'], etaGP)
-        
-    shapeFunc = Ni(contMesh['elType'], etaGP) # shape function  
+      
     GPcoord = np.matmul(shapeFunc,elCoord) # discontinous nodal coordinates of the mapped element
      
     # determinante (Wu p. 53)
@@ -249,9 +277,6 @@ def integrationRoutine(contMesh,conf,cpCoord,elCoord,etaGP,weightGP):
     G = 1/(4*np.pi)*np.exp(1j*conf['k']*r)/r
     G_gradnGP = G*(1j*conf['k']-1/r)*r_gradnGP
     
-    # interpolation function 
-    intFunc = NiDisc(conf['elementType'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaGP) 
-    
     # element matrices
     g_el = G[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
     h_el = G_gradnGP[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
@@ -262,7 +287,7 @@ def integrationRoutine(contMesh,conf,cpCoord,elCoord,etaGP,weightGP):
     return g_el,h_el,c_el
                    
 
-def regularIntegration(contMesh,conf,cpCoord,el,GP_dict):
+def regularIntegration(contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict):
     """
     regular integration routine to evaluate system matrices 
     of isentropic collocation BEM
@@ -270,9 +295,13 @@ def regularIntegration(contMesh,conf,cpCoord,el,GP_dict):
     elindices = contMesh['elements'][el,:] # cont node ids of the current element
     elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
     
-    etaGP,weightGP,Jdet_GPtrafo = getAdaptiveTransformedGaussianPoints(contMesh['numNodPerEl'],contMesh['elType'],elCoord,cpCoord,GP_dict)
-            
-    g_el_GP,h_el_GP,c_el_GP = integrationRoutine(contMesh,conf,cpCoord,elCoord,etaGP,weightGP)
+    # get 2D polynomial transformed local coordinates, weights and total number of gaussian points (number depending on colloc source point distance)
+    weightGP,numGP_1D,Jdet_GPtrafo = getAdaptiveTransformedGaussianPoints(contMesh['numNodPerEl'],contMesh['elType'],elCoord,cpCoord,GP_dict)
+    
+    # get shape functions, interpolation functions and shape functions derivate depending on adaptive GP number      
+    shapeFunc,intFunc,shapeFuncDeriv = shapeInt_dict[numGP_1D].values()
+    
+    g_el_GP,h_el_GP,c_el_GP = integrationRoutine(conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
     
     # element matrices
     g_el = g_el_GP*Jdet_GPtrafo[:,None]
@@ -308,7 +337,19 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
             
             etaTri,JdetTri = polarTrafoTri(etaCP_sing,etaGP,tri) # polar transformation on triangle elements  
         
-            g_el_Tri,h_el_Tri,c_el_Tri = integrationRoutine(contMesh,conf,cpCoord,elCoord,etaTri,weightGP) 
+            if conf['elementType'] == 'triangular':
+                shapeFuncDeriv = dNi_MappedTri(contMesh['elType'], etaTri) # shape function derivative for jacobian        
+                etaTri = mappingQuadTri(etaTri) # overwrite eta with local quad gauss point coordinates mapped onto triangle element
+            else:              
+                shapeFuncDeriv = dNi(contMesh['elType'], etaTri)
+            
+            # shape function
+            shapeFunc = Ni(contMesh['elType'], etaTri)
+            
+            # interpolation function 
+            intFunc = NiDisc(conf['elementType'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaTri)
+                
+            g_el_Tri,h_el_Tri,c_el_Tri = integrationRoutine(conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv) 
 
             # element matrices
             g_el += g_el_Tri*JdetTri[:,None]
@@ -325,7 +366,8 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
     """
         
     sk = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
-    GP_dict = getAllGaussianPoints()
+    GP_dict = getAllGaussianPoints() # 
+    shapeInt_dict = getAllShapeIntFunctions(conf,contMesh['elType'],GP_dict)
     singNumGP_1D = 36 # 1D integration order for singular integration
     
     ## INITIALIZE ##
@@ -355,7 +397,7 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
                 #countSing += 1
             else:
                 # regular Gauss integration with adaptive GP number
-                g_el,h_el,c_el = regularIntegration(contMesh,conf,pCoord,el,GP_dict)
+                g_el,h_el,c_el = regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict)
                 #countReg += 1
             
             # fill matrices with element vectors
@@ -364,8 +406,8 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
             c0[0,pte] += c_el # sum up integral free term for every cp over all elements (=1/0/0.5 inside domain/outside domain/on boundary)
             
         if conf['intExt'] == -1: c0[0,pte] = 1+c0[0,pte] # complementary for exterior problems
-        #outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
-        #print(outputMsgC0) # output message to check singularity
+        outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
+        print(outputMsgC0) # output message to check singularity
     
     #print("Performed singular integrations:", countSing)   
     #print("Performed regular integrations:", countReg)

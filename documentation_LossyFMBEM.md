@@ -307,7 +307,7 @@ $$
       - apply on functions for local coordinates
       - apply on kernel functions except integrations routines and matrix assembly
       - problem: compilation fails if input arrays are of different size (different number of GPs depending on element, if integration is done without loops)
-    
+  
 - by avoiding loops:
   
   - eliminate 1 gauss loop by calculating weights and GP coords as all combinations of 1D arrays (using np.meshgrid) + create function for GP generation
@@ -345,19 +345,19 @@ $$
     contourPlotDuct(conf,f,evalCoord,evalIdx,20,p_array,discMesh['nodes'])
     #gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
     ...
-    ```
-    before using numba and avoiding GP loops:
+  ```
+   before using numba and avoiding GP loops:
   
   CPU times: user 11min 15s, sys: 19.7 s, total: 11min 34s 
-    
+  
   Wall time: 11min 21s
   
   after:
   
-    CPU times: user 21.7 s, sys: 462 ms, total: 22.2 s
+  CPU times: user 21.7 s, sys: 462 ms, total: 22.2 s
   Wall time: 20.8 s
   
-    CPU use time improvement x 31.1
+  Wall time improvement x 32,74
 
 - change mapping/int/shape function to be transposed and 2D 
 
@@ -394,9 +394,9 @@ $$
   - load by using wd = np.load(exportName+".npy")
   - access numpy object by using wd.item()['...']
   
-- speed up code by calculating isoparametric GP coordinates only once and not inside each element loop
+- speed up code 
 
-  - Benchmark: (colloc point prints und countSing/Reg commented out)
+  Benchmark: (colloc point prints und countSing/Reg commented out)
 
   - ```python
     # main options (rest in configurationData.py)
@@ -436,7 +436,9 @@ $$
     rho = 1.3 # [kg/m^3] density
     ```
 
-  - before outsourcing GP calculation:
+  - by calculating isoparametric GP coordinates only once and not inside each element loop:
+
+    before:
 
     In [11]: from mainDuct import BEM3D
 
@@ -449,7 +451,7 @@ $$
     CPU times: user 15.8 s, sys: 161 ms, total: 15.9 s
     Wall time: 15.6 s
 
-  - after outsourcing GP calculation:
+    after:
 
     Calculation of acoustic pressure at physical nodes for 100 Hz started!
     Calculation of acoustic pressure at physical nodes for 100 Hz successful!
@@ -459,9 +461,22 @@ $$
     CPU times: user 7.76 s, sys: 62 ms, total: 7.82 s
     Wall time: 7.69 s
 
-  - CPU use time improvement x 2.03
+    Wall time improvement x 2.03
 
-  
+  - by precalculation of shape / int / shape deriv functions for regular integration
+
+    after:
+
+    Calculation of acoustic pressure at physical nodes for 100 Hz started!
+    Calculation of acoustic pressure at physical nodes for 100 Hz successful!
+    Calculation of analytic solution for 100 Hz started!
+    Calculation of analytic solution for 100 Hz successful!
+    Absolute and relative L2 error: [0.00275667], [0.00618225]
+    CPU times: user 5.73 s, sys: 0 ns, total: 5.73 s
+    Wall time: 5.63 s
+
+    Wall time improvement x 1.37
+
 
 ## To discuss:
 
