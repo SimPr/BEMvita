@@ -53,7 +53,9 @@ def readMesh(file,intExt):
     
     # initalize normal vec matrizes
     elnodalnormals = np.zeros((numNodPerEl, 3, numElements),dtype=float) # elementwise nodal normals
-
+    elnodalt1 = np.zeros((numNodPerEl, 3, numElements),dtype=float) # elementwise nodal tangential 1
+    elnodalt2 = np.zeros((numNodPerEl, 3, numElements),dtype=float) # elementwise nodal tangential 2
+    
     for el in range(numElements): # element loop
         
         # extract nodal coordinates
@@ -75,6 +77,8 @@ def readMesh(file,intExt):
 
             # assemble
             elnodalnormals[nd, :, el] = nvec
+            elnodalt1[nd, :, el] = tvec1
+            elnodalt2[nd, :, el] = tvec2
         
     contMesh = {'nodes':nodes,
             'elements':elements,
@@ -85,7 +89,9 @@ def readMesh(file,intExt):
             'numNodPerEl':numNodPerEl,
             'elType':elTypes[0],
             'elcenterpoint':elcenterpoint, # only required for mesh plotting
-            'elnodalnvec':elnodalnormals       
+            'elnodalnvec':elnodalnormals,   
+            'elnodalt1' :elnodalt1,
+            'elnodalt2' :elnodalt2
            }
     
     return contMesh
@@ -106,13 +112,17 @@ def discMeshConversion(contMesh,conf):
     nodeTags = np.zeros(numNodes, dtype=int)
     elements = np.zeros((numElements, numNodPerEl),dtype=float)
     nodalnvec = np.zeros((numNodes,3),dtype=float)
+    nodalt1vec = np.zeros((numNodes,3),dtype=float)
+    nodalt2vec = np.zeros((numNodes,3),dtype=float)
 
     for el in range(contMesh['numElements']): # element loop
 
         # extract nodal information on physical continous mesh
         elindices = contMesh['elements'][el,:] # cont node ids of the current element
         elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
-        nvecCont = contMesh['elnodalnvec'][:,:,el] # nodal normal vectors
+        nvecCont = contMesh['elnodalnvec'][:,:,el]# nodal normal vectors
+        t1vecCont = contMesh['elnodalt1'][:,:,el] # nodal tangential1 vectors
+        t2vecCont = contMesh['elnodalt2'][:,:,el] # nodal tangential2 vectors
         elements[el,:] = range(numNodPerEl*el,numNodPerEl*(el+1)) # new sortet node ids for disc mesh
         nodeTags[elements[el,:].astype(int)] = contMesh['elementTags'][el] # tag according to physical group element belongs to
         
@@ -121,11 +131,14 @@ def discMeshConversion(contMesh,conf):
 
         # Get mapped local coordinate system in discontinous nodes        
         nvec = np.matmul(shapeFunc,nvecCont) # discontinous nodal normal vectors of the mapped element
-
+        tvec1 = np.matmul(shapeFunc,t1vecCont) #discontinous tangential1 vector of the mapped element
+        tvec2 = np.matmul(shapeFunc,t2vecCont) #discontinous tangential1 vector of the mapped element
         # fill matrices
         nodes[numNodPerEl*el:numNodPerEl*(el+1),:] = discCoord[:,0,:]
         nodalnvec[numNodPerEl*el:numNodPerEl*(el+1),:] = nvec[:,0,:]
-                                                                   
+        nodalt1vec[numNodPerEl*el:numNodPerEl*(el+1),:] = tvec1[:,0,:]
+        nodalt2vec[numNodPerEl*el:numNodPerEl*(el+1),:] = tvec2[:,0,:]
+                                         
     discMesh = {'nodes':nodes,
         'nodeTags':nodeTags,
         'groupTags':contMesh['groupTags'], # tag for physical groups do not change
@@ -133,7 +146,9 @@ def discMeshConversion(contMesh,conf):
         'numNodes':numNodes,
         'numElements':numElements,
         'numNodPerEl':numNodPerEl,
-        'nodalnvec':nodalnvec        
+        'nodalnvec':nodalnvec,
+        'nodalt1vec':nodalt1vec,
+        'nodalt2vec':nodalt2vec
        }
                                                                     
     return discMesh
