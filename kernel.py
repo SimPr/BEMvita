@@ -270,6 +270,8 @@ def integrationRoutine(conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFunc
     Jdet = np.linalg.norm(nvec,axis=1)
     nvec_unit = nvec/Jdet[:,None]*conf['intExt'] # unit normal vector
  
+    print(J)
+    
     # Green's function (fundamental solution)
     r_vec = GPcoord[:,0,:]-cpCoord
     r = np.linalg.norm(r_vec,axis=1)

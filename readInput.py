@@ -93,6 +93,7 @@ def readMesh(file,intExt):
             'elnodalt1' :elnodalt1,
             'elnodalt2' :elnodalt2
            }
+    print(contMesh['elType'])
     
     return contMesh
 
@@ -150,5 +151,6 @@ def discMeshConversion(contMesh,conf):
         'nodalt1vec':nodalt1vec,
         'nodalt2vec':nodalt2vec
        }
+    print(discMesh['nodalnvec'],discMesh['nodalt1vec'],discMesh['nodalt2vec'] )
                                                                     
     return discMesh

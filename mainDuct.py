@@ -53,7 +53,7 @@ def BEM3D():
     
     # convert to discontinous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf) # returns dic
-         
+    print('haha')     
     # get indices for boundary conditions
     veloIdx,admIdx = getCartesianBoundaryIndices(conf['locationVeloBC'],conf['locationAdmBC'],discMesh['nodes'])
     #veloIdx,admIdx = getTaggedBoundaryIndices(conf['tagNameVeloBC'],conf['tagNameAdmBC'],discMesh)
@@ -77,6 +77,9 @@ def BEM3D():
         G,H,C0 = matrixAssembly(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],True)
         H += np.diag(C0[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
         
+        #shape function derivative in tangential component 
+        #normal and tangential vectors in cartesian 
+      
         # initialize Robin boundary condition 
         vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
         Y = np.zeros((1,discMesh['numNodes']),dtype=float)

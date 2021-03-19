@@ -6,7 +6,7 @@ Created on Wed Apr 15 12:02:50 2020
 @author: Simone Preuss <simone.preuss@tum.de>
 """
 import numpy as np
-import math
+import cmath
 
 def configSphere():
     """
@@ -76,7 +76,8 @@ def configDuct():
     ## MAIN OPTIONS ##
     
     # model
-    testcase = 'ductQuadMeshLin.msh'
+    # Tri = triangular mesh/ quad = quadrilateral mesh 
+    testcase = 'ductTriMeshLin.msh'
     
     # field point sampling/analytic evaluation
     evalCoord, evalLocation,   = 0,'zMax'  # coordinate direction and unique position for analytic evaluation
@@ -85,12 +86,12 @@ def configDuct():
     intExt = 1 # 1/-1 for interior/exterior problem
     
     # integration properties
-    elementType =  'quadrilateral' # element type: triangular/quadrilateral
-    polynomialOrder = 1  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
-    numPhysNodes = 4 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
+    elementType =  'triangular' # element type: triangular/quadrilateral
+    polynomialOrder = 1 # order for pressure approximation: 0/1/2 for constant/linear/quadratic
+    numPhysNodes = 3# number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
     
-    # frequencies 
-    freqList = np.arange(100,120,50) # for various freq ranges: np.concatenate((np.arange(),np.arange()))
+    # frequencies (start,end,step)
+    freqList = np.arange(100,120,10) # for various freq ranges: np.concatenate((np.arange(),np.arange()))
     
     # boundary conditions
     locationVeloBC, locationAdmBC = 'xMin', 'xMax' # domains for boundary conditions, chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
@@ -100,13 +101,14 @@ def configDuct():
     # material properties (air)
     c = 343. # [m/s] speed of sound
     rho = 1.3 # [kg/m^3] density
-    eta_air = 1.5*10^-5# [kg/m*s]bulk viscosity
-    mu_air = 1.73*10^-5 # [kg/m.s] viscosity 
+    eta_air = 0.000015# [kg/m*s]bulk viscosity
+    mu_air = 0.0000173 # [kg/m.s] viscosity 
     c_p = 1.006# [KJ/kg.K] specific heat at constant pressure 
     c_v = 0.718 # [KJ/kg.K] specific heat at constant volumn
     gamma = c_p/c_v # ratio between specific heat constant 
     lambha = 0.0024 # [W/m .K] thermal conductivity 
     #beta = #the increase in pressure per unit increase in temperature at constant density
+    
     #characteristic length
     l_v = (eta_air+(mu_air*4/3))/(rho*c) #viscous characteristic length 
     l_h = lambha/(rho*c*c_p) #thermal characteristic length 
@@ -135,6 +137,7 @@ def configDuct():
             'gamma':gamma,
             #'beta':beta,
             'mu_air':mu_air}
+    print(conf['elementType'])
     
     return conf
 
@@ -169,16 +172,16 @@ def freqDependConfig(conf,curFreq):
     conf['YBC'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance
   
     #acoustic, thermal and viscous wave number 
-    conf['k_a'] = math.sqrt((conf['k']^2)/(1+((1j*conf['k'])*(conf['l_v'] +(conf['l_h']*(conf['gamma']-1))))-(conf['k']^2*conf['l_h']*(conf['l_h']-conf['l_v'])))) # acoustic wavenumber 
-    conf['k_h'] = math.sqrt((-1j*conf['k'])/(conf['l_h']*(1-((1j*conf['k']*(conf['gamma']-1))*(conf['l_h']-conf['l_v']))))) # thermal wavenumber            
-    conf['k_v'] = math.sqrt((-1j*conf['rho']*conf['omega'])/(conf['mu_air'])) # viscous wavenumber
+    conf['k_a'] = cmath.sqrt((conf['k']**2)/(1+((1j*conf['k'])*(conf['l_v'] +(conf['l_h']*(conf['gamma']-1))))-(conf['k']**2*conf['l_h']*(conf['l_h']-conf['l_v'])))) # acoustic wavenumber 
+    conf['k_h'] = cmath.sqrt((-1j*conf['k'])/(conf['l_h']*(1-((1j*conf['k']*(conf['gamma']-1))*(conf['l_h']-conf['l_v']))))) # thermal wavenumber            
+    conf['k_v'] = cmath.sqrt((-1j*conf['rho']*conf['omega'])/(conf['mu_air'])) # viscous wavenumber
     
     
     #Frequency-dependent constant relate pressure and temp. fluctuations
-   # conf['tau_a'] = ((conf['gamma']-1)/(conf['beta']*conf['gamma']))*(1/(1-(1j*(conf['c']/conf'omega')*conf['l_h']*conf['k_a']^2)))
-   # conf['tau_h'] = ((conf['gamma']-1)/(conf['beta']*conf['gamma']))*(1/(1-(1j*(conf['c']/conf'omega')*conf['l_h']*conf['k_h']^2)))
+   # conf['tau_a'] = ((conf['gamma']-1)/(conf['beta']*conf['gamma']))*(1/(1-(1j*(conf['c']/conf'omega')*conf['l_h']*conf['k_a']**2)))
+   # conf['tau_h'] = ((conf['gamma']-1)/(conf['beta']*conf['gamma']))*(1/(1-(1j*(conf['c']/conf'omega')*conf['l_h']*conf['k_h']**2)))
     
     #parameters phi
-    conf['phi_a'] = (1j/(conf['rho']*conf['omega']))*(1/(1-(1j*(conf['c']/conf['omega'])*conf['l_v']*conf['k_a']^2)))
-    conf['phi_h'] = (1j/(conf['rho']*conf['omega']))*(1/(1-(1j*(conf['c']/conf['omega'])*conf['l_v']*conf['k_h']^2)))
+    conf['phi_a'] = (1j/(conf['rho']*conf['omega']))*(1/(1-(1j*(conf['c']/conf['omega'])*conf['l_v']*conf['k_a']**2)))
+    conf['phi_h'] = (1j/(conf['rho']*conf['omega']))*(1/(1-(1j*(conf['c']/conf['omega'])*conf['l_v']*conf['k_h']**2)))
     return conf
