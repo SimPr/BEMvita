@@ -91,7 +91,7 @@ def configDuct():
     numPhysNodes = 3# number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
     
     # frequencies (start,end,step)
-    freqList = np.arange(100,120,10) # for various freq ranges: np.concatenate((np.arange(),np.arange()))
+    freqList = np.arange(100,120,50) # for various freq ranges: np.concatenate((np.arange(),np.arange()))
     
     # boundary conditions
     locationVeloBC, locationAdmBC = 'xMin', 'xMax' # domains for boundary conditions, chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
@@ -99,19 +99,22 @@ def configDuct():
     vBC = .001 # [m/s] structural velocity
     
     # material properties (air)
+    T0 = 293.15 #[K] temperature
     c = 343. # [m/s] speed of sound
     rho = 1.3 # [kg/m^3] density
-    eta_air = 0.000015# [kg/m*s]bulk viscosity
-    mu_air = 0.0000173 # [kg/m.s] viscosity 
-    c_p = 1.006# [KJ/kg.K] specific heat at constant pressure 
-    c_v = 0.718 # [KJ/kg.K] specific heat at constant volumn
-    gamma = c_p/c_v # ratio between specific heat constant 
+    eta_air = 0.000011# [kg/m*s]bulk viscosity
+    mu_air = 0.0000182 # [kg/m.s] viscosity 
+    c_p = 1.005# [KJ/kg.K] specific heat at constant pressure 
+    #c_v = 0.718 # [KJ/kg.K] specific heat at constant volumn
+    gamma = 1.402 # ratio between specific heat constant 
     lambha = 0.0024 # [W/m .K] thermal conductivity 
-    #beta = #the increase in pressure per unit increase in temperature at constant density
+    beta = 1/T0 #the increase in pressure per unit increase in temperature at constant density
     
     #characteristic length
     l_v = (eta_air+(mu_air*4/3))/(rho*c) #viscous characteristic length 
-    l_h = lambha/(rho*c*c_p) #thermal characteristic length 
+    l_h = lambha/(rho*c*c_p) #thermal characteristic length
+    
+    #print(l_v,l_h)
     
     ##  REMAINING OPTIONS (automatically evaluated) ##
     alpha = getDiscAlpha(polynomialOrder,elementType) 
@@ -135,9 +138,9 @@ def configDuct():
             'l_v':l_v,
             'l_h':l_h,
             'gamma':gamma,
-            #'beta':beta,
+            'beta':beta,
             'mu_air':mu_air}
-    print(conf['elementType'])
+    #print(conf['elementType'])
     
     return conf
 
@@ -175,11 +178,11 @@ def freqDependConfig(conf,curFreq):
     conf['k_a'] = cmath.sqrt((conf['k']**2)/(1+((1j*conf['k'])*(conf['l_v'] +(conf['l_h']*(conf['gamma']-1))))-(conf['k']**2*conf['l_h']*(conf['l_h']-conf['l_v'])))) # acoustic wavenumber 
     conf['k_h'] = cmath.sqrt((-1j*conf['k'])/(conf['l_h']*(1-((1j*conf['k']*(conf['gamma']-1))*(conf['l_h']-conf['l_v']))))) # thermal wavenumber            
     conf['k_v'] = cmath.sqrt((-1j*conf['rho']*conf['omega'])/(conf['mu_air'])) # viscous wavenumber
-    
+    #print(conf['k_a'],conf['k_h'],conf['k_v'])
     
     #Frequency-dependent constant relate pressure and temp. fluctuations
-   # conf['tau_a'] = ((conf['gamma']-1)/(conf['beta']*conf['gamma']))*(1/(1-(1j*(conf['c']/conf'omega')*conf['l_h']*conf['k_a']**2)))
-   # conf['tau_h'] = ((conf['gamma']-1)/(conf['beta']*conf['gamma']))*(1/(1-(1j*(conf['c']/conf'omega')*conf['l_h']*conf['k_h']**2)))
+    conf['tau_a'] = ((conf['gamma']-1)/(conf['beta']*conf['gamma']))*1/(1+(-1j*conf['c']/conf['omega']*conf['l_h']*conf['k_a']**2))
+    conf['tau_h'] = ((conf['gamma']-1)/(conf['beta']*conf['gamma']))*1/(1+(-1j*conf['c']/conf['omega']*conf['l_h']*conf['k_h']**2))
     
     #parameters phi
     conf['phi_a'] = (1j/(conf['rho']*conf['omega']))*(1/(1-(1j*(conf['c']/conf['omega'])*conf['l_v']*conf['k_a']**2)))
