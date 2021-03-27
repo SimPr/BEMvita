@@ -255,7 +255,7 @@ def getAllShapeIntFunctions(conf,elType,GP_dict):
     return shapeInt_dict
     
 
-def integrationRoutine(conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv):
+def integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv):
     """
     integration kernel for singular and regular integration
     """
@@ -269,15 +269,13 @@ def integrationRoutine(conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFunc
     nvec = np.cross(tvec1,tvec2) # normal vector in cont nodes
     Jdet = np.linalg.norm(nvec,axis=1)
     nvec_unit = nvec/Jdet[:,None]*conf['intExt'] # unit normal vector
- 
-    print(J)
     
     # Green's function (fundamental solution)
     r_vec = GPcoord[:,0,:]-cpCoord
     r = np.linalg.norm(r_vec,axis=1)
     r_gradnGP = np.einsum("ij,ij->i",r_vec/r[:,None],nvec_unit) # do Rego Silva p. 10
-    G = 1/(4*np.pi)*np.exp(1j*conf['k']*r)/r
-    G_gradnGP = G*(1j*conf['k']-1/r)*r_gradnGP
+    G = 1/(4*np.pi)*np.exp(1j*wNum*r)/r
+    G_gradnGP = G*(1j*wNum-1/r)*r_gradnGP
     
     # element matrices
     g_el = G[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
@@ -286,10 +284,11 @@ def integrationRoutine(conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFunc
     # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
     c_el = 1/(4*np.pi*r**2)*r_gradnGP*Jdet*weightGP
     
-    return g_el,h_el,c_el
+    #print (np.shape(g_el),np.shape(tvec1))
+    return g_el,h_el,c_el#,tvec1,tvec2
                    
 
-def regularIntegration(contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict):
+def regularIntegration(wNum,contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict):
     """
     regular integration routine to evaluate system matrices 
     of isentropic collocation BEM
@@ -303,8 +302,8 @@ def regularIntegration(contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict):
     # get shape functions, interpolation functions and shape functions derivate depending on adaptive GP number      
     shapeFunc,intFunc,shapeFuncDeriv = shapeInt_dict[numGP_1D].values()
     
-    g_el_GP,h_el_GP,c_el_GP = integrationRoutine(conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
-    
+    g_el_GP,h_el_GP,c_el_GP = integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
+    #print(np.shape(g_el_GP),np.shape(tvec1))
     # element matrices
     g_el = g_el_GP*Jdet_GPtrafo[:,None]
     h_el = h_el_GP*Jdet_GPtrafo[:,None]
@@ -312,10 +311,10 @@ def regularIntegration(contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict):
     # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
     c_el = c_el_GP*Jdet_GPtrafo
     
-    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el)
+    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el)#,tvec1,tvec2
     
     
-def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
+def singularIntegration(wNum,contMesh,conf,cpCoord,el,DOF,singGP_dict):
     """
     singular integration routine to evaluate system matrices 
     of isentropic collocation BEM
@@ -351,7 +350,7 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
             # interpolation function 
             intFunc = NiDisc(conf['elementType'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaTri)
                 
-            g_el_Tri,h_el_Tri,c_el_Tri = integrationRoutine(conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv) 
+            g_el_Tri,h_el_Tri,c_el_Tri = integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv) 
 
             # element matrices
             g_el += g_el_Tri*JdetTri[:,None]
@@ -360,14 +359,14 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
             # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
             c_el -= -c_el_Tri*JdetTri
 
-    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el)
+    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el)#,tvec1,tvec2
 
-def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing):
+def matrixAssembly(wNum,conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing):
     """
     assemble system matrices H, G of collocation BEM
     """
         
-    sk = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
+    sk = 1j*conf['rho']*conf['c']*wNum # multiplication factor
     GP_dict = getAllGaussianPoints() # 
     shapeInt_dict = getAllShapeIntFunctions(conf,contMesh['elType'],GP_dict)
     singNumGP_1D = 36 # 1D integration order for singular integration
@@ -395,11 +394,11 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
             # ... choose then the relevant integration technique (tbd: near singularity treatment)
             if isSingular:
                 # singular integration via polar coordinate transformation with fix GP number
-                g_el,h_el,c_el = singularIntegration(contMesh,conf,pCoord,el,DOF,GP_dict[singNumGP_1D])
+                g_el,h_el,c_el = singularIntegration(wNum,contMesh,conf,pCoord,el,DOF,GP_dict[singNumGP_1D])
                 #countSing += 1
             else:
                 # regular Gauss integration with adaptive GP number
-                g_el,h_el,c_el = regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict)
+                g_el,h_el,c_el = regularIntegration(wNum,contMesh,conf,pCoord,el,GP_dict,shapeInt_dict)
                 #countReg += 1
             
             # fill matrices with element vectors
@@ -409,9 +408,9 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
             
         if conf['intExt'] == -1: c0[0,pte] = 1+c0[0,pte] # complementary for exterior problems
         outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
-        print(outputMsgC0) # output message to check singularity
+       # print(outputMsgC0) # output message to check singularity
     
     #print("Performed singular integrations:", countSing)   
     #print("Performed regular integrations:", countReg)
     
-    return G,H,c0 #,countSing,countReg
+    return G,H,c0#,tvec1,tvec2 #,countSing,countReg
