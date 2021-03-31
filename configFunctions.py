@@ -173,18 +173,18 @@ def freqDependConfig(conf,curFreq):
     conf['lambda'] = conf['c']/conf['frq'] # [m] wave length
     conf['k'] = conf['omega']/conf['c'] # [1/m] wave number
     conf['YBC'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance
-  
+    print(conf['k'])
     #acoustic, thermal and viscous wave number 
-    conf['k_a'] = cmath.sqrt((conf['k']**2)/(1+((1j*conf['k'])*(conf['l_v'] +(conf['l_h']*(conf['gamma']-1))))-(conf['k']**2*conf['l_h']*(conf['l_h']-conf['l_v'])))) # acoustic wavenumber 
-    conf['k_h'] = cmath.sqrt((-1j*conf['k'])/(conf['l_h']*(1-((1j*conf['k']*(conf['gamma']-1))*(conf['l_h']-conf['l_v']))))) # thermal wavenumber            
-    conf['k_v'] = cmath.sqrt((-1j*conf['rho']*conf['omega'])/(conf['mu_air'])) # viscous wavenumber
-    #print(conf['k_a'],conf['k_h'],conf['k_v'])
+    conf['k_a'] = np.sqrt((conf['k']**2)/(1+((-1j*conf['k'])*(conf['l_v'] +(conf['l_h']*(conf['gamma']-1))))-(conf['k']**2*conf['l_h']*(conf['l_h']-conf['l_v'])))) # acoustic wavenumber 
+    conf['k_h'] = np.sqrt((1j*conf['k'])/(conf['l_h']*(1-((-1j*conf['k']*(conf['gamma']-1))*(conf['l_h']-conf['l_v']))))) # thermal wavenumber            
+    conf['k_v'] = np.sqrt((1j*conf['rho']*conf['omega'])/(conf['mu_air'])) # viscous wavenumber
+    print(conf['k_a'],conf['k_h'],conf['k_v'])
     
     #Frequency-dependent constant relate pressure and temp. fluctuations
-    conf['tau_a'] = ((conf['gamma']-1)/(conf['beta']*conf['gamma']))*1/(1+(-1j*conf['c']/conf['omega']*conf['l_h']*conf['k_a']**2))
-    conf['tau_h'] = ((conf['gamma']-1)/(conf['beta']*conf['gamma']))*1/(1+(-1j*conf['c']/conf['omega']*conf['l_h']*conf['k_h']**2))
+    conf['tau_a'] = ((conf['gamma']-1)/(conf['beta']*conf['gamma']))*1/(1+(1j*conf['c']/conf['omega']*conf['l_h']*conf['k_a']**2))
+    conf['tau_h'] = ((conf['gamma']-1)/(conf['beta']*conf['gamma']))*1/(1+(1j*conf['c']/conf['omega']*conf['l_h']*conf['k_h']**2))
     
     #parameters phi
-    conf['phi_a'] = (1j/(conf['rho']*conf['omega']))*(1/(1-(1j*(conf['c']/conf['omega'])*conf['l_v']*conf['k_a']**2)))
-    conf['phi_h'] = (1j/(conf['rho']*conf['omega']))*(1/(1-(1j*(conf['c']/conf['omega'])*conf['l_v']*conf['k_h']**2)))
+    conf['phi_a'] = (-1j/(conf['rho']*conf['omega']))*(1/(1-(-1j*(conf['c']/conf['omega'])*conf['l_v']*conf['k_a']**2)))
+    conf['phi_h'] = (-1j/(conf['rho']*conf['omega']))*(1/(1-(-1j*(conf['c']/conf['omega'])*conf['l_v']*conf['k_h']**2)))
     return conf
