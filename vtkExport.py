@@ -13,6 +13,17 @@ from pyevtk.hl import pointsToVTK
 from auxiliaryFunctions import getElementType
 
 def vtkExport_ContNodesBoundaryValues(contMesh,nodalPressure,name):
+    """
+    Exports .vtk file showing the nodal values for the numerically calculated 
+    real, imaginary and absolute acoustic pressure. The numerical "point" solution is the 
+    result of the fieldpoint analysis inside continous nodes. 
+    Note: The continous nodes can either come from an additional fieldpoint mesh or the 
+    original geometry mesh.
+    
+    [in]   contMesh          Dictionary containing the continous field point mesh properties
+    [in]   nodalPressure     Array of nodal complex pressure values
+    [in]   name              Export file name
+    """
     
     points = contMesh['nodes']
     cells = [(contMesh['elType'], contMesh['elements'])]
@@ -29,6 +40,16 @@ def vtkExport_ContNodesBoundaryValues(contMesh,nodalPressure,name):
         )
     
 def vtkExport_CellBoundaryValues(contMesh,nodalPressure,name):
+    """
+    Exports .vtk file showing the numerically calculated real, imaginary and 
+    absolute acoustic pressure per element. The numerical "cell" solution is the 
+    result of the fieldpoint analysis inside a single point of each element,
+    e.g. its center point.
+    
+    [in]   contMesh          Dictionary containing the continous field point mesh properties
+    [in]   nodalPressure     Array of nodal complex pressure values representing the element solution
+    [in]   name              Export file name
+    """
 
     points = contMesh['nodes']
     cells = [(contMesh['elType'],contMesh['elements'])]
@@ -43,6 +64,12 @@ def vtkExport_CellBoundaryValues(contMesh,nodalPressure,name):
         )
 
 def vtkExport_contGeometry(contMesh):
+    """
+    Exports "contGeometry.vtk" to the current directory showing the continous 
+    geometry with its element edges and nodes.
+    
+    [in]   contMesh    Dictionary containing the continous geometry mesh properties
+    """
     
     points = contMesh['nodes']
     cells = [(contMesh['elType'], contMesh['elements'])]
@@ -51,11 +78,19 @@ def vtkExport_contGeometry(contMesh):
         points,
         cells) 
     
-    
 def vtkExport_discGeometry(discMesh,conf):
+    """
+    Exports "discGeometry.vtk" to the current directory showing the discontinous 
+    physics mesh with its collocation points as nodes and artifical element edges drawn 
+    between the nodes.
+    Note: Since meshio doesn't know discontinous elements, an equivalent continous element type is used. 
+    
+    [in]   discMesh     Dictionary containing the discontinous physical mesh properties
+    [in]   conf         Dictionary including all model configuration parameters
+    """
     
     # find element type of discontinous mesh equivalent to meshio convention in readMesh()
-    equivDiscElementType = getElementType(conf['elementType'],conf['numPhysNodes'])
+    equivDiscElementType = getElementType(conf['elementShape'],conf['numPhysNodes'])
     
     points = discMesh['nodes']
     cells = [(equivDiscElementType, discMesh['elements'])]
@@ -65,10 +100,22 @@ def vtkExport_discGeometry(discMesh,conf):
         cells)
     
 def vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx):
+    """
+    Exports "velocityBC.vtu" and "admittanceBC.vtu" to the current directory showing 
+    the discontinous physical nodes at which Robin boundary conditions are applied to 
+    as point clouds. Additionally the value for the velocity and admittance boundary 
+    conditions are stored.
     
-            x = discMesh['nodes'][:,0]
-            y = discMesh['nodes'][:,1]
-            z = discMesh['nodes'][:,2]
-            pointsToVTK("./velocityBC", x[veloIdx], y[veloIdx], z[veloIdx], data = {"velocity_BC" : vs[veloIdx,0]})
-            pointsToVTK("./admittanceBC", x[admIdx], y[admIdx], z[admIdx], data = {"admittance_BC" : Y.diagonal()[admIdx]})
+    [in]   discMesh     Dictionary containing the discontinous physical mesh properties
+    [in]   vs           Structural velocity value for boundary condition
+    [in]   Y            Admittance value for boundary condition
+    [in]   veloIdx      Discontinous node indices for velocity boundary condition
+    [in]   admIdx       Discontinous node indices for admittance boundary condition       
+    """
+    
+    x = discMesh['nodes'][:,0]
+    y = discMesh['nodes'][:,1]
+    z = discMesh['nodes'][:,2]
+    pointsToVTK("./velocityBC", x[veloIdx], y[veloIdx], z[veloIdx], data = {"velocity_BC" : vs[veloIdx,0]})
+    pointsToVTK("./admittanceBC", x[admIdx], y[admIdx], z[admIdx], data = {"admittance_BC" : Y.diagonal()[admIdx]})
             

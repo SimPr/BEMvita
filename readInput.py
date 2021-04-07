@@ -14,10 +14,15 @@ from shapeIntFunc import Ni, dNi
 
 def readMesh(file,intExt):
     """
-    Read physical mesh from GMSH
-    characterize mesh properties
-    transfer to isoparametric space
-    calculate Jacobian and normalized normals
+    Imports the continous geometrical mesh from "./meshes" directory, reads and 
+    stores its relevant properties (like number of nodes and elements, nodal indices 
+    and coordinates, element types and number of nodes per element, mesh tags etc.) 
+    and finally calculates the normalized nodal normal vectors by transforming into 
+    the isoparametric space. Furthermore the element center points are evaluated 
+    for plotting purposes.
+    
+    [in]   file     filename of continous geometry mesh
+    [in]   intExt   direction of normal vector depending on analysis type (interior/exterior)
     """
     
     # read mesh file, extract necessary information
@@ -92,12 +97,22 @@ def readMesh(file,intExt):
 
 def discMeshConversion(contMesh,conf):
     """
-    map in isoparametric space
-    transfer continous Lagrangian elements into discontinous elements of same order (no shared nodes)
+    Transfers continous Lagrangian elements into discontinous elements by first mapping 
+    each geometrical element into the isoparametric space
+    and later evaluating the discontinous nodal positions for the physical approximation by collocation.
+    Furthermore the normalized normal vectors in the discontinous positions are calculated.
+    All relevant properties of the discontinous mesh (normal vectors, number of nodes and elements,
+    nodal indices and coordinates, number of physical nodes per element, mesh tags etc.) 
+    will be stored in a new dictionary.
+    Note: While the order for the geometrical and physical mesh can differ, the element shape
+    (triangular/quadrilateral) needs to be the same.
+    
+    [in]   contMesh     Dictionary containing the continous geometrical mesh properties
+    [in]   conf         Dictionary including all model configuration parameters
     """
 
     # initialize
-    eta = evalDiscLocCoord(conf['elementType'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha']) # isoparametric space coord
+    eta = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha']) # isoparametric space coord
     numNodPerEl = conf['numPhysNodes']
     numElements = contMesh['numElements'] # number elements (doesn't change for disc mesh)
     numNodes = numNodPerEl*numElements # number discontinous nodes
@@ -128,7 +143,7 @@ def discMeshConversion(contMesh,conf):
                                                                    
     discMesh = {'nodes':nodes,
         'nodeTags':nodeTags,
-        'groupTags':contMesh['groupTags'], # tag for physical groups do not change
+        'groupTags':contMesh['groupTags'], # tags for physical groups do not change
         'elements':elements,
         'numNodes':numNodes,
         'numElements':numElements,

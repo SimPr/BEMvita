@@ -9,8 +9,12 @@ import numpy as np
 
 def configSphere():
     """
-    Define frequency independent configuration data.
-    Returns dictionary.
+    Defines and stores all frequency independend model configuration properties.
+    The parameters given here are specific to a sphere as testcase.
+    Note: Triangular or quadrilateral sphere meshes of different order (for both, 
+    geometry and physics) can be used.
+    
+    [out]  conf     Dictionary including all testcase specific configuration parameters
     """
     
     ## MAIN OPTIONS ##
@@ -26,7 +30,7 @@ def configSphere():
     intExt = -1 # 1/-1 for interior/exterior problem
     
     # integration properties
-    elementType =  'quadrilateral' # element type: triangular/quadrilateral
+    elementShape =  'quadrilateral' # element type: triangular/quadrilateral
     polynomialOrder = 0  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
     numPhysNodes = 1 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
     
@@ -43,7 +47,7 @@ def configSphere():
     rho = 1.3 # [kg/m^3] density
 
     ##  REMAINING OPTIONS (automatically evaluated) ##
-    alpha = getDiscAlpha(polynomialOrder,elementType) 
+    alpha = getDiscAlpha(polynomialOrder,elementShape) 
     
     conf = {'testcase':testcase,
             'radius':radius,
@@ -51,7 +55,7 @@ def configSphere():
             'numRadialPts':numRadialPts,
             'numTangentialPts':numTangentialPts,
             'intExt':intExt,
-            'elementType':elementType,
+            'elementShape':elementShape,
             'polynomialOrder':polynomialOrder,
             'discAlpha':alpha,
             'numPhysNodes':numPhysNodes,
@@ -68,8 +72,12 @@ def configSphere():
 
 def configDuct():
     """
-    Define frequency independent configuration data.
-    Returns dictionary.
+    Defines and stores all frequency independend model configuration properties.
+    The parameters given here are specific to a duct as testcase.
+    Note: Triangular or quadrilateral duct meshes of different order (for both, 
+    geometry and physics) can be used.
+    
+    [out]  conf     Dictionary including all testcase specific configuration parameters
     """
     
     ## MAIN OPTIONS ##
@@ -84,7 +92,7 @@ def configDuct():
     intExt = 1 # 1/-1 for interior/exterior problem
     
     # integration properties
-    elementType =  'quadrilateral' # element type: triangular/quadrilateral
+    elementShape =  'quadrilateral' # element type: triangular/quadrilateral
     polynomialOrder = 1  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
     numPhysNodes = 4 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
     
@@ -101,13 +109,13 @@ def configDuct():
     rho = 1.3 # [kg/m^3] density
 
     ##  REMAINING OPTIONS (automatically evaluated) ##
-    alpha = getDiscAlpha(polynomialOrder,elementType) 
+    alpha = getDiscAlpha(polynomialOrder,elementShape) 
     
     conf = {'testcase':testcase,
             'evalCoord':evalCoord,
             'evalLocation':evalLocation,
             'intExt':intExt,
-            'elementType':elementType,
+            'elementShape':elementShape,
             'polynomialOrder':polynomialOrder,
             'discAlpha':alpha,
             'numPhysNodes':numPhysNodes,
@@ -122,19 +130,28 @@ def configDuct():
     
     return conf
 
-def getDiscAlpha(polynomialOrder,elementType):
-    # alpha: distance to element edge for optimal positions of pressure nodes (only valid for pure Neumann prob, tbd: freq dependent alpha)
-    if polynomialOrder == 0 and elementType == "triangular":
+def getDiscAlpha(polynomialOrder,elementShape):
+    """
+    Evaluates the discontinous alpha parameter, which represents the distance to the 
+    element edge for optimal positioning of the pressure nodes.
+    Taken from Marburg2003, DOI: 10.1142/s0218396x03001985
+    Note: Optimal positioning in zeros of Lagrangian polynomials only valid for pure 
+    Neumann problem, tbd: freq dependent alpha
+    
+    [out]  alpha   discontinous mesh parameter
+    """
+    
+    if polynomialOrder == 0 and elementShape == "triangular":
         alpha = 1./3
-    elif polynomialOrder == 0 and elementType == "quadrilateral":
+    elif polynomialOrder == 0 and elementShape == "quadrilateral":
         alpha = 1.0
-    elif polynomialOrder == 1 and elementType == "triangular":
+    elif polynomialOrder == 1 and elementShape == "triangular":
         alpha = 1./6 # optimal position on tri isoparametric element in zeros of lin. lagrangian polynomials
-    elif polynomialOrder == 1 and elementType == "quadrilateral":
+    elif polynomialOrder == 1 and elementShape == "quadrilateral":
         alpha = 0.4226 # optimal position on quad isoparametric element in zeros of lin. lagrangian polynomials
-    elif polynomialOrder == 2 and elementType == "triangular":
-        alpha = 0.196/2 # optimal position on tri isoparametric element in zeros of quadr. lagrangian polynomials (to be exact 2 values required: node 1-3 0.1832/2, node 4-6 0.2162/2, s. 2003 Marburg Schneider JCA)
-    elif polynomialOrder == 2 and elementType == "quadrilateral":
+    elif polynomialOrder == 2 and elementShape == "triangular":
+        alpha = 0.196/2 # optimal position on tri isoparametric element in zeros of quadr. lagrangian polynomials (to be exact 2 values required: node 1-3 0.1832/2, node 4-6 0.2162/2)
+    elif polynomialOrder == 2 and elementShape == "quadrilateral":
         alpha = 0.2254 # optimal position on quad isoparametric element in zeros of quadr. lagrangian polynomials
     else: raise ValueError('Not supported element type!')
     
@@ -142,10 +159,14 @@ def getDiscAlpha(polynomialOrder,elementType):
 
 def freqDependConfig(conf,curFreq):
     """
-    Define configuration data according to the chosen material and current frequency.
+    Defines and stores all frequency dependend model configuration properties.
+    Function call updates parameters in each frequency loop.
     
-    Returns dictionary.
+    [in]   conf     Dictionary containing all testcase specific frequency independend configuration parameters
+    [in]   curFreq  Current calculation frequency.
+    [out]  conf     Updated dictionary containing all testcase specific frequency dependend and independend configuration parameters
     """
+    
     conf['frq'] = conf['freqList'][curFreq] # [1/s] current frequency
     conf['omega'] = 2*np.pi*conf['frq'] # [1/s] circular frequency
     conf['lambda'] = conf['c']/conf['frq'] # [m] wave length

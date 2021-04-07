@@ -14,14 +14,20 @@ from matplotlib import pyplot
 @njit
 def singularityCheck(elindices,cp):
     """
-    check if collocation point is on element (is equal to one of the DOF of element) 
-    so that 3D Green Func is singular
+    Checks if the current collocation point is part of the current element 
+    (if its node index is equal to one of the DOFs of the element) 
+    so that 3D Green Function becomes singular.
+    
+    [in]   elindices    Discontinous node indices of the current element
+    [in]   cp           Node index of current collocation point
+    [out]  isSingular   Boolean value to determine whether singularity was found or not
+    [out]  DOF          The element's degree of free which represents the singularity
     """
       
     isSingular = False
     DOF = 0
     
-    for node in range(len(elindices)): # check if collocation point is on element (is equal to one of the DOF of element) so that 3D Green Func is singular
+    for node in range(len(elindices)):
         if cp == elindices[node]:
             isSingular = True
             DOF = node
@@ -31,11 +37,18 @@ def singularityCheck(elindices,cp):
 #@njit 
 def polarTrafoTri(etaCP,etaGP,numTri):
     """
-    split quad elements into 4 triangles starting from the singularity
-    perform a polar transformation of the gauss point coordinates to eliminate weak singularity (1/r cancels out with jacobian rho)
-    back-transform into cartsian coordinates
-    calculate jacobians of transformations
-    """
+    Splits the quadrilateral elements into 4 triangles starting from the singularity.
+    Performs a polar transformation of the gauss point coordinates to eliminate the
+    weak singularity (1/r cancels out with jacobian rho). Back-transforms into 
+    cartesian coordinates (for further integration). Calculates jacobians of transformations.
+    Taken from doRegoSilva1994, ISBN: 1853122939
+    
+    [in]   etaCP     Discontinous local coordinates of singular collocation point
+    [in]   etaGP     Local gauss point coordinates on quadrilateral element
+    [in]   numTri    Number of current triangle
+    [out]  etaTri    Mapped local gauss point coordinates
+    [out]  JdetTri   Jacobian determinant of coordinate transformations
+    """ 
     
     etaCPx,etaCPy = etaCP[0],etaCP[1]
     etaGPx,etaGPy = etaGP[:,0],etaGP[:,1]
@@ -80,21 +93,32 @@ def polarTrafoTri(etaCP,etaGP,numTri):
 @njit 
 def mappingTriQuad(gamma):
     """
-    mapping from iso triangle element into quad format, by projecting corner gamma1 = gamma2 = 0 onto side etaX = -1 
-    purpose: Perform same singularity treatment (polartrafo) for quad and tri (Rego da Silva p. 23)
+    Maps collocation point from 2D triangular (gamma) to 2D quadrilateral (eta) 
+    local coordinates by projecting corner gammaX = gammaY = 0 onto side etaX = -1. 
+    Taken from doRegoSilva1994, ISBN: 1853122939
+    
+    [in]   gamma    2D local triangular coordinates of single point
+    [out]  eta      Mapped 2D local quadrilateral coordinates of single point
     """
+    
     gammaX = gamma[0]
     gammaY = gamma[1]
         
     etaX = (gammaY-gammaX)/(gammaY+gammaX)
     etaY = 2*(gammaX+gammaY)-1
     eta = np.array([etaX,etaY])
+    
     return eta
 
 #@njit 
 def mappingQuadTri(GP):
     """
-    mapping (backtranformation) from iso quad format onto iso triangle element
+    Backtransformation of multiple gaussian points from 2D quadrilateral (eta) to 2D 
+    triangular (gamma) local coordinates.
+    Taken from doRegoSilva1994, ISBN: 1853122939
+    
+    [in]   eta    2D local quadrilatral coordinates of multiple points
+    [out]  eta    Mapped 2D local triangular coordinates of multiple points
     """
 
     GPx = GP[:,0]
@@ -106,32 +130,43 @@ def mappingQuadTri(GP):
     
     return gamma.T
 
-
 #@njit 
-def evalDecisionCriterion(nodesPerElem,coordElemNodes,coordCollocPoint):
+def evalDecisionCriterion(coordElemNodes,coordCollocPoint):
     """
-    evaluate the center-point of the element
-    determine the distance R between the collocation point and the center of the element
-    determine the element length h via the distance of two adjacent element nodes
-    remark: This works only if the nodes are numbered clockwise or anti-clockwise
+    Evaluates the dimensionless minimum distance D as a decission criterion for
+    setting the order of regular gauss integration. To do so, the distance R between the 
+    current collocation point and the nodes of the current element as well as 
+    the element side lengths h1 and h2 as distances between two 
+    adjacent element nodes will be calculated.
+    Taken from Marburg2017, DOI: 10.1007/978-3-319-59038-7_3
+    Note: This works only if the nodes are numbered clockwise or anti-clockwise.
+      
+    [in]   coordElemNodes      Real space coordinates of continous nodes on current element
+    [in]   coordCollocPoint    Real space coordinates of current collocation point
+    [out]  D                   Dimensionless minimum distance between collocation point and nearest node on element
+    [out]  idxRmin             Node index of nearest node on element
     """
-    #coordCenterElem = np.sum(coordElemNodes,axis=0)/nodesPerElem
+    
     R = np.linalg.norm(coordElemNodes - coordCollocPoint,axis=1)
     idxRmin = np.argmin(R)
     Rmin = R[idxRmin]
     h1 = np.linalg.norm(coordElemNodes[1,:] - coordElemNodes[0,:])
     h2 = np.linalg.norm(coordElemNodes[2,:] - coordElemNodes[1,:])
     D1,D2 = 2*Rmin/h1, 2*Rmin/h2
+    D = np.min([D1,D2])
     
-    return np.min([D1,D2]),idxRmin
+    return D,idxRmin
 
 @njit 
 def numberOfGaussPoints(D):
     """
-    To do: handling for D <.05
-    decide on number of Gauss points for integration on (non-sigular)
-    boundary elements based on the relative distance D to the collocation
-    point
+    Evaluates the regular gauss integration order depending on the dimensionless minimum distance 
+    D between the current collocation point and nearest node on the current element.
+    Taken from Marburg2017, DOI: 10.1007/978-3-319-59038-7_3
+    Note: Handling for D <.05 needs to be done!
+      
+    [in]   D               Dimensionless minimum distance between collocation point and nearest node on element
+    [out]  numGP_1D        1D number of gaussian points (integration order)
     """
     #assert D >.05, 'Warning: Relative distance is too small. Please use a finer mesh.'
     
@@ -149,13 +184,23 @@ def numberOfGaussPoints(D):
         numGP_1D = 24
     elif D<=.4: #.05<D and 
         numGP_1D = 36
+        
     return numGP_1D
 
 def polynomTrafoGaussPoints(etaGP,eltype,idxRmin,D):
     """
-    Doesn't work propperly yet!
-    3rd grade polynomial transformation of gauss point coordinates 
-    according to Telles87 to condense GPs near singularity 
+    3rd grade polynomial transformation of local 2D gauss point coordinates to 
+    condense gaussian points on element close to singularity.
+    Taken from Telles1987
+    Note: Doesn't work propperly yet, so doesn't get called. Otherwise shape functions 
+    need to be updated in regular integration >> precalculation meaningless.
+    
+    [in]  etaGP           2D local gauss point coordinates
+    [in]  eltype          Element type of continous geometry
+    [in]  idxRmin         Node index of nearest node on element      
+    [in]  D               Dimensionless minimum distance between collocation point and nearest node on element
+    [out] etaGP_trans     Mapped 2D local gauss point coordinates
+    [out] Jdet_trans      Jacobian determinant of coordinate transformation  
     """
     
     assert D >.05, 'Warning: Relative distance is too small. Please use a finer mesh.'
@@ -192,11 +237,22 @@ def polynomTrafoGaussPoints(etaGP,eltype,idxRmin,D):
     return etaGP_trans,Jdet_trans
 
 
-def getAdaptiveTransformedGaussianPoints(numNodPerEl,eltype,elCoord,cpCoord,GP_dict):
+def getAdaptiveTransformedGaussianPoints(eltype,elCoord,cpCoord,GP_dict):
     """
-    determine appropiate number of gaussian points, calculate their local coordinates and integration weights, transform the coordinates.
+    Adaptively determines the required number of gaussian points for accurate regular integration, 
+    calculates their 2D local coordinates and integration weights, does a polynomial transformation
+    of the coordinates in case of near singularity.
+    Note: Telles polynomial transformation doesn't work propperly yet, so doesn't get called.
+    
+    [in]  eltype      Element type of continous geometry
+    [in]  elCoord     Real space coordinates of continous nodes on current element    
+    [in]  cpCoord     Real space coordinates of current collocation point
+    [in]  GP_dict     Dictionary containing local coordinates and integration weights for all possible gauss integration orders
+    [out] weight      2D gauss integration weights for chosen integration order
+    [out] numGP_1D    Chosen 1D number of gaussian points
     """
-    relDist,idxRmin = evalDecisionCriterion(numNodPerEl,elCoord,cpCoord)
+
+    relDist,idxRmin = evalDecisionCriterion(elCoord,cpCoord)
     numGP_1D = numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance   
     etaGP,weight,numGP_2D = GP_dict[numGP_1D].values() # get 2D local coordinates, weights and total number of gaussian points for adaptive numGP
     #etaGP_trans,Jdet_trans = polynomTrafoGaussPoints(etaGP,eltype,idxRmin,relDist) # Telles trafo doesn't work propperly 
@@ -205,7 +261,12 @@ def getAdaptiveTransformedGaussianPoints(numNodPerEl,eltype,elCoord,cpCoord,GP_d
 
 def getAllGaussianPoints():
     """
-    calculate local coordinates and integration weights for all possible gauss integration orders
+    Calculates 2D local coordinates of gaussian points on quadrilateral element
+    and 2D integration weights for all possible gauss integration orders which might 
+    occur during the regular integration. Stores results in new dictionary with 1D 
+    number of gaussian points as key.
+
+    [out]  GP_dict    Dictionary containing all local 2D coordinates and 2D integration weights
     """
     
     GP_dict = {}
@@ -220,10 +281,16 @@ def getAllGaussianPoints():
     
     return GP_dict
 
-def getAllShapeIntFunctions(conf,elType,GP_dict):
+def getAllShapeIntFunctions(conf,eltype,GP_dict):
     """
-    calculate shape function, interpolation function and shape function derivative (jacobian)
-    for all possible gauss integration orders
+    Evaluates shape functions, interpolation functions and shape function derivatives (jacobian) 
+    for all possible gauss integration orders which might occur during the regular integration. 
+    Stores results in new dictionary with 1D number of gaussian points as key.
+    
+    [in]  conf             Dictionary including all model configuration parameters
+    [in]  eltype           Element type of continous geometry
+    [in]  GP_dict          Dictionary containing all local 2D coordinates and 2D integration weights
+    [out] shapeInt_dict    Dictionary containing all evaluated shape function, interpolation function and shape function derivates 
     """
     
     shapeInt_dict = {}
@@ -235,20 +302,20 @@ def getAllShapeIntFunctions(conf,elType,GP_dict):
         
         #if np.array(GP_dict[numGP_key]['etaGP'] == etaGP).all(): print("passt fuer ",numGP_key)
     
-        if conf['elementType'] == 'triangular':
+        if conf['elementShape'] == 'triangular':
             # mapping of gaussian quad coordinates from singular/regularIntegration() 
             # onto triangle (according to geometry nodes) for further integration
             # shape function derivate (dNi()) and jacobian change due to coordinate transformation
-            shapeFuncDeriv = dNi_MappedTri(elType, etaGP) # shape function derivative for jacobian        
+            shapeFuncDeriv = dNi_MappedTri(eltype, etaGP) # shape function derivative for jacobian        
             etaGP = mappingQuadTri(etaGP) # overwrite eta with local quad gauss point coordinates mapped onto triangle element
         else:              
-            shapeFuncDeriv = dNi(elType, etaGP)
+            shapeFuncDeriv = dNi(eltype, etaGP)
         #if np.array(GP_dict[numGP_key]['etaGP'] == etaGP).all(): print("passt immernoch fuer ",numGP_key)  
         # shape function
-        shapeFunc = Ni(elType, etaGP)
+        shapeFunc = Ni(eltype, etaGP)
         
         # interpolation function 
-        intFunc = NiDisc(conf['elementType'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaGP) 
+        intFunc = NiDisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaGP) 
         
         shapeInt_dict[numGP_key]={'shapeFunc':shapeFunc,'intFunc':intFunc,'shapeFuncDeriv':shapeFuncDeriv}
         
@@ -257,7 +324,20 @@ def getAllShapeIntFunctions(conf,elType,GP_dict):
 
 def integrationRoutine(conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv):
     """
-    integration kernel for singular and regular integration
+    Evaluates the integration kernel functions (Green's fundamental solution and 
+    its normal derivative) for the BEM element matrices.
+    Note: The kernel is the same for the regular and singular integration routine.
+    
+    [in]  conf              Dictionary including all model configuration parameters  
+    [in]  cpCoord           Real space coordinates of current collocation point
+    [in]  elCoord           Real space coordinates of continous nodes on current element  
+    [in]  weightGP          2D gauss integration weights for chosen integration order
+    [in]  shapeFunc         Continuous shape function evaluated at gaussian points
+    [in]  intFunc           Discontinous interpolation function evaluated at gaussian points
+    [in]  shapeFuncDeriv    Derivative of continuous shape function evaluated at gaussian points
+    [out] g_el              Single layer potential of gaussian points on current element
+    [out] h_el              Double layer potential f gaussian points on current element
+    [out] c_el              Integral free term of gaussian points on current element
     """
       
     GPcoord = np.matmul(shapeFunc,elCoord) # discontinous nodal coordinates of the mapped element
@@ -289,14 +369,25 @@ def integrationRoutine(conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFunc
 
 def regularIntegration(contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict):
     """
-    regular integration routine to evaluate system matrices 
-    of isentropic collocation BEM
+    Regular numerical integration, using adaptive gauss legendre quadrature,
+    and final assembly of BEM element matrices. 
+    
+    [in]  contMesh          Dictionary containing the continous geometrical mesh properties
+    [in]  conf              Dictionary including all model configuration parameters  
+    [in]  cpCoord           Real space coordinates of current collocation point
+    [in]  el                Index of current element  
+    [in]  GP_dict           Dictionary containing all local 2D coordinates and 2D integration weights
+    [in]  shapeInt_dict     Dictionary containing all evaluated shape function, interpolation function and shape function derivates 
+    [out] g_el              Element single layer potential
+    [out] h_el              Element double layer potential
+    [out] c_el              Element integral free term
     """
+    
     elindices = contMesh['elements'][el,:] # cont node ids of the current element
     elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
     
     # get 2D polynomial transformed local coordinates, weights and total number of gaussian points (number depending on colloc source point distance)
-    weightGP,numGP_1D,Jdet_GPtrafo = getAdaptiveTransformedGaussianPoints(contMesh['numNodPerEl'],contMesh['elType'],elCoord,cpCoord,GP_dict)
+    weightGP,numGP_1D,Jdet_GPtrafo = getAdaptiveTransformedGaussianPoints(contMesh['elType'],elCoord,cpCoord,GP_dict)
     
     # get shape functions, interpolation functions and shape functions derivate depending on adaptive GP number      
     shapeFunc,intFunc,shapeFuncDeriv = shapeInt_dict[numGP_1D].values()
@@ -315,11 +406,22 @@ def regularIntegration(contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict):
     
 def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
     """
-    singular integration routine to evaluate system matrices 
-    of isentropic collocation BEM
+    Weakly singular numerical integration, using a polar transformation on triangles and 
+    gauss legendre quadrature, and final assembly of BEM element matrices. 
+    
+    [in]  contMesh          Dictionary containing the continous geometrical mesh properties
+    [in]  conf              Dictionary including all model configuration parameters  
+    [in]  cpCoord           Real space coordinates of current collocation point
+    [in]  el                Index of current element  
+    [in]  DOF               The element's degree of free which represents the singularity
+    [in]  singGP_dict       Dictionary containing the local 2D coordinates and 2D integration weights according to chosen singular integration order
+    [out] g_el              Element single layer potential
+    [out] h_el              Element double layer potential
+    [out] c_el              Element integral free term
     """
-    etaCP_sing = evalDiscLocCoord(conf['elementType'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'])[DOF,:] # isoparametric space coord of singular collocation point
-    if conf['elementType'] == 'triangular':
+    
+    etaCP_sing = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'])[DOF,:] # isoparametric space coord of singular collocation point
+    if conf['elementShape'] == 'triangular':
         etaCP_sing = mappingTriQuad(etaCP_sing) # overwrite eta by mapping local triangle coords of CP onto quad to ensure funct. of polarTrafoTri
         
     elindices = contMesh['elements'][el,:] # cont node ids of the current element
@@ -337,7 +439,7 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
             
             etaTri,JdetTri = polarTrafoTri(etaCP_sing,etaGP,tri) # polar transformation on triangle elements  
         
-            if conf['elementType'] == 'triangular':
+            if conf['elementShape'] == 'triangular':
                 shapeFuncDeriv = dNi_MappedTri(contMesh['elType'], etaTri) # shape function derivative for jacobian        
                 etaTri = mappingQuadTri(etaTri) # overwrite eta with local quad gauss point coordinates mapped onto triangle element
             else:              
@@ -347,7 +449,7 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
             shapeFunc = Ni(contMesh['elType'], etaTri)
             
             # interpolation function 
-            intFunc = NiDisc(conf['elementType'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaTri)
+            intFunc = NiDisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaTri)
                 
             g_el_Tri,h_el_Tri,c_el_Tri = integrationRoutine(conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv) 
 
@@ -362,7 +464,17 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
 
 def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing):
     """
-    assemble system matrices H, G of collocation BEM
+    Assembly of the global system matrices of the isentropic collocation BEM. 
+    
+    [in]  conf                  Dictionary including all model configuration parameters 
+    [in]  discMesh              Dictionary containing the discontinous physical mesh properties
+    [in]  contMesh              Dictionary containing the continous geometrical mesh properties
+    [in]  numCollocFieldPoints  Total number of collocation points (boundary solution) or fieldpoints (fieldpoint solution)
+    [in]  pointsCoord           Real space coordinates of current collocation or fieldpoint
+    [in]  performSing           Boolean value to determine wether singular integration is needed or not (e.g. for points exclusively in the field)
+    [out] G                     Single layer potential
+    [out] H                     Double layer potential
+    [out] c0                    Integral free term
     """
         
     sk = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
@@ -412,4 +524,4 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
     #print("Performed singular integrations:", countSing)   
     #print("Performed regular integrations:", countReg)
     
-    return G,H,c0 #,countSing,countReg
+    return G,H,c0

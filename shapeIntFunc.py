@@ -106,7 +106,7 @@ def dNi(eltype, eta):
     
 
 #@njit
-def NiDisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
+def NiDisc(elementShape,polynomialOrder,numPhysNodes,alpha,eta):
     """
     Evaluate interpolation function (shape function for discontinous nodes) at current collocation point in isoparametric space
     """
@@ -120,25 +120,25 @@ def NiDisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
     # 2D
     if polynomialOrder == 0:
         intFunc = np.array([[1*lengthEqualizer]]) # 1-node triangle or quadrangle
-    elif elementType == "triangular" and polynomialOrder == 1:
+    elif elementShape == "triangular" and polynomialOrder == 1:
         intFunc = np.array([[(1-etaX-etaY-alpha)/(1-3*alpha)],
                              [(etaX-alpha)/(1-3*alpha)],
                              [(etaY-alpha)/(1-3*alpha)]]) # 3-node triangle
-    elif elementType == "quadrilateral" and polynomialOrder == 1:
+    elif elementShape == "quadrilateral" and polynomialOrder == 1:
         intFunc =np.array([[(1/2 - etaX/(2*etaZ))*(1/2 - etaY/(2*etaZ))],
                           [(1/2 + etaX/(2*etaZ))*(1/2 - etaY/(2*etaZ))],
                           [(1/2 + etaX/(2*etaZ))*(1/2 + etaY/(2*etaZ))],
                           [(1/2 - etaX/(2*etaZ))*(1/2 + etaY/(2*etaZ))]]) # 4-node quadrangle
-    elif elementType == "triangular" and polynomialOrder == 2:
+    elif elementShape == "triangular" and polynomialOrder == 2:
         intFunc = np.array([[(1-etaX-etaY-alpha)/(1-3*alpha)*(2*(1-etaX-etaY-alpha)/(1-3*alpha)-1)],
                                [(etaX-alpha)/(1-3*alpha)*(2*(etaX-alpha)/(1-3*alpha)-1)],
                                [(etaY-alpha)/(1-3*alpha)*(2*(etaY-alpha)/(1-3*alpha)-1)],
                                [4*(etaX-alpha)/(1-3*alpha)*(1-etaX-etaY-alpha)/(1-3*alpha)],
                                [4*(etaX-alpha)/(1-3*alpha)*(etaY-alpha)/(1-3*alpha)],
                                [4*(etaY-alpha)/(1-3*alpha)*(1-etaX-etaY-alpha)/(1-3*alpha)]]) # 6-node second order triangle
-    # elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 8:
+    # elif elementShape == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 8:
     #     intFunc =np.array([[]])  # 8-node second order quadrangle
-    elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 9:
+    elif elementShape == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 9:
         intFunc =np.array([[(etaX**2/(2*etaZ**2) - etaX/(2*etaZ))*(etaY**2/(2*etaZ**2) - etaY/(2*etaZ))],
                           [(etaX**2/(2*etaZ**2) + etaX/(2*etaZ))*(etaY**2/(2*etaZ**2) - etaY/(2*etaZ))],
                           [(etaX**2/(2*etaZ**2) + etaX/(2*etaZ))*(etaY**2/(2*etaZ**2) + etaY/(2*etaZ))],

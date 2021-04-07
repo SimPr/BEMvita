@@ -24,7 +24,7 @@ in main():
 def BEM3D():
     
     from configFunctions import configDuct, freqDependConfig
-    from auxiliaryFunctions import transformIntoSameOrigin, createCartesianFieldPointGrid, createCartesianFieldPointLine, getTaggedBoundaryIndices, getCartesianBoundaryIndices, getUnique1DIndices
+    from auxiliaryFunctions import shiftIntoSameOrigin, createCartesianFieldPointGrid, createCartesianFieldPointLine, getTaggedBoundaryIndices, getCartesianBoundaryIndices, getUnique1DIndices
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
     from analytic import planeWave1Dduct
@@ -115,7 +115,7 @@ def BEM3D():
         
         # load extra mesh file for field points
         #fpMesh = readMesh(fpGeometry,conf['intExt'])
-        #fpMesh = transformIntoSameOrigin(fpMesh,contMesh)
+        #fpMesh = shiftIntoSameOrigin(fpMesh,contMesh)
         #numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
         
         # initialize solution array
@@ -187,10 +187,10 @@ def BEM3D():
     
     if plotMesh:
     
-        contMeshPlot(contMesh,conf['elementType'],True,False,False,70,0.07) # inputs: nodeNumOn,centerPteNumOn,NormOn
-        discMeshPlot(contMesh,discMesh,conf['elementType'],False,True,True,70,0.07) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
-        #contMeshPlotDuct(contMesh,conf['elementType'],True,False,True,0.07) # inputs: nodeNumOn,centerPteNumOn,NormOn
-        #discMeshPlotDuct(contMesh,discMesh,conf['elementType'],True,False,True,0.12) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
+        contMeshPlot(contMesh,conf['elementShape'],True,False,False,70,0.07) # inputs: nodeNumOn,centerPteNumOn,NormOn
+        discMeshPlot(contMesh,discMesh,conf['elementShape'],False,True,True,70,0.07) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
+        #contMeshPlotDuct(contMesh,conf['elementShape'],True,False,True,0.07) # inputs: nodeNumOn,centerPteNumOn,NormOn
+        #discMeshPlotDuct(contMesh,discMesh,conf['elementShape'],True,False,True,0.12) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
    
     if plotResults:
     

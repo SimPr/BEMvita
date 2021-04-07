@@ -24,7 +24,7 @@ in main():
 def BEM3D():
     
     from configFunctions import configSphere, freqDependConfig
-    from auxiliaryFunctions import transformIntoSameOrigin, createSphericalFieldPointLine, getTaggedBoundaryIndices, getCartesianBoundaryIndices, samplePolarCoords
+    from auxiliaryFunctions import shiftIntoSameOrigin, createSphericalFieldPoints, getTaggedBoundaryIndices, getCartesianBoundaryIndices, samplePolarCoords
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
     from analytic import pulsatingSphereRadiation, pulsatingSphereSurf_abs
@@ -102,8 +102,8 @@ def BEM3D():
         # some manually created points
         #numFP, FPcoord = 4,np.array([0+0.01,0+0.01,0+0.01,1-0.01,0+0.01,0+0.01,2-0.01,0+0.01,0+0.01,3.4-0.01,0+0.01,0+0.01]).reshape(-1,3)
         
-        # sampled spherical line
-        numFP, FPcoord = createSphericalFieldPointLine(conf,constPlane,0.05*conf['radius'])
+        # sampled spherical line/grid
+        numFP, FPcoord = createSphericalFieldPoints(conf,constPlane,0.05*conf['radius'])
         
         # use nodes of continous mesh or it prior calculated center nodes as field points
         #numFP, FPcoord = contMesh['numNodes'], contMesh['nodes'] # use continous element nodes as fieldpoints to visualize boundary solution
@@ -111,7 +111,7 @@ def BEM3D():
         
         # load extra mesh file for field points
         #fpMesh = readMesh(fpGeometry,conf['intExt'])
-        #fpMesh = transformIntoSameOrigin(fpMesh,contMesh)
+        #fpMesh = shiftIntoSameOrigin(fpMesh,contMesh)
         #numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
         
         # initialize solution array
@@ -187,8 +187,8 @@ def BEM3D():
     
     if plotMesh:
     
-        contMeshPlot(contMesh,conf['elementType'],True,False,True,70,0.25) # inputs: nodeNumOn,centerPteNumOn,NormOn
-        discMeshPlot(contMesh,discMesh,conf['elementType'],False,True,True,70,0.5) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
+        contMeshPlot(contMesh,conf['elementShape'],True,False,True,70,0.25) # inputs: nodeNumOn,centerPteNumOn,NormOn
+        discMeshPlot(contMesh,discMesh,conf['elementShape'],False,True,True,70,0.5) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
 
     if plotResults:
     
