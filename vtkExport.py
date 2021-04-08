@@ -28,7 +28,7 @@ def vtkExport_ContNodesBoundaryValues(contMesh,nodalPressure,name):
     points = contMesh['nodes']
     cells = [(contMesh['elementType'], contMesh['elements'])]
     meshio.write_points_cells(
-        name+".vtk",
+        "./out/"+name+".vtk",
         points,
         cells,
         # Optionally provide extra data on points, cells, etc.
@@ -54,7 +54,7 @@ def vtkExport_CellBoundaryValues(contMesh,nodalPressure,name):
     points = contMesh['nodes']
     cells = [(contMesh['elementType'],contMesh['elements'])]
     meshio.write_points_cells(
-        name+".vtk",
+        "./out/"+name+".vtk",
         points,
         cells,
         # Optionally provide extra data on points, cells, etc.
@@ -74,7 +74,7 @@ def vtkExport_contGeometry(contMesh):
     points = contMesh['nodes']
     cells = [(contMesh['elementType'], contMesh['elements'])]
     meshio.write_points_cells(
-        "contGeometry.vtk",
+        "./out/contGeometry.vtk",
         points,
         cells) 
     
@@ -95,7 +95,7 @@ def vtkExport_discGeometry(discMesh,conf):
     points = discMesh['nodes']
     cells = [(equivDiscElementType, discMesh['elements'])]
     meshio.write_points_cells(
-        "discGeometry.vtk",
+        "./out/discGeometry.vtk",
         points,
         cells)
     
@@ -116,6 +116,6 @@ def vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx):
     x = discMesh['nodes'][:,0]
     y = discMesh['nodes'][:,1]
     z = discMesh['nodes'][:,2]
-    pointsToVTK("./velocityBC", x[veloIdx], y[veloIdx], z[veloIdx], data = {"velocity_BC" : vs[veloIdx,0]})
-    pointsToVTK("./admittanceBC", x[admIdx], y[admIdx], z[admIdx], data = {"admittance_BC" : Y.diagonal()[admIdx]})
+    pointsToVTK("./out/velocityBC", x[veloIdx], y[veloIdx], z[veloIdx], data = {"velocity_BC" : vs[veloIdx,0]})
+    pointsToVTK("./out/admittanceBC", x[admIdx], y[admIdx], z[admIdx], data = {"admittance_BC" : Y.diagonal()[admIdx]})
             
