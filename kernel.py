@@ -388,3 +388,133 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
     print("Performed regular integrations:", countReg)
     
     return G,H,c0
+
+############ BURTON MILLER SPECIFIC FUNCTIONS #################################
+
+def integrationKernelBM(conf,cpCoord,nyVec_unit,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv):
+    """
+    Evaluates the integration kernel functions (first and second order derivative
+    of Green's fundamental solution) for the Burton Miller element matrices.
+    Note: The kernel is the same for the regular and singular integration routine.
+    
+    [in]  conf              Dictionary including all model configuration parameters  
+    [in]  cpCoord           Real space coordinates of current collocation point
+    [in]  nyVec_unit        Unit normal vector in current collocation point
+    [in]  elCoord           Real space coordinates of continous nodes on current element  
+    [in]  weightGP          2D gauss integration weights for chosen integration order
+    [in]  shapeFunc         Continuous shape function evaluated at gaussian points
+    [in]  intFunc           Discontinous interpolation function evaluated at gaussian points
+    [in]  shapeFuncDeriv    Derivative of continuous shape function evaluated at gaussian points
+    [out] e_el              Derivative of single layer potential of gaussian points on current element
+    [out] f_el              Derivative of double layer potential f gaussian points on current element
+    """
+      
+    GPcoord = np.matmul(shapeFunc,elCoord) # discontinous nodal coordinates of the mapped element in real space
+    
+    # Jacobian determinant for isoparametric mapping
+    # unit normal vector in gaussian points x
+    nxVec_unit,Jdet = calcNvecJdet(shapeFuncDeriv,elCoord,conf['intExt'])
+    
+    # Green's function (fundamental solution) G and its derivatives dG
+    # as well as the first derivative of the Laplace Kernel dG0 
+    # w.r.t. the normal vector in gauss point x and ny in collocation point y
+    rVec = GPcoord[:,0,:]-cpCoord # source point - receiver point (collocation point)
+    r = np.linalg.norm(rVec,axis=1) # |x-y| 
+    ikr = 1j*conf['k']*r
+    drdnx = np.einsum("ij,ij->i",rVec/r[:,None],nxVec_unit) # dot product
+    drdny = -np.einsum("ij,ij->i",rVec/r[:,None],nyVec_unit[:,None].T) # neg. due to rvec pointing in opposite direction
+    G = 1./(4.*np.pi*r)*np.exp(ikr)
+    dGdny = G*(ikr-1.)/r*drdny
+    nxny = np.einsum("ij,ij->i",nxVec_unit,nyVec_unit[:,None].T) # dot product
+    ddGdnxy = G*((3.-3.*ikr-conf['k']**2*r**2)*drdnx*drdny + (1.-ikr)*nxny)/(r**2)
+    
+    # element matrices
+    e_el = ddGdnxy[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+    f_el = dGdny[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+    
+    return e_el,f_el 
+
+def regularIntegrationBM(contMesh,conf,cpCoord,cpVec_unit,el,GP_dict,shapeInt_dict):
+    """
+    Regular numerical integration, using adaptive gauss legendre quadrature,
+    and final assembly of BEM element matrices. 
+    
+    [in]  contMesh          Dictionary containing the continous geometrical mesh properties
+    [in]  conf              Dictionary including all model configuration parameters  
+    [in]  cpCoord           Real space coordinates of current collocation point
+    [in]  cpVec_unit        Unit normal vector in current collocation point
+    [in]  el                Index of current element  
+    [in]  GP_dict           Dictionary containing all local 2D coordinates and 2D integration weights
+    [in]  shapeInt_dict     Dictionary containing all evaluated shape function, interpolation function and shape function derivates 
+    [out] e_el              Derivative of element single layer potential
+    [out] f_el              Derivative of element double layer potential
+    """
+    
+    elindices = contMesh['elements'][el,:] # cont node ids of the current element
+    elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+    
+    # get 2D polynomial transformed local coordinates, weights and total number of gaussian points (number depending on colloc source point distance)
+    weightGP,numGP_1D = getAdaptiveGaussianPoints(elCoord,cpCoord,GP_dict)
+    
+    # get shape functions, interpolation functions and shape functions derivatives depending on adaptive GP number      
+    shapeFunc,intFunc,shapeFuncDeriv = shapeInt_dict[numGP_1D].values()
+    
+    e_el_GP,f_el_GP = integrationKernelBM(conf,cpCoord,cpVec_unit,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
+    
+    # element matrices
+    e_el = e_el_GP
+    f_el = f_el_GP
+    
+    return np.sum(e_el,axis=0),np.sum(f_el,axis=0) # summation over all gaussian points
+
+def matrixAssemblyBM(conf,discMesh,contMesh,performSing):
+    """
+    Assembly of the global system matrices E and H for Burton Miller handling 
+    of irregular frquencies in isentropic collocation BEM. 
+    
+    [in]  conf                  Dictionary including all model configuration parameters 
+    [in]  discMesh              Dictionary containing the discontinous physical mesh properties
+    [in]  contMesh              Dictionary containing the continous geometrical mesh properties
+    [in]  performSing           Boolean value to determine wether singular integration is needed or not (e.g. for points exclusively in the field)
+    [out] E                     Drivatvive of single layer potential for BM
+    [out] F                     Derivative of double layer potential for BM
+    """
+        
+    GP_dict = getAllGaussianPoints() # 2D local coordinates, weights and total number of gaussian points
+    shapeInt_dict = getAllShapeIntFunctions(conf,contMesh['elementType'],GP_dict) # shape functions, interpolation functions and shape functions derivatives
+    singNumGP_1D = 36 # 1D integration order for singular integration
+    
+    ## INITIALIZE ##
+    print("Start assembly E, F matrices for Burton Miller ...") 
+    E = np.zeros((discMesh['numNodes'],discMesh['numNodes']),dtype=complex) # derivative single layer potential
+    F = np.zeros((discMesh['numNodes'],discMesh['numNodes']),dtype=complex) # derivative double layer potential
+
+    ## MATRIX ASSEMBLY ##
+    for cp in range(discMesh['numNodes']): # collocation/field point loop
+        
+        singularityFound = False # for each collocation point there is only one singularity -> perform singularityCheck only until sing found
+        
+        for el in range(discMesh['numElements']): # element loop
+        
+            cpCoord = discMesh['nodes'][cp,:] # collocation point coordinates
+            cpVec_unit = discMesh['nodalnvec'][cp,:] # unit normal vector in collocation point
+            
+            # singularity check
+            if performSing and singularityFound == False: isSingular,DOF = singularityCheck(discMesh['elements'][el,:],cp) # for field point analysis only regular integration
+            else: isSingular = False
+                    
+            # ... choose then the relevant integration technique (tbd: near singularity treatment)
+            if isSingular:
+                # singular integration via polar coordinate transformation with fix GP number
+                e_el,f_el = hypersingularIntegrationBM(contMesh,conf,cpCoord,cpVec_unit,el,DOF,GP_dict[singNumGP_1D])
+                
+            else:
+                # regular Gauss integration with adaptive GP number
+                e_el,f_el = regularIntegrationBM(contMesh,conf,cpCoord,cpVec_unit,el,GP_dict,shapeInt_dict)
+            
+            # fill matrices with element vectors
+            E[cp,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = e_el
+            F[cp,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = f_el
+            
+    return E,F
+    

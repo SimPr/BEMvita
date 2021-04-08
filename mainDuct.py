@@ -29,6 +29,7 @@ def BEM3D():
 ##### PREPROCESSING ###########################################################
     
     # main options (rest in configurationData.py)
+    useBurtonMiller = True # only relevant for exterior problems close to irregular frequencies (interior modes)
     integrateSingular = True
     evaluateFieldPoints, fpGeometry = True, 'ductIntTriMesh_yPlane.stl' # optionally use additional mesh file as field points
     exportResults, saveResults, exportName = True, False, 'ductIntTriMesh_yPlane'
@@ -42,6 +43,7 @@ def BEM3D():
     from auxiliaryFunctions import shiftIntoSameOrigin, createCartesianFieldPointGrid, createCartesianFieldPointLine, getTaggedBoundaryIndices, getCartesianBoundaryIndices, getUnique1DIndices
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
+    if useBurtonMiller: from kernel import matrixAssemblyBM
     if evaluateAnalytic: from analytic import planeWave1Dduct
     if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, contMeshPlotDuct, discMeshPlotDuct, linePlotDuct, contourPlotDuct, gridPlotFPDuct, contour2DPlotFPDuct,contour3DPlotFPDuct, coordPlotFP, valuePlotFP, triSurf3DPlotFP
     if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
@@ -76,7 +78,7 @@ def BEM3D():
         print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz started!")
         
         # load frequency dependend material and model properties
-        freqDependConfig(conf,f)
+        freqDependConfig(conf,f,useBurtonMiller)
         
         # initialize Robin boundary condition and fill in vector entries
         vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
@@ -92,8 +94,23 @@ def BEM3D():
         
         # solve BEM equation: (H-GY)p = Gvs
         b = np.matmul(G,vs) # multiplication (otherwise elementwise)
-        A = H - np.matmul(G,Y)       
-                     
+        A = H - np.matmul(G,Y)
+        
+        if useBurtonMiller:
+            
+            if conf['intExt'] == 1:     
+                print("Warning: Burton and Miller not tested yet for interior problems. Calculation continous without BM since non-uniqueness problem doesn't occur for interior problems!")
+            else:
+                assert conf['elementShape'] == 'quadrilateral', 'Warning: Triangular elements for Burton Miller method not implemented yet!'
+                # initialize, calculate and assemble global system matrices
+                E,F = matrixAssemblyBM(conf,discMesh,contMesh,False)
+                F -= np.diag(c0[0]) # substract sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
+                F = conf['sk']*F
+                
+                # solve BEM equation: ((H+nu*E)-(G+nu*F)*Y)p = (G+nu*F)vs
+                b += conf['bmCoeff']*np.matmul(F,vs) # multiplication (otherwise elementwise)
+                A += conf['bmCoeff']*(E-np.matmul(F,Y))   
+
         p = np.linalg.solve(A,b)
         
         # save results
@@ -135,7 +152,7 @@ def BEM3D():
             print("Calculation of acoustic pressure at field points for "+ str(conf['freqList'][f])+" Hz started!")
         
             # load frequency dependend material and model properties
-            freqDependConfig(conf,f)
+            freqDependConfig(conf,f,useBurtonMiller)
                      
             # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
             g,h,c0 = matrixAssembly(conf,discMesh,contMesh,numFP,FPcoord,False)
@@ -167,7 +184,7 @@ def BEM3D():
             print("Calculation of analytic solution for "+ str(conf['freqList'][f])+" Hz started!")
        
             # load frequency dependend material and model properties
-            freqDependConfig(conf,f)
+            freqDependConfig(conf,f,useBurtonMiller)
             
             # calculate analytic acoustic sound pressure
             p_analytic = planeWave1Dduct(conf,evalCoords)

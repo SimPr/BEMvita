@@ -32,11 +32,11 @@ def configSphere():
     
     # integration properties
     elementShape =  'quadrilateral' # element type: triangular/quadrilateral
-    polynomialOrder = 2  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
-    numPhysNodes = 9 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
+    polynomialOrder = 0  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
+    numPhysNodes = 1 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
     
     # frequencies 
-    freqList = np.arange(100,120,50)
+    freqList = np.arange(155,185,5)
     #freqList = np.concatenate((np.arange(5,50,5),np.arange(50,160.1,25),np.arange(168,172.025,0.025),np.arange(180,330.1,25),np.arange(338,342.025,0.025),np.arange(350,670.1,25),np.arange(678,682.025,0.025),np.arange(690,750,25))) # for various freq ranges: np.concatenate((np.arange(),np.arange()))
     
     # boundary conditions
@@ -184,14 +184,15 @@ def getDiscAlpha(polynomialOrder,elementShape):
     
     return alpha
 
-def freqDependConfig(conf,curFreq):
+def freqDependConfig(conf,curFreq,useBurtonMiller):
     """
     Defines and stores all frequency dependend model configuration properties.
     Function call updates parameters in each frequency loop.
     
-    [in]   conf     Dictionary containing all testcase specific frequency independend configuration parameters
-    [in]   curFreq  Current calculation frequency.
-    [out]  conf     Updated dictionary containing all testcase specific frequency dependend and independend configuration parameters
+    [in]   conf             Dictionary containing all testcase specific frequency independend configuration parameters
+    [in]   curFreq          Current calculation frequency
+    [in]   useBurtonMiller  Boolean value to determine wether Burton Miller method and it's coupling parameter will be used or not
+    [out]  conf             Updated dictionary containing all testcase specific frequency dependend and independend configuration parameters
     """
     
     conf['frq'] = conf['freqList'][curFreq] # [1/s] current frequency
@@ -201,5 +202,8 @@ def freqDependConfig(conf,curFreq):
     conf['YBC'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance
   
     conf['sk'] = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
+    
+    if useBurtonMiller:
+        conf['bmCoeff'] = -1j/max(1,np.abs(conf['k']))  # coupling parameter for Burton Miller treatment of non-uniqueness problem
      
     return conf

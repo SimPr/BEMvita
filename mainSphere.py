@@ -29,12 +29,13 @@ def BEM3D():
 ##### PREPROCESSING ###########################################################
     
     # main options (rest in configurationData.py)
+    useBurtonMiller = True # only relevant for exterior problems close to irregular frequencies (interior modes)
     integrateSingular = True
     evaluateFieldPoints, fpGeometry = True , '....stl' # optionally use additional mesh file as field points
-    exportResults, saveResults, exportName = False, True, 'testSphere'
+    exportResults, saveResults, exportName = False, False, 'testSphere'
     evaluateAnalytic = True
     evaluateError, plotError = True, True
-    plotMesh = True
+    plotMesh = False
     plotResults = True
   
     # package / function imports
@@ -42,6 +43,7 @@ def BEM3D():
     from auxiliaryFunctions import shiftIntoSameOrigin, createSphericalFieldPoints, getTaggedBoundaryIndices, getCartesianBoundaryIndices, samplePolarCoords
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
+    if useBurtonMiller: from kernel import matrixAssemblyBM
     if evaluateAnalytic: from analytic import pulsatingSphereRadiation, pulsatingSphereSurf_abs
     if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, coordPlotFP, valuePlotFP, triSurf3DPlotFP
     if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
@@ -73,7 +75,7 @@ def BEM3D():
         print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz started!")
         
         # load frequency dependend material and model properties
-        freqDependConfig(conf,f)
+        freqDependConfig(conf,f,useBurtonMiller)
         
         # initialize Robin boundary condition and fill in vector entries
         vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
@@ -89,7 +91,22 @@ def BEM3D():
 
         # solve BEM equation: (H-GY)p = Gvs
         b = np.matmul(G,vs) # multiplication (otherwise elementwise)
-        A = H - np.matmul(G,Y)  
+        A = H - np.matmul(G,Y)
+        
+        if useBurtonMiller:
+            
+            if conf['intExt'] == 1:     
+                print("Warning: Burton and Miller not tested yet for interior problems. Calculation continous without BM since non-uniqueness problem doesn't occur for interior problems!")
+            else:
+                assert conf['elementShape'] == 'quadrilateral', 'Warning: Triangular elements for Burton Miller method not implemented yet!'
+                # initialize, calculate and assemble global system matrices
+                E,F = matrixAssemblyBM(conf,discMesh,contMesh,False)
+                F -= np.diag(c0[0]) # substract sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
+                F = conf['sk']*F
+                
+                # solve BEM equation: ((H+nu*E)-(G+nu*F)*Y)p = (G+nu*F)vs
+                b += conf['bmCoeff']*np.matmul(F,vs) # multiplication (otherwise elementwise)
+                A += conf['bmCoeff']*(E-np.matmul(F,Y))   
 
         p = np.linalg.solve(A,b)
         
@@ -131,7 +148,7 @@ def BEM3D():
             print("Calculation of acoustic pressure at field points for "+ str(conf['freqList'][f])+" Hz started!")
         
             # load frequency dependend material and model properties
-            freqDependConfig(conf,f)
+            freqDependConfig(conf,f,useBurtonMiller)
                      
             # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
             g,h,c0 = matrixAssembly(conf,discMesh,contMesh,numFP,FPcoord,False)
@@ -159,19 +176,19 @@ def BEM3D():
         theta,radii,numAnPts = samplePolarCoords(conf,0.05*conf['radius'])
         
         # initialize solution array
-        p_analytic_array = np.zeros ((numAnPts,len(conf['freqList'])),dtype=complex)
-        #p_analytic_array = np.zeros ((1,len(conf['freqList'])),dtype=float)
+        #p_analytic_array = np.zeros ((numAnPts,len(conf['freqList'])),dtype=complex)
+        p_analytic_array = np.zeros ((1,len(conf['freqList'])),dtype=float)
     
         for f in range(len(conf['freqList'])): # frequency loop
         
             print("Calculation of analytic solution for "+ str(conf['freqList'][f])+" Hz started!")
        
             # load frequency dependend material and model properties
-            freqDependConfig(conf,f)
+            freqDependConfig(conf,f,useBurtonMiller)
             
             # calculate analytic acoustic sound pressure
-            p_analytic = pulsatingSphereRadiation(conf,theta,radii,numAnPts,4)
-            #p_analytic = pulsatingSphereSurf_abs(conf)
+            #p_analytic = pulsatingSphereRadiation(conf,theta,radii,numAnPts,4)
+            p_analytic = pulsatingSphereSurf_abs(conf)
             
             # save results
             try: p_analytic_array[:,f] = p_analytic[:,0]
@@ -185,9 +202,9 @@ def BEM3D():
    
     if evaluateError:
         
-        eps, epsRel = discreteErrorNorm(p_analytic_array,p_fp_array,conf['errorNorm']) # compare fieldpoint and analytic solution (e.g. sphere radiation on line)
+        #eps, epsRel = discreteErrorNorm(p_analytic_array,p_fp_array,conf['errorNorm']) # compare fieldpoint and analytic solution (e.g. sphere radiation on line)
         #eps, epsRel = discreteErrorNorm(p_analytic_array,p_array[evalIdx,:],conf['errorNorm']) # compare boundary and analytic solution (e.g. unique coords on duct side)
-        #eps, epsRel = discreteErrorNorm(p_analytic_array,np.mean(np.absolute(p_array), axis=0)[None,:],conf['errorNorm']) # compare mean value of boundary solution to analytical solution (e.g. surface pressure on sphere)
+        eps, epsRel = discreteErrorNorm(p_analytic_array,np.mean(np.absolute(p_array), axis=0)[None,:],conf['errorNorm']) # compare mean value of boundary solution to analytical solution (e.g. surface pressure on sphere)
         
         print("Absolute and relative L2 error: "+ str(eps)+", "+str(epsRel)) 
         
@@ -207,10 +224,11 @@ def BEM3D():
         #p_fp_array = -np.conjugate(p_fp_array)
         
         # plotting calls   
-        #coordPlotFP(conf,FPcoord.T,conf['constCoord'])
-        valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'])
+        coordPlotFP(conf,FPcoord.T,conf['constCoord'])
+        #valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'])
+        valuePlotFP(conf,FPcoord.T,np.arange(0,f+1),p_fp_array,0,conf['constCoord'])
         #triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,conf['constCoord'],-45)
-        #singleValueFreqPlot(conf['freqList'][:,None],np.mean(np.absolute(p_array), axis=0)[:,None],p_analytic_array.T)
+        singleValueFreqPlot(conf['freqList'][:,None],np.mean(np.absolute(p_array), axis=0)[:,None],p_analytic_array.T)
         
 ##### POSTPROCESSING: EXPORT ##################################################
     

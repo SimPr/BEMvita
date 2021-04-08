@@ -47,7 +47,7 @@ def linePlotDuct(conf,evalx,idx,FPcoord,p_array,p_analytic_array,p_fp_array):
         handles += [p3a[0],p3b[0],p3c[0]]
         labels += ['p_fp_real','p_fp_imag','p_fp_abs']
     ax.set_xlabel('x [m]')
-    ax.set_ylabel('acoustic pressure pa [Pa]')
+    ax.set_ylabel('acoustic pressure [Pa]')
     ax.legend(handles, labels, loc='best')
     ax.set_title(figName)   
     pyplot.setp(ax.lines,linewidth=0.5,markersize=3)                                   
@@ -399,16 +399,28 @@ def valuePlotFP(conf,FPcoord3D,fIdx,p_fp_array,p_analytic_array,constPlane):
     curFreq = conf['freqList'][fIdx]
     fs = 16
     
-    # 2D FP values
+    # 2D line plot for all frequencies 
+    fig,ax = pyplot.subplots( figsize=(9, 9))
     figName = 'acoustic pressure for ' + str(curFreq) + 'Hz at fieldpoints ('+coords[constPlane]+'='+str(constPos)+'m)'
-    figB, (axB) = pyplot.subplots(nrows=1, figsize=(9, 9))
-    axB.plot(FPcoord[:,0],p_fp_array[:,fIdx].real,'r',FPcoord[:,0],p_fp_array[:,fIdx].imag,'b',FPcoord[:,0],np.abs(p_fp_array[:,fIdx]),'g')
-    if np.all(p_analytic_array): axB.plot(FPcoord[:,0],p_analytic_array[:,fIdx].real,'ro',FPcoord[:,0],p_analytic_array[:,fIdx].imag,'bo',FPcoord[:,0],np.abs(p_analytic_array[:,fIdx]),'go')    
-    axB.set_title(figName,fontsize = fs)
-    axB.set_xlabel('x coordinate [m]',fontsize = fs)
-    axB.set_ylabel('acoustic pressure [Pa]',fontsize = fs)
-    axB.legend(['real','imag','abs'])
-    pyplot.show() 
+    handles,labels = list(),list()
+    if np.all(p_fp_array): 
+        p1a = ax.plot(FPcoord[:,0],p_fp_array[:,fIdx].real,'r')
+        p1b = ax.plot(FPcoord[:,0],p_fp_array[:,fIdx].imag,'b')
+        p1c = ax.plot(FPcoord[:,0],np.abs(p_fp_array[:,fIdx]),'g')
+        handles += [p1a[0],p1b[0],p1c[0]]
+        labels += ['p_fp_real','p_fp_imag','p_fp_abs']
+    if np.all(p_analytic_array): 
+        p2a = ax.plot(FPcoord[:,0],p_analytic_array[:,fIdx].real,'ro')
+        p2b = ax.plot(FPcoord[:,0],p_analytic_array[:,fIdx].imag,'bo')
+        p2c = ax.plot(FPcoord[:,0],np.abs(p_analytic_array[:,fIdx]),'go')
+        handles += [p2a[0],p2b[0],p2c[0]]
+        labels += ['p_ana_real','p_ana_imag','p_ana_abs']
+    ax.set_xlabel('radial coordinate [m]',fontsize = fs)
+    ax.set_ylabel('acoustic pressure [Pa]',fontsize = fs)
+    ax.legend(handles, labels, loc='best')
+    ax.set_title(figName,fontsize = fs)   
+    pyplot.setp(ax.lines,linewidth=0.5,markersize=3)                                   
+    pyplot.show()
  
 
 def triSurf3DPlotFP(conf,FPcoord3D,fIdx,p_fp_array,constPlane,view):
