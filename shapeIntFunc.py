@@ -17,7 +17,8 @@ def get_N(elementType, eta):
     Evaluates the continuous Lagrange shape functions at the current gauss points
     based on the element type and the local coordinates. The evaluation is done 
     in isoparametric space on the domain [-1,1] x [-1,1] for quadrangular and 
-    on [0,1] x [0,1] for triangular elements. Taken from []. 
+    on [0,1] x [0,1] for triangular elements.
+    Taken from Wu2000, ISBN: 978-1-85312-570-6
     
     [in]    elementType        Element type of continous geometry
     [in]    eta                Local quadr./triang. gauss point coordinates
@@ -61,7 +62,7 @@ def get_dN(elementType, eta):
     which represents the jacobian matrix for the isoparametric mapping,
     at the current gauss points based on the element type and the local coordinates. 
     The evaluation is done in isoparametric space on the domain [-1,1] x [-1,1] 
-    for quadrangular and on [0,1] x [0,1] for triangular elements. Taken from [].
+    for quadrangular and on [0,1] x [0,1] for triangular elements.
 
     [in]    elementType        Element type of continous geometry
     [in]    eta                Local quadr./triang. gauss point coordinates
@@ -114,8 +115,7 @@ def get_dN_mappedTriToQuad(elementType, eta):
     the local coordinates. The function was mapped from isoparametric trianglular
     to quadrilaterial coordinates (s. mapping functions in localCoordinates.py), 
     by projecting corner gamma1 = gamma2 = 0 onto side etaX = -1. 
-    This results in a different derivation and an additional determinant. 
-    Taken from [].
+    This results in a different derivation and an additional determinant.
     Note: For triangle6 not tested, which of the two functions is correct
     (the latter was calculated using wolframAlpha).
 
@@ -157,7 +157,7 @@ def get_ddN(elementType,eta):
     Evaluates the second derivarives of the continuous Lagrange shape functions
     at the current gauss points based on the element type and the local coordinates. 
     The evaluation is done in isoparametric space on the domain [-1,1] x [-1,1] 
-    for both, quadrilateral and triangular elements. Taken from [].
+    for both, quadrilateral and triangular elements.
     
     [in]    elementType        Element type of continous geometry
     [in]    eta                Local quadr./triang. gauss point coordinates
@@ -204,7 +204,7 @@ def get_Ndisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
     interpolation functions to approetaXmate the physical quantities, 
     at the current gauss points. The evaluation is done in isoparametric space on the domain 
     [-1,1] x [-1,1] for quadrangular and on [0,1] x [0,1] for triangular elements.     
-    Taken from [].
+    Taken from doRegoSilva1994, ISBN: 1853122939
     
     [in]    elementType        Element type of continous geometry
     [in]    polynomialOrder    Order or Lagrange polynomials for physics approetaXmation
@@ -268,7 +268,6 @@ def get_dNdisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
     Evaluates the first derivative of the discontinuous Lagrange shape functions
     at the current gauss points. The evaluation is done in isoparametric space on the domain 
     [-1,1] x [-1,1] for quadrangular and on [0,1] x [0,1] for triangular elements.     
-    Taken from [].
     Note: For triangle6 not tested, which of the two functions is correct
     (the latter was calculated using wolframAlpha).
     
@@ -377,7 +376,7 @@ def calcNvecJdet(shapeFuncDeriv,elCoord,intExt):
     """
     Calculate the unit normal vector, the Jacobian matrix
     and its determinant for the isoparametric mapping.
-    Taken from [Wu2000 p. 53].
+    Taken from Wu2000, ISBN: 978-1-85312-570-6
     
     [in]     shapeFuncDeriv   First derivarive of the continuous shape functions evaluated at either the gaussian points x or the collocation points y 
     [in]     elCoord          Real space coordinates of the continous nodes on the current element

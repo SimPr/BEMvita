@@ -94,7 +94,7 @@ def mappingTriToQuad(gamma):
     """
     Maps collocation point from 2D triangular (gamma) to 2D quadrilateral (eta) 
     local coordinates by projecting corner gammaX = gammaY = 0 onto side etaX = -1. 
-    Taken from doRegoSilva1994, ISBN: 1853122939
+    Taken from doRegoSilva1994, ISBN: 1853122939, based on Lague1977 DOI: 10.1002/nme.1620110214
     
     [in]   gamma    2D local triangular coordinates of single point
     [out]  eta      Mapped 2D local quadrilateral coordinates of single point
@@ -113,7 +113,6 @@ def mappingQuadToTri(eta):
     """
     Backtransformation of multiple gaussian points from 2D quadrilateral (eta) to 2D 
     triangular (gamma) local coordinates.
-    Taken from doRegoSilva1994, ISBN: 1853122939
     
     [in]   eta    2D local quadrilatral coordinates of multiple points
     [out]  gamma  Mapped 2D local triangular coordinates of multiple points
@@ -132,7 +131,7 @@ def polynomTrafoGaussPoints(etaGP,elementType,idxRmin,D):
     """
     3rd grade polynomial transformation of local 2D gauss point coordinates to 
     condense gaussian points on element close to singularity.
-    Taken from Telles1987
+    Taken from Telles1987, DOI: 10.1002/nme.1620240509
     Note: Doesn't work propperly yet, so doesn't get called. Otherwise functions 
     stored in shapeInt_dict need to be updated according to new gauss point coordinates
     >> precalculation in regular integration meaningless.

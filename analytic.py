@@ -92,7 +92,7 @@ def pulsatingSphereRadiation(conf,theta,radii,numAnPts,nMax):
     """
     Evaluates the analytical solution of the complex acoustic pressure radiated by
     a pulsating sphere.
-    Taken from Wu2000 (adapted to neg. harmonic ansatz), ISBN: 978-1-85312-570-6
+    Taken from Wu2000, ISBN: 978-1-85312-570-6 (adapted to neg. harmonic ansatz)
     
     [in]   conf         Dictionary including all model configuration parameters
     [in]   theta        Anglular coordinates of the evaluation point

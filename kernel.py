@@ -51,7 +51,7 @@ def evalDecisionCriterion(coordElemNodes,coordCollocPoint):
     current collocation point and the nodes of the current element as well as 
     the element side lengths h1 and h2 as distances between two 
     adjacent element nodes will be calculated.
-    Taken from Marburg2017, DOI: 10.1007/978-3-319-59038-7_3
+    Taken from Brebbia1984, DOI: 10.1007/978-3-642-48860-3
     Note: This works only if the nodes are numbered clockwise or anti-clockwise.
       
     [in]   coordElemNodes      Real space coordinates of continous nodes on current element
@@ -127,6 +127,7 @@ def integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDe
     """
     Evaluates the integration kernel functions (Green's fundamental solution and 
     its normal derivative) for the BEM element matrices.
+    Taken from Marburg2017, DOI: 10.1007/978-3-319-59038-7_3
     Note: The kernel is the same for the regular and singular integration routine.
     
     [in]  conf              Dictionary including all model configuration parameters  
@@ -351,6 +352,7 @@ def integrationKernelBM(conf,cpCoord,nyVec_unit,elCoord,weightGP,shapeFunc,intFu
     """
     Evaluates the integration kernel functions (first and second order derivative
     of Green's fundamental solution) for the Burton Miller element matrices.
+    Taken from Marburg2017, DOI: 10.1007/978-3-319-59038-7_3, based on Burton1997, ISBN: 2053-9169
     Note: The kernel is the same for the regular and singular integration routine.
     
     [in]  conf              Dictionary including all model configuration parameters  
@@ -425,10 +427,10 @@ def regularIntegrationBM(contMesh,conf,cpCoord,cpVec_unit,el,GP_dict,shapeInt_di
 
 def hypersingularIntegrationBM(contMesh,conf,cpCoord,nVec_sing_unit,el,DOF,singGP_dict):
     """
-    Hyper singular numerical integration, using a polar transformation on triangles, 
-    hadamard regularization by finite parts and gauss legendre quadrature, 
+    Hyper singular numerical integration, using gauss legendre quadrature, 
+    a polar transformation on triangles and regularization in the sense of hadamard finite parts, 
     and final assembly of Burton Miller element matrices.
-    Taken from doRegoSilva1994, ISBN: 1853122939 , based on Guiggiani1992
+    Taken from doRegoSilva1994, ISBN: 1853122939 , based on Guiggiani1992, DOI: 10.1115/1.2893766
     
     [in]  contMesh          Dictionary containing the continous geometrical mesh properties
     [in]  conf              Dictionary including all model configuration parameters  

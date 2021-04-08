@@ -90,7 +90,7 @@ def BEM3D():
         H += np.diag(c0[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
 
         # solve BEM equation: (H-GY)p = Gvs
-        b = np.matmul(G,vs) # multiplication (otherwise elementwise)
+        b = np.matmul(G,vs)
         A = H - np.matmul(G,Y)
         
         if useBurtonMiller:
@@ -105,7 +105,7 @@ def BEM3D():
                 F = conf['sk']*F
                 
                 # solve BEM equation: ((H+nu*E)-(G+nu*F)*Y)p = (G+nu*F)vs
-                b += conf['bmCoeff']*np.matmul(F,vs) # multiplication (otherwise elementwise)
+                b += conf['bmCoeff']*np.matmul(F,vs)
                 A += conf['bmCoeff']*(E-np.matmul(F,Y))   
 
         p = np.linalg.solve(A,b)
