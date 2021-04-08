@@ -171,21 +171,20 @@ def createCartesianFieldPointGrid(conf,discCoord):
         
     return numFP, FPcoord
 
-
-def createCartesianFieldPointLine(coordValues,coord,discCoord):
+def createCartesianFieldPointLine(conf,coordValues,coord,discCoord):
     """
     Generates a cartesian line of fieldpoints to analyze the interior solution. 
     While the coordinates in one model dimension are prescribed, the remaining 
     coordinates will be set constant as the mid value between the minimum and maximum.
     Note: Only tested for duct problem.
     
+    [in]   conf             Dictionary including all model configuration parameters
     [in]   coordValues      Prescribed 1D real space coordinate values
     [in]   coord            Coordinate direction which is prescribed
     [in]   discCoord        Real space coordinates of discontinous physical nodes
     [out]  numFP            Number of fieldpoints on line
     [out]  FPcoord          3D real space coordinates of fieldpoints on line
-    """
-    
+    """    
     numFP = len(coordValues)
     xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
     
@@ -197,11 +196,15 @@ def createCartesianFieldPointLine(coordValues,coord,discCoord):
     FPcoord[:,coord] = coordValues 
     FPcoord[:,remainingIdx[0]] = midPoints[remainingIdx[0]]
     FPcoord[:,remainingIdx[1]] = midPoints[remainingIdx[1]]
-
+    
+    if conf['intExt'] == -1:
+        minMaxArray = [xMinMax,yMinMax,zMinMax]
+        coordMin = minMaxArray[coord][0]
+        FPcoord[:,coord] = coordMin-(FPcoord[:,coord]-coordMin)
+        
     return numFP, FPcoord
 
-
-def samplePolarCoords(conf,puffer):
+def samplePolarCoords(conf,buffer):
     """
     Generates a polar 2D grid of points to analytically/numerically analyze 
     the interior or exterior domain solution. The grid will be sampled according
@@ -217,25 +220,24 @@ def samplePolarCoords(conf,puffer):
     [in]   radii        Radial coordinates of the evaluation points
     [in]   numPts       Number of evaluation points
     """
-    
+   
     # calculate angle spacing
     dtheta = 360./conf['numTangentialPts']		
     theta = np.arange(0.,360.,dtheta)
     theta = theta*np.pi/180.	
     
     if conf['intExt'] == 1: # generate grid of FPs in interior domain
-        dRadius = (conf['radius']-puffer)/conf['numRadialPts']
-        radii = np.arange((conf['radius']-puffer),0.,-dRadius)
-    else: # generate grid of FPs in exterior domain
-        dRadius = (conf['maxRadius']-(conf['radius']+puffer))/conf['numRadialPts']
-        radii = np.arange(conf['radius']+puffer,conf['maxRadius'],dRadius)
-        
+        dRadius = (conf['radius']-buffer)/conf['numRadialPts']
+        radii = np.arange((conf['radius']-buffer),0.,-dRadius)
+    else:
+        dRadius = (conf['maxRadius']-(conf['radius']+buffer))/conf['numRadialPts']
+        radii = np.arange(conf['radius']+buffer,conf['maxRadius'],dRadius)
+       
     numPts = conf['numRadialPts']*conf['numTangentialPts']
         
     return theta,radii,numPts
 
-
-def createSphericalFieldPoints(conf,zeroPlane,puffer):
+def createSphericalFieldPoints(conf,buffer):
     """
     Generates a 2D grid of fieldpoints to analyze the interior or exterior domain solution. 
     While one coordinate will be set constant as the mid value between the minimum and maximum 
@@ -243,16 +245,15 @@ def createSphericalFieldPoints(conf,zeroPlane,puffer):
     Note: Only tested for sphere problem.
     
     [in]   conf         Dictionary including all model configuration parameters
-    [in]   zeroPlane    Coordinate direction which will be set constant for 2D grid
     [in]   buffer       Minimum distance between model boundary and nearest fieldpoint
     [out]  numFP        Number of fieldpoints in polar 2D grid
     [out]  FPcoord      3D real space coordinates of fieldpoints in polar 2D grid
     """
-    theta,radii,numFP = samplePolarCoords(conf,puffer)
+    theta,radii,numFP = samplePolarCoords(conf,buffer)
     	
     FPcoord = np.zeros((3,numFP),dtype=float)
-    FPcoord[zeroPlane,:] = 0  
-    remainingIdx = np.where(np.array([0,1,2]) != zeroPlane)[0]
+    FPcoord[conf['constCoord'],:] = 0  
+    remainingIdx = np.where(np.array([0,1,2]) != conf['constCoord'])[0]
     
     # calculating coordinates of field points
     for i in range(conf['numTangentialPts']):

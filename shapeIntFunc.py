@@ -5,159 +5,118 @@ Created on Tue Sep 22 14:43:44 2020
 
 @author: simonep
 """
+from localCoordinates import mappingQuadToTri
+
 import numpy as np
-from numba import njit
+#from numba import njit
 
-#@njit
-def Ni(eltype, eta):
+#@njit doesn't work due to changing input/output sizes or functions calls
+
+def get_N(elementType, eta):
     """
-    Evaluate shape function for continous nodes at current point in isoparametric space
+    Evaluates the continuous Lagrange shape functions at the current gauss points
+    based on the element type and the local coordinates. The evaluation is done 
+    in isoparametric space on the domain [-1,1] x [-1,1] for quadrangular and 
+    on [0,1] x [0,1] for triangular elements. Taken from []. 
+    
+    [in]    elementType        Element type of continous geometry
+    [in]    eta                Local quadr./triang. gauss point coordinates
+                               Note: For simplicity triang. coordinates are also named "eta" instead of "gamma"
+    [out]   N                  Evaluated continuous shape functions
     """
 
-    try:
-        etaX = eta[:,0]
-        etaY = eta[:,1]
-    except IndexError: # for readmesh routine eta consists of only one DOF
-        etaX = eta[0]
-        etaY = eta[1]
-        
-    lengthEqualizer = np.ones_like(etaX)
+    etaX = eta[:,0]
+    etaY = eta[:,1]
 
-    if eltype == "triangle":shapeFunc =np.array([[1 - etaX - etaY],[etaX],[etaY]]) # 3-node triangle
-    elif eltype == "quad": shapeFunc =np.array([[(etaY/2 - 1/2)*(etaX/2 - 1/2)],
-                    [-(etaY/2 - 1/2)*(etaX/2 + 1/2)],
-                    [(etaY/2 + 1/2)*(etaX/2 + 1/2)],
-                    [-(etaY/2 + 1/2)*(etaX/2 - 1/2)]]) # 4-node quadrangle
-    elif eltype == "triangle6": shapeFunc =np.array([[(1 - etaX - etaY) * (1 - 2*etaX - 2*etaY)],
-                    [etaX * (2*etaX - 1)],
-                    [etaY * (2*etaY - 1)],
-                    [4 * etaX * (1 - etaX - etaY)],
-                    [4 * etaX * etaY],
-                    [4 * etaY * (1 - etaX - etaY)]]) # 6-node second order triangle
-    # elif eltype == "quad8": shapeFunc =np.array([[etaY*etaX*(etaY/2 - 1/2)*(etaX/2 - 1/2)], #check for correctness
-    #                      [etaY*etaX*(etaY/2 - 1/2)*(etaX/2 + 1/2)],
-    #                      [etaY*etaX*(etaY/2 + 1/2)*(etaX/2 + 1/2)],
-    #                      [etaY*etaX*(etaY/2 + 1/2)*(etaX/2 - 1/2)],
-    #                      [-etaY*(etaY/2 - 1/2)*(etaX - 1)*(etaX + 1)],
-    #                      [-etaX*(etaX/2 + 1/2)*(etaY - 1)*(etaY + 1)],
-    #                      [-etaY*(etaY/2 + 1/2)*(etaX - 1)*(etaX + 1)],
-    #                      [-etaX*(etaX/2 - 1/2)*(etaY - 1)*(etaY + 1)]])  # 8-node second order quadrangle
-    elif eltype == "quad9": shapeFunc =np.array([[etaY*etaX*(etaY/2 - 1/2)*(etaX/2 - 1/2)],
-                         [etaY*etaX*(etaY/2 - 1/2)*(etaX/2 + 1/2)],
-                         [etaY*etaX*(etaY/2 + 1/2)*(etaX/2 + 1/2)],
-                         [etaY*etaX*(etaY/2 + 1/2)*(etaX/2 - 1/2)],
-                         [-etaY*(etaY/2 - 1/2)*(etaX - 1)*(etaX + 1)],
-                         [-etaX*(etaX/2 + 1/2)*(etaY - 1)*(etaY + 1)],
-                         [-etaY*(etaY/2 + 1/2)*(etaX - 1)*(etaX + 1)],
-                         [-etaX*(etaX/2 - 1/2)*(etaY - 1)*(etaY + 1)],
-                         [(etaY - 1)*(etaY + 1)*(etaX - 1)*(etaX + 1)]]) # 9-node second order quadrangle
+    if elementType == "triangle":N = np.array([[1-etaX-etaY],
+                                          [etaX],
+                                          [etaY]]) # 3-node triangle
+    elif elementType == "quad": N = np.array([[(etaY/2-1/2)*(etaX/2-1/2)],
+                                         [-(etaY/2-1/2)*(etaX/2+1/2)],
+                                         [(etaY/2+1/2)*(etaX/2+1/2)],
+                                         [-(etaY/2+1/2)*(etaX/2-1/2)]]) # 4-node quadrangle
+    elif elementType == "triangle6": N = np.array([[(1-etaX-etaY)*(1-2*etaX-2*etaY)],
+                                              [etaX*(2*etaX-1)],
+                                              [etaY*(2*etaY-1)],
+                                              [4*etaX*(1-etaX-etaY)],
+                                              [4*etaX*etaY],
+                                              [4*etaY*(1-etaX-etaY)]]) # 6-node second order triangle
+    # elif elementType == "quad8": N = np.array([[]])  # 8-node second order quadrangle
+    elif elementType == "quad9": N = np.array([[etaY*etaX*(etaY/2-1/2)*(etaX/2-1/2)],
+                                          [etaY*etaX*(etaY/2-1/2)*(etaX/2+1/2)],
+                                          [etaY*etaX*(etaY/2+1/2)*(etaX/2+1/2)],
+                                          [etaY*etaX*(etaY/2+1/2)*(etaX/2-1/2)],
+                                          [-etaY*(etaY/2-1/2)*(etaX-1)*(etaX+1)],
+                                          [-etaX*(etaX/2+1/2)*(etaY-1)*(etaY+1)],
+                                          [-etaY*(etaY/2+1/2)*(etaX-1)*(etaX+1)],
+                                          [-etaX*(etaX/2-1/2)*(etaY-1)*(etaY+1)],
+                                          [(etaY-1)*(etaY+1)*(etaX-1)*(etaX+1)]]) # 9-node second order quadrangle
     else: raise ValueError('Not supported element type!')
 
-    return shapeFunc.T
+    return N.T
 
-#@njit
-def dNi(eltype, eta):
+def get_dN(elementType, eta):
     """
-    Evaluate jacobian (shape function derivative) for continous nodes at current point in isoparametric space
+    Evaluates the first derivarives of the continuous Lagrange shape functions, 
+    which represents the jacobian matrix for the isoparametric mapping,
+    at the current gauss points based on the element type and the local coordinates. 
+    The evaluation is done in isoparametric space on the domain [-1,1] x [-1,1] 
+    for quadrangular and on [0,1] x [0,1] for triangular elements. Taken from [].
+
+    [in]    elementType        Element type of continous geometry
+    [in]    eta                Local quadr./triang. gauss point coordinates
+                               Note: For simplicity triang. coordinates are also named "eta" instead of "gamma"
+    [out]   dN                 Evaluated first derivatives of the continuous shape functions
+                               1st column: dNdEta1, 2nd column: dNdEta2
     """
 
-    try:
-        etaX = eta[:,0]
-        etaY = eta[:,1]
-    except IndexError: # for readmesh routine eta consists of only one DOF
-        etaX = eta[0]
-        etaY = eta[1]
+    etaX = eta[:,0]
+    etaY = eta[:,1]
      
     lengthEqualizer = np.ones_like(etaX)
     
     # 2D
-    if eltype == "triangle": shapeFuncDer =np.array([[-lengthEqualizer, -lengthEqualizer],
-                               [lengthEqualizer, 0*lengthEqualizer],[0*lengthEqualizer, lengthEqualizer]]) # 3-node triangle
-    elif eltype == "quad": shapeFuncDer =np.array([[etaY/4 - 1/4,   etaX/4 - 1/4],
-                    [1/4 - etaY/4, - etaX/4 - 1/4],
-                    [etaY/4 + 1/4,   etaX/4 + 1/4],
-                    [- etaY/4 - 1/4, 1/4 - etaX/4]]) # 4-node quadrangle
-    elif eltype == "triangle6": shapeFuncDer =np.array([[4*etaY + 4*etaX - 3, 4*etaY + 4*etaX - 3],
-                          [4*etaX - 1, 0*lengthEqualizer],
-                          [0*lengthEqualizer, 4*etaY - 1],
-                          [4 - 8*etaX - 4*etaY, -4*etaX],
-                          [4*etaY, 4*etaX],
-                          [-4*etaY, 4 - 4*etaX - 8*etaY]]) # 6-node second order triangle
-    # elif eltype == "quad8": shapeFuncDer =np.array([[etaY*(etaY/2 - 1/2)*(etaX/2 - 1/2) + (etaY*etaX*(etaY/2 - 1/2))/2, etaX*(etaY/2 - 1/2)*(etaX/2 - 1/2) + (etaY*etaX*(etaX/2 - 1/2))/2], #check for correctness
-    #                       [etaY*(etaY/2 - 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaY/2 - 1/2))/2, etaX*(etaY/2 - 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaX/2 + 1/2))/2],
-    #                       [etaY*(etaY/2 + 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaY/2 + 1/2))/2, etaX*(etaY/2 + 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaX/2 + 1/2))/2],
-    #                       [etaY*(etaY/2 + 1/2)*(etaX/2 - 1/2) + (etaY*etaX*(etaY/2 + 1/2))/2, etaX*(etaY/2 + 1/2)*(etaX/2 - 1/2) + (etaY*etaX*(etaX/2 - 1/2))/2],
-    #                       [- etaY*(etaY/2 - 1/2)*(etaX - 1) - etaY*(etaY/2 - 1/2)*(etaX + 1), - (etaY/2 - 1/2)*(etaX - 1)*(etaX + 1) - (etaY*(etaX - 1)*(etaX + 1))/2],
-    #                       [- (etaX/2 + 1/2)*(etaY - 1)*(etaY + 1) - (etaX*(etaY - 1)*(etaY + 1))/2, - etaX*(etaX/2 + 1/2)*(etaY - 1) - etaX*(etaX/2 + 1/2)*(etaY + 1)],
-    #                       [- etaY*(etaY/2 + 1/2)*(etaX - 1) - etaY*(etaY/2 + 1/2)*(etaX + 1), - (etaY/2 + 1/2)*(etaX - 1)*(etaX + 1) - (etaY*(etaX - 1)*(etaX + 1))/2],
-    #                       [- (etaX/2 - 1/2)*(etaY - 1)*(etaY + 1) - (etaX*(etaY - 1)*(etaY + 1))/2, - etaX*(etaX/2 - 1/2)*(etaY - 1) - etaX*(etaX/2 - 1/2)*(etaY + 1)]])  # 8-node second order quadrangle
-    elif eltype == "quad9": shapeFuncDer =np.array([[etaY*(etaY/2 - 1/2)*(etaX/2 - 1/2) + (etaY*etaX*(etaY/2 - 1/2))/2, etaX*(etaY/2 - 1/2)*(etaX/2 - 1/2) + (etaY*etaX*(etaX/2 - 1/2))/2],
-                          [etaY*(etaY/2 - 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaY/2 - 1/2))/2, etaX*(etaY/2 - 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaX/2 + 1/2))/2],
-                          [etaY*(etaY/2 + 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaY/2 + 1/2))/2, etaX*(etaY/2 + 1/2)*(etaX/2 + 1/2) + (etaY*etaX*(etaX/2 + 1/2))/2],
-                          [etaY*(etaY/2 + 1/2)*(etaX/2 - 1/2) + (etaY*etaX*(etaY/2 + 1/2))/2, etaX*(etaY/2 + 1/2)*(etaX/2 - 1/2) + (etaY*etaX*(etaX/2 - 1/2))/2],
-                          [- etaY*(etaY/2 - 1/2)*(etaX - 1) - etaY*(etaY/2 - 1/2)*(etaX + 1), - (etaY/2 - 1/2)*(etaX - 1)*(etaX + 1) - (etaY*(etaX - 1)*(etaX + 1))/2],
-                          [- (etaX/2 + 1/2)*(etaY - 1)*(etaY + 1) - (etaX*(etaY - 1)*(etaY + 1))/2, - etaX*(etaX/2 + 1/2)*(etaY - 1) - etaX*(etaX/2 + 1/2)*(etaY + 1)],
-                          [- etaY*(etaY/2 + 1/2)*(etaX - 1) - etaY*(etaY/2 + 1/2)*(etaX + 1), - (etaY/2 + 1/2)*(etaX - 1)*(etaX + 1) - (etaY*(etaX - 1)*(etaX + 1))/2],
-                          [- (etaX/2 - 1/2)*(etaY - 1)*(etaY + 1) - (etaX*(etaY - 1)*(etaY + 1))/2, - etaX*(etaX/2 - 1/2)*(etaY - 1) - etaX*(etaX/2 - 1/2)*(etaY + 1)],
-                          [(etaY - 1)*(etaY + 1)*(etaX - 1) + (etaY - 1)*(etaY + 1)*(etaX + 1), (etaY - 1)*(etaX - 1)*(etaX + 1) + (etaY + 1)*(etaX - 1)*(etaX + 1)]]) # 9-node second order quadrangle
+    if elementType == "triangle": dN = np.array([[-lengthEqualizer,-lengthEqualizer],
+                                            [lengthEqualizer,0*lengthEqualizer],
+                                            [0*lengthEqualizer,lengthEqualizer]]) # 3-node triangle
+    elif elementType == "quad": dN = np.array([[etaY/4-1/4,etaX/4-1/4],
+                                          [1/4-etaY/4,-etaX/4-1/4],
+                                          [etaY/4+1/4,etaX/4+1/4],
+                                          [-etaY/4-1/4,1/4-etaX/4]]) # 4-node quadrangle
+    elif elementType == "triangle6": dN = np.array([[4*etaY+4*etaX-3,4*etaY+4*etaX-3],
+                                               [4*etaX-1,0*lengthEqualizer],
+                                               [0*lengthEqualizer,4*etaY-1],
+                                               [4-8*etaX-4*etaY,-4*etaX],
+                                               [4*etaY,4*etaX],
+                                               [-4*etaY,4-4*etaX-8*etaY]]) # 6-node second order triangle
+    # elif elementType == "quad8": dN = np.array([[]])  # 8-node second order quadrangle
+    elif elementType == "quad9": dN = np.array([[etaY*(etaY/2-1/2)*(etaX/2-1/2)+(etaY*etaX*(etaY/2-1/2))/2,etaX*(etaY/2-1/2)*(etaX/2-1/2)+(etaY*etaX*(etaX/2-1/2))/2],
+                                           [etaY*(etaY/2-1/2)*(etaX/2+1/2)+(etaY*etaX*(etaY/2-1/2))/2,etaX*(etaY/2-1/2)*(etaX/2+1/2)+(etaY*etaX*(etaX/2+1/2))/2],
+                                           [etaY*(etaY/2+1/2)*(etaX/2+1/2)+(etaY*etaX*(etaY/2+1/2))/2,etaX*(etaY/2+1/2)*(etaX/2+1/2)+(etaY*etaX*(etaX/2+1/2))/2],
+                                           [etaY*(etaY/2+1/2)*(etaX/2-1/2)+(etaY*etaX*(etaY/2+1/2))/2,etaX*(etaY/2+1/2)*(etaX/2-1/2)+(etaY*etaX*(etaX/2-1/2))/2],
+                                           [-etaY*(etaY/2-1/2)*(etaX-1)-etaY*(etaY/2-1/2)*(etaX+1),-(etaY/2-1/2)*(etaX-1)*(etaX+1)-(etaY*(etaX-1)*(etaX+1))/2],
+                                           [-(etaX/2+1/2)*(etaY-1)*(etaY+1)-(etaX*(etaY-1)*(etaY+1))/2,-etaX*(etaX/2+1/2)*(etaY-1)-etaX*(etaX/2+1/2)*(etaY+1)],
+                                           [-etaY*(etaY/2+1/2)*(etaX-1)-etaY*(etaY/2+1/2)*(etaX+1),-(etaY/2+1/2)*(etaX-1)*(etaX+1)-(etaY*(etaX-1)*(etaX+1))/2],
+                                           [-(etaX/2-1/2)*(etaY-1)*(etaY+1)-(etaX*(etaY-1)*(etaY+1))/2,-etaX*(etaX/2-1/2)*(etaY-1)-etaX*(etaX/2-1/2)*(etaY+1)],
+                                           [(etaY-1)*(etaY+1)*(etaX-1)+(etaY-1)*(etaY+1)*(etaX+1),(etaY-1)*(etaX-1)*(etaX+1)+(etaY+1)*(etaX-1)*(etaX+1)]]) # 9-node second order quadrangle
     else: raise ValueError('Not supported element type!')
     
-    return shapeFuncDer.T
-    
+    return dN.T
 
-#@njit
-def NiDisc(elementShape,polynomialOrder,numPhysNodes,alpha,eta):
+def get_dN_mappedTriToQuad(elementType, eta):
     """
-    Evaluate interpolation function (shape function for discontinous nodes) at current collocation point in isoparametric space
-    """
+    Evaluates the first derivarives of the continuous Lagrange shape functions
+    at the current gauss points based on the triangular element type and 
+    the local coordinates. The function was mapped from isoparametric trianglular
+    to quadrilaterial coordinates (s. mapping functions in localCoordinates.py), 
+    by projecting corner gamma1 = gamma2 = 0 onto side etaX = -1. 
+    This results in a different derivation and an additional determinant. 
+    Taken from [].
 
-    etaX = eta[:,0]
-    etaY = eta[:,1]   
-    etaZ = 1 - alpha
-    
-    lengthEqualizer = np.ones_like(etaX)
-    
-    # 2D
-    if polynomialOrder == 0:
-        intFunc = np.array([[1*lengthEqualizer]]) # 1-node triangle or quadrangle
-    elif elementShape == "triangular" and polynomialOrder == 1:
-        intFunc = np.array([[(1-etaX-etaY-alpha)/(1-3*alpha)],
-                             [(etaX-alpha)/(1-3*alpha)],
-                             [(etaY-alpha)/(1-3*alpha)]]) # 3-node triangle
-    elif elementShape == "quadrilateral" and polynomialOrder == 1:
-        intFunc =np.array([[(1/2 - etaX/(2*etaZ))*(1/2 - etaY/(2*etaZ))],
-                          [(1/2 + etaX/(2*etaZ))*(1/2 - etaY/(2*etaZ))],
-                          [(1/2 + etaX/(2*etaZ))*(1/2 + etaY/(2*etaZ))],
-                          [(1/2 - etaX/(2*etaZ))*(1/2 + etaY/(2*etaZ))]]) # 4-node quadrangle
-    elif elementShape == "triangular" and polynomialOrder == 2:
-        intFunc = np.array([[(1-etaX-etaY-alpha)/(1-3*alpha)*(2*(1-etaX-etaY-alpha)/(1-3*alpha)-1)],
-                               [(etaX-alpha)/(1-3*alpha)*(2*(etaX-alpha)/(1-3*alpha)-1)],
-                               [(etaY-alpha)/(1-3*alpha)*(2*(etaY-alpha)/(1-3*alpha)-1)],
-                               [4*(etaX-alpha)/(1-3*alpha)*(1-etaX-etaY-alpha)/(1-3*alpha)],
-                               [4*(etaX-alpha)/(1-3*alpha)*(etaY-alpha)/(1-3*alpha)],
-                               [4*(etaY-alpha)/(1-3*alpha)*(1-etaX-etaY-alpha)/(1-3*alpha)]]) # 6-node second order triangle
-    # elif elementShape == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 8:
-    #     intFunc =np.array([[]])  # 8-node second order quadrangle
-    elif elementShape == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 9:
-        intFunc =np.array([[(etaX**2/(2*etaZ**2) - etaX/(2*etaZ))*(etaY**2/(2*etaZ**2) - etaY/(2*etaZ))],
-                          [(etaX**2/(2*etaZ**2) + etaX/(2*etaZ))*(etaY**2/(2*etaZ**2) - etaY/(2*etaZ))],
-                          [(etaX**2/(2*etaZ**2) + etaX/(2*etaZ))*(etaY**2/(2*etaZ**2) + etaY/(2*etaZ))],
-                          [(etaX**2/(2*etaZ**2) - etaX/(2*etaZ))*(etaY**2/(2*etaZ**2) + etaY/(2*etaZ))],
-                          [(1-(etaX**2/etaZ**2))*(etaY**2/(2*etaZ**2) - etaY/(2*etaZ))],
-                          [(etaX**2/(2*etaZ**2) + etaX/(2*etaZ))*(1-(etaY**2/etaZ**2))],
-                          [(1-(etaX**2/etaZ**2))*(etaY**2/(2*etaZ**2) + etaY/(2*etaZ))],
-                          [(etaX**2/(2*etaZ**2) - etaX/(2*etaZ))*(1-(etaY**2/etaZ**2))],
-                          [(1-(etaX**2/etaZ**2))*(1-(etaY**2/etaZ**2))]]) # 9-node second order quadrangle
-    else: raise ValueError('Not supported element type!')
-        
-    return intFunc.T
-
-#@njit
-def dNi_MappedTri(eltype, eta):
-    """
-    Evaluate jacobian (shape function derivative) for continous nodes at current point in isoparametric space.
-    The nodes were mapped from triangle coordinates into iso quad elements, by projecting corner 
-    gamma1 = gamma2 = 0 onto side etaX = -1 (do Rego Silva p. 23), which results in a different derivation.
+    [in]    elementType        Element type of continous geometry
+    [in]    eta                Local quadr. gauss point coordinates
+    [out]   dN_mapped          Evaluated first derivatives of the continuous shape functions with mapped coordinates
+                               1st column: dN_mapped_dEta1, 2nd column: dN_mapped_dEta2
     """
 
     etaX = eta[:,0]
@@ -166,11 +125,145 @@ def dNi_MappedTri(eltype, eta):
     lengthEqualizer = np.ones_like(etaX)
     
     # 2D
-    if eltype =="triangle": mappedShapeFuncDer=np.array([[-0.5*lengthEqualizer, 0*lengthEqualizer],[0.25*(1-etaY), 0.25*(-1-etaX)],[0.25*(1+etaY), 0.25*(1+etaX)]]) # 3-node triangle
-    #elif eltype =="triangle6": np.array() # 6-node second order triangle
+    if elementType =="triangle": dN_mapped = np.array([[-0.5*lengthEqualizer,0*lengthEqualizer],
+                                                  [0.25*(1-etaY),-0.25*(1+etaX)],
+                                                  [0.25*(1+etaY),0.25*(1+etaX)]]) # 3-node triangle
+    # elif elementType =="triangle6": dN_mapped = np.array([[etaX-0.5,0*lengthEqualizer],
+    #                                                  [0.25*(1-etaY)*(etaX-etaY-etaX*etaY),-0.25*(1+etaX)*(etaX-etaY-etaX*etaY)],
+    #                                                  [0.25*(1+etaY)*(etaX+etaY+etaX*etaY),0.25*(1+etaX)*(etaX+etaY+etaX*etaY)],
+    #                                                  [-etaX*(1-etaY),-0.5*(1-etaX*etaX)],
+    #                                                  [0.25*(1+etaY)*(1-etaY)*(2*etaX+2),-0.5*(1+etaX)*(1+etaX)*etaY],
+    #                                                  [-etaX*(1+etaY),0.5*(1-etaX*etaX)]]) # 6-node second order triangle
+    elif elementType =="triangle6": dN_mapped = np.array([[etaX-0.5,0*lengthEqualizer],
+                                                     [0.25*(etaX*(1-etaY)**2+etaY**2-etaY),0.25*(etaX**2*(etaY-1)+etaX*(2*etaY-1)+etaY)],
+                                                     [0.25*(etaX*(1+etaY)**2+etaY**2+etaY),0.25*(etaX**2*(etaY+1)+etaX*(2*etaY+1)+etaY)],
+                                                     [etaX*(etaY-1),0.5*(etaX**2-1)],
+                                                     [-0.5*(etaX+1)*(etaY-1)*(etaY+1),-0.5*(etaX+1)**2*etaY],
+                                                     [etaX*(-1-etaY),0.5*(1-etaX**2)]]) # 6-node second order triangle
+    
     else: raise ValueError('Not supported element type!')
         
-    return mappedShapeFuncDer.T
+    return dN_mapped.T
+    
+def get_Ndisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
+    """
+    Evaluates the discontinuous Lagrange shape functions, which represents the 
+    interpolation functions to approetaXmate the physical quantities, 
+    at the current gauss points. The evaluation is done in isoparametric space on the domain 
+    [-1,1] x [-1,1] for quadrangular and on [0,1] x [0,1] for triangular elements.     
+    Taken from [].
+    
+    [in]    elementType        Element type of continous geometry
+    [in]    polynomialOrder    Order or Lagrange polynomials for physics approetaXmation
+    [in]    numPhysNodes       Number of discontinous nodes, i.e. collocation points per element
+    [in]    alpha              Value specifiying the distance between the discontinous nodes and the edge of the continous element
+    [in]    eta                Local quadr./triang. gauss point coordinates
+                               Note: For simplicity triang. coordinates are also named "eta" instead of "gamma"
+    [out]   Ndisc              Evaluated discontinuous shape functions
+    """
 
+    etaX = eta[:,0]
+    etaY = eta[:,1]
+              
+    alphaFac1 = 1-alpha
+    alphaFac2 = 1-3*alpha
+    
+    lengthEqualizer = np.ones_like(etaX)
+    
+    # 2D
+    if polynomialOrder == 0:
+        Ndisc = np.array([[1*lengthEqualizer]]) # 1-node triangle or quadrangle
+    elif elementType == "triangular" and polynomialOrder == 1:
+        Ndisc = np.array([[(1-etaX-etaY-alpha)/alphaFac2],
+                             [(etaX-alpha)/alphaFac2],
+                             [(etaY-alpha)/alphaFac2]]) # 3-node triangle
+    elif elementType == "quadrilateral" and polynomialOrder == 1:
+        Ndisc = np.array([[(1/2-etaX/(2*alphaFac1))*(1/2-etaY/(2*alphaFac1))],
+                          [(1/2+etaX/(2*alphaFac1))*(1/2-etaY/(2*alphaFac1))],
+                          [(1/2+etaX/(2*alphaFac1))*(1/2+etaY/(2*alphaFac1))],
+                          [(1/2-etaX/(2*alphaFac1))*(1/2+etaY/(2*alphaFac1))]]) # 4-node quadrangle
+    elif elementType == "triangular" and polynomialOrder == 2:
+        Ndisc = np.array([[(1-etaX-etaY-alpha)/alphaFac2*(2*(1-etaX-etaY-alpha)/alphaFac2-1)],
+                          [(etaX-alpha)/alphaFac2*(2*(etaX-alpha)/alphaFac2-1)],
+                          [(etaY-alpha)/alphaFac2*(2*(etaY-alpha)/alphaFac2-1)],
+                          [4*(etaX-alpha)/alphaFac2*(1-etaX-etaY-alpha)/alphaFac2],
+                          [4*(etaX-alpha)/alphaFac2*(etaY-alpha)/alphaFac2],
+                          [4*(etaY-alpha)/alphaFac2*(1-etaX-etaY-alpha)/alphaFac2]]) # 6-node second order triangle
+    # elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 8:
+    #     Ndisc = np.array([[]])  # 8-node second order quadrangle
+    elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 9:
+        Ndisc = np.array([[(etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1))],
+                          [(etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1))],
+                          [(etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1))],
+                          [(etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1))],
+                          [(1-(etaX**2/alphaFac1**2))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1))],
+                          [(etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(1-(etaY**2/alphaFac1**2))],
+                          [(1-(etaX**2/alphaFac1**2))*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1))],
+                          [(etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(1-(etaY**2/alphaFac1**2))],
+                          [(1-(etaX**2/alphaFac1**2))*(1-(etaY**2/alphaFac1**2))]]) # 9-node second order quadrangle
+    else: raise ValueError('Not supported element type!')
+        
+    return Ndisc.T
+
+def getAllShapeIntFunctions(conf,elementType,GP_dict):
+    """
+    Evaluates the continous Lagrange shape functions, 
+    their first derivatives (jacobian matrix) and the discontinous Lagrange shape functions
+    (interpolation functions) for all possible gauss integration orders, which 
+    can be used for regular integration.
+    
+    [in]    elementType        Element type of continous geometry
+    [in]    conf               Configuration dictionary including properties for discontinous physics approximation
+    [in]    GPdict             Dictionary including the local 2D quadrilateral coordinates for all gauss integration orders
+    [out]   shapeInt_ dict     Dictionary including the shape, interpolation and shape function derivates for all gauss integration order
+    """
+    
+    shapeInt_dict = {}
+    valList = list(GP_dict.values())
+    numGP_keys = list(GP_dict.keys())
+    etaGPs = [valList[idx]['etaGP'] for idx in range(len(valList))]
+     
+    for etaGP,numGP_key in zip(etaGPs,numGP_keys):
+    
+        # shape function derivative
+        if conf['elementShape'] == 'triangular':
+            # mapping of gaussian quad coordinates from singular/regularIntegration() 
+            # onto triangle (according to geometry nodes) for further integration
+            # shape function derivate (dNi()) and jacobian change due to coordinate transformation
+            dN = get_dN_mappedTriToQuad(elementType, etaGP) # shape function derivative for jacobian        
+            etaGP = mappingQuadToTri(etaGP) # overwrite eta with local quad gauss point coordinates mapped onto triangle element
+        else:              
+            dN = get_dN(elementType, etaGP)
+            
+        # shape function
+        N = get_N(elementType, etaGP)
+        
+        # interpolation function 
+        Ndisc = get_Ndisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaGP) 
+        
+        shapeInt_dict[numGP_key]={'shapeFunc':N,'intFunc':Ndisc,'shapeFuncDer':dN}
+        
+    return shapeInt_dict 
+
+def calcNvecJdet(shapeFuncDeriv,elCoord,intExt):
+    """
+    Calculate the unit normal vector, the Jacobian matrix
+    and its determinant for the isoparametric mapping.
+    Taken from [Wu2000 p. 53].
+    
+    [in]     shapeFuncDeriv   First derivarive of the continuous shape functions evaluated at either the gaussian points x or the collocation points y 
+    [in]     elCoord          Real space coordinates of the continous nodes on the current element
+    [in]     intExt           Direction of normal vector, depending on interior/exterior analysis type
+    [out]    nVec_unit        Unit normal vector in gaussian or collocation points
+    [out]    Jdet             Determinant for mapping and gauss integration in isoparametric space
+    """
+    J = np.matmul(shapeFuncDeriv,elCoord) # jacobian matrix
+    tVec1 = J[:,0,:] # tangential vectors
+    tVec2 = J[:,1,:]
+    nVec = np.cross(tVec1,tVec2) # normal vector
+    Jdet = np.linalg.norm(nVec,axis=1) # jacobian determinante
+    nVec_unit = nVec/Jdet[:,None]*intExt # unit normal vector
+    
+    return nVec_unit,Jdet
 
 

@@ -7,45 +7,50 @@ Created on Thu Apr  9 09:28:52 2020
 Major changes to be made depending on application:
 in configSphere() and freqDependConfig():  
     testcase
-    field point sampling parameters
+    field point sampling and plotting parameters
     domain (interior/exterior?)
     integration properties (element type, polynomial approximation order, number nodes on discontinous element)
     list of frequencies
     values and location for boundary conditions
     material properties
+    error norm
 in main():
     plotMesh (True/False?)
     evaluateFieldPoints (True/False?), fieldpoint mesh file , disable/enable according fieldpoint sampling strategy
     exportResults (True/False?), saveResults (True/False?), export name, disable/enable according export/save function
     evaluateAnalytic (True/False?) disable/enable according analytic function
-    plotResults (True/False?), disable/enable according plotting function, constant plane in plot mesh
+    plotResults (True/False?), disable/enable according plotting function
+    evaluate/plot error (True/False?)
     adapt export working directory   
 """
+
 def BEM3D():
-    
-    from configFunctions import configSphere, freqDependConfig
-    from auxiliaryFunctions import shiftIntoSameOrigin, createSphericalFieldPoints, getTaggedBoundaryIndices, getCartesianBoundaryIndices, samplePolarCoords
-    from readInput import readMesh, discMeshConversion
-    from kernel import matrixAssembly
-    from analytic import pulsatingSphereRadiation, pulsatingSphereSurf_abs
-    from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, coordPlotFP, valuePlotFP, triSurf3DPlotFP
-    from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
-    from errorMeasures import boundaryError
-    
-    import numpy as np
-    from scipy.io import savemat
-    
+       
 ##### PREPROCESSING ###########################################################
     
     # main options (rest in configurationData.py)
-    evaluateFieldPoints, fpGeometry = True, '....stl' # optionally use additional mesh file as field points
-    exportResults, saveResults, exportName = True, True, 'testSphere'
+    integrateSingular = True
+    evaluateFieldPoints, fpGeometry = True , '....stl' # optionally use additional mesh file as field points
+    exportResults, saveResults, exportName = False, True, 'testSphere'
     evaluateAnalytic = True
     evaluateError, plotError = True, True
     plotMesh = True
-    plotResults, constPlane = True, 2 # constant coordinate for 2D plots of 3D model
+    plotResults = True
   
-    # load frequency independend configuration data
+    # package / function imports
+    from configFunctions import freqDependConfig, configSphere
+    from auxiliaryFunctions import shiftIntoSameOrigin, createSphericalFieldPoints, getTaggedBoundaryIndices, getCartesianBoundaryIndices, samplePolarCoords
+    from readInput import readMesh, discMeshConversion
+    from kernel import matrixAssembly
+    if evaluateAnalytic: from analytic import pulsatingSphereRadiation, pulsatingSphereSurf_abs
+    if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, coordPlotFP, valuePlotFP, triSurf3DPlotFP
+    if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
+    if evaluateError: from errorMeasures import discreteErrorNorm
+    
+    import numpy as np
+    from scipy.io import savemat
+  
+    # load frequency independend model configurations
     conf = configSphere()
     
     # import and check physical mesh, calc normals and tangentials
@@ -55,11 +60,11 @@ def BEM3D():
     discMesh = discMeshConversion(contMesh,conf) # returns dic
          
     # get indices for boundary conditions
-    veloIdx,admIdx = getCartesianBoundaryIndices(conf['locationVeloBC'],conf['locationAdmBC'],discMesh['nodes'])
-    #veloIdx,admIdx = getTaggedBoundaryIndices(conf['tagNameVeloBC'],conf['tagNameAdmBC'],discMesh)
+    try: veloIdx,admIdx = getCartesianBoundaryIndices(conf['locationVeloBC'],conf['locationAdmBC'],discMesh['nodes']) # depending on useCoordOrTagBC in configSphere() one or the other command will work
+    except KeyError: veloIdx,admIdx = getTaggedBoundaryIndices(conf['tagNameVeloBC'],conf['tagNameAdmBC'],discMesh)
     
 ##### PROCESSING: BOUNDARY SOLUTION ###########################################
-
+    
     # initialize solution array
     p_array = np.zeros((discMesh['numNodes'],len(conf['freqList'])),dtype=complex)
     
@@ -70,29 +75,33 @@ def BEM3D():
         # load frequency dependend material and model properties
         freqDependConfig(conf,f)
         
-        # initialize, calculate and assemble global system matrices
-        G,H,C0 = matrixAssembly(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],True)
-        H += np.diag(C0[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
-        
-        # initialize Robin boundary condition 
+        # initialize Robin boundary condition and fill in vector entries
         vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
         Y = np.zeros((1,discMesh['numNodes']),dtype=float)
-        
-        # fill in vector entries
         vs[veloIdx,0] = conf['vBC'] # column vector for velocity
         Y[0,admIdx] = conf['YBC'] 
         Y = np.diag(Y[0]) # diagonal matrix for admittance
         
+        # initialize, calculate and assemble global system matrices
+        G,H,c0 = matrixAssembly(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)
+        G = conf['sk']*G
+        H += np.diag(c0[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
+
         # solve BEM equation: (H-GY)p = Gvs
         b = np.matmul(G,vs) # multiplication (otherwise elementwise)
-        A = H - np.matmul(G,Y)
+        A = H - np.matmul(G,Y)  
+
         p = np.linalg.solve(A,b)
         
         # save results
         p_array[:,f] = p[:,0]
         
         print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz successful!")
-       
+    
+        # checks
+        #rowSum_H = np.sum(H,axis=1) # should be nearly 0 for f=0Hz
+        #rowSum_E = np.sum(E,axis=1) # should be nearly 0 for f=0Hz
+        
 ##### PROCESSING: FIELD POINT EVALUATION ###################################### 
     
     if evaluateFieldPoints: 
@@ -103,7 +112,7 @@ def BEM3D():
         #numFP, FPcoord = 4,np.array([0+0.01,0+0.01,0+0.01,1-0.01,0+0.01,0+0.01,2-0.01,0+0.01,0+0.01,3.4-0.01,0+0.01,0+0.01]).reshape(-1,3)
         
         # sampled spherical line/grid
-        numFP, FPcoord = createSphericalFieldPoints(conf,constPlane,0.05*conf['radius'])
+        numFP, FPcoord = createSphericalFieldPoints(conf,0.05*conf['radius'])
         
         # use nodes of continous mesh or it prior calculated center nodes as field points
         #numFP, FPcoord = contMesh['numNodes'], contMesh['nodes'] # use continous element nodes as fieldpoints to visualize boundary solution
@@ -126,7 +135,8 @@ def BEM3D():
                      
             # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
             g,h,c0 = matrixAssembly(conf,discMesh,contMesh,numFP,FPcoord,False)
-                    
+            g = conf['sk']*g
+            
             # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
             p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p_array[:,f][:,None])
             if np.all(np.abs(c0) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
@@ -175,9 +185,9 @@ def BEM3D():
    
     if evaluateError:
         
-        eps, epsRel = boundaryError(p_analytic_array,p_fp_array,2)
-        #eps, epsRel = boundaryError(p_analytic_array,p_array[evalIdx,:],2)
-        #eps, epsRel = boundaryError(p_analytic_array,np.mean(np.absolute(p_array), axis=0)[None,:],2)
+        eps, epsRel = discreteErrorNorm(p_analytic_array,p_fp_array,conf['errorNorm']) # compare fieldpoint and analytic solution (e.g. sphere radiation on line)
+        #eps, epsRel = discreteErrorNorm(p_analytic_array,p_array[evalIdx,:],conf['errorNorm']) # compare boundary and analytic solution (e.g. unique coords on duct side)
+        #eps, epsRel = discreteErrorNorm(p_analytic_array,np.mean(np.absolute(p_array), axis=0)[None,:],conf['errorNorm']) # compare mean value of boundary solution to analytical solution (e.g. surface pressure on sphere)
         
         print("Absolute and relative L2 error: "+ str(eps)+", "+str(epsRel)) 
         
@@ -197,10 +207,10 @@ def BEM3D():
         #p_fp_array = -np.conjugate(p_fp_array)
         
         # plotting calls   
-        coordPlotFP(conf,FPcoord.T,constPlane)
-        valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,constPlane)
-        #triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,constPlane,-45)
-        #singleValueFreqPlot(conf['freqList'][:,None],np.mean(np.absolute(p_array), axis=0)[:,None],p_analytic_array)
+        #coordPlotFP(conf,FPcoord.T,conf['constCoord'])
+        valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'])
+        #triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,conf['constCoord'],-45)
+        #singleValueFreqPlot(conf['freqList'][:,None],np.mean(np.absolute(p_array), axis=0)[:,None],p_analytic_array.T)
         
 ##### POSTPROCESSING: EXPORT ##################################################
     
@@ -219,7 +229,7 @@ def BEM3D():
         vtkExport_discGeometry(discMesh,conf) # export coordinates of discontinous geometry
         #vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx) # export values and coordinates of boundary conditions    
         
-    return wd_dict
+    return #wd_dict
         
 ##### SYSTEM CALL #############################################################
 

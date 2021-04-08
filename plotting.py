@@ -25,15 +25,32 @@ def linePlotDuct(conf,evalx,idx,FPcoord,p_array,p_analytic_array,p_fp_array):
     """
     
     # 2D line plot for all frequencies 
-    pyplot.figure()
+    fig,ax = pyplot.subplots( figsize=(12, 7))
     figName = 'Acoustic pressure for ' + str(conf['freqList']) + 'Hz at boundary'
-    pyplot.plot(evalx,p_array[idx,:].real,'r',evalx,p_array[idx,:].imag,'b',evalx,np.absolute(p_array[idx,:]),'g')
-    if np.all(p_analytic_array): pyplot.plot(evalx,p_analytic_array.real,'ro',evalx,p_analytic_array.imag,'bo',evalx,np.absolute(p_analytic_array),'go')
-    if np.all(p_fp_array):  pyplot.plot(FPcoord[:,0],p_fp_array.real,'rx',FPcoord[:,0],p_fp_array.imag,'bx')
-    pyplot.xlabel('duct length x [m]')
-    pyplot.ylabel('acoustic pressure pa [Pa]')
-    pyplot.title(figName)     
-    pyplot.legend(['p_real','p_imag','p_abs'])                                          
+    handles,labels = list(),list()
+    if np.all(p_array): 
+        p1a = ax.plot(evalx,p_array[idx,:].real,'r')
+        p1b = ax.plot(evalx,p_array[idx,:].imag,'b')
+        p1c = ax.plot(evalx,np.absolute(p_array[idx,:]),'g')
+        handles += [p1a[0],p1b[0],p1c[0]]
+        labels += ['p_real','p_imag','p_abs']
+    if np.all(p_analytic_array): 
+        p2a = ax.plot(evalx,p_analytic_array.real,'ro')
+        p2b = ax.plot(evalx,p_analytic_array.imag,'bo')
+        p2c = ax.plot(evalx,np.absolute(p_analytic_array),'go')
+        handles += [p2a[0],p2b[0],p2c[0]]
+        labels += ['p_ana_real','p_ana_imag','p_ana_abs']
+    if np.all(p_fp_array):  
+        p3a = ax.plot(FPcoord[:,0],p_fp_array.real,'rx-')
+        p3b = ax.plot(FPcoord[:,0],p_fp_array.imag,'bx-')
+        p3c = ax.plot(FPcoord[:,0],np.absolute(p_fp_array),'gx-')
+        handles += [p3a[0],p3b[0],p3c[0]]
+        labels += ['p_fp_real','p_fp_imag','p_fp_abs']
+    ax.set_xlabel('x [m]')
+    ax.set_ylabel('acoustic pressure pa [Pa]')
+    ax.legend(handles, labels, loc='best')
+    ax.set_title(figName)   
+    pyplot.setp(ax.lines,linewidth=0.5,markersize=3)                                   
     pyplot.show()
 
     
@@ -76,6 +93,162 @@ def contourPlotDuct(conf,freq,evalx,idx,samplePoints,p_array,discCoord):
     ax3.set_ylabel('duct height [m]',fontsize = fs)
     pyplot.subplots_adjust(hspace=0.5)
     pyplot.show()
+    
+def plot2ComplexMatrices(M1,M2,titleM1,titleM2,absOn):
+    arg1 = np.real(M1)
+    arg2 = np.imag(M1)
+    arg3 = np.real(M2)
+    arg4 = np.imag(M2)
+    if absOn: 
+        arg1 = np.abs(arg1)
+        arg2 = np.abs(arg2)
+        arg3 = np.abs(arg3)
+        arg4 = np.abs(arg4)
+    
+    fig, axs = pyplot.subplots(nrows=2,ncols = 2, figsize=(14, 12))
+    fs = 12
+    font = {'family' : 'normal',
+            'weight' : 'bold',
+            'size'   : fs}
+    
+    pyplot.rc('font', **font)
+    cmap = cm.coolwarm
+    cntr1 = axs[0,0].imshow(arg1,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr1, ax=axs[0,0])
+    axs[0,0].set_title(titleM1+' -> real')
+    cntr2 = axs[0,1].imshow(arg2,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr2, ax=axs[0,1])
+    axs[0,1].set_title(titleM1+' -> imag')
+    cntr3 = axs[1,0].imshow(arg3,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr3, ax=axs[1,0])
+    axs[1,0].set_title(titleM2+' -> real')
+    cntr4 = axs[1,1].imshow(arg4,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr4, ax=axs[1,1])
+    axs[1,1].set_title(titleM2+' -> imag')
+    fig.tight_layout(h_pad=5)
+    pyplot.show()
+    pyplot.rcParams.update(pyplot.rcParamsDefault)
+    
+def plot8ComplexMatrices(matrices,titles):
+    M1,M2,M3,M4,M5,M6,M7,M8 = [*matrices]
+    t1,t2,t3,t4,t5,t6,t7,t8 = [*titles]
+    
+    arg1 = np.real(M1)
+    arg2 = np.imag(M1)
+    arg3 = np.real(M2)
+    arg4 = np.imag(M2)
+    arg5 = np.real(M3)
+    arg6 = np.imag(M3)
+    arg7 = np.real(M4)
+    arg8 = np.imag(M4)
+    arg9 = np.real(M5)
+    arg10 = np.imag(M5)
+    arg11 = np.real(M6)
+    arg12 = np.imag(M6)
+    arg13 = np.real(M7)
+    arg14 = np.imag(M7)
+    arg15 = np.real(M8)
+    arg16 = np.imag(M8)
+    
+    fig, axs = pyplot.subplots(nrows=8,ncols = 2, figsize=(14, 48))
+    fs = 12
+    font = {'family' : 'normal',
+            'weight' : 'bold',
+            'size'   : fs}
+    
+    pyplot.rc('font', **font)
+    cmap = cm.coolwarm
+    cntr1 = axs[0,0].imshow(arg1,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr1, ax=axs[0,0])
+    axs[0,0].set_title(t1+' -> real')
+    cntr2 = axs[0,1].imshow(arg2,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr2, ax=axs[0,1])
+    axs[0,1].set_title(t1+' -> imag')
+    cntr3 = axs[1,0].imshow(arg3,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr3, ax=axs[1,0])
+    axs[1,0].set_title(t2+' -> real')
+    cntr4 = axs[1,1].imshow(arg4,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr4, ax=axs[1,1])
+    axs[1,1].set_title(t2+' -> imag')
+    cntr5 = axs[2,0].imshow(arg5,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr5, ax=axs[2,0])
+    axs[2,0].set_title(t3+' -> real')
+    cntr6 = axs[2,1].imshow(arg6,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr6, ax=axs[2,1])
+    axs[2,1].set_title(t3+' -> imag')
+    cntr7 = axs[3,0].imshow(arg7,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr7, ax=axs[3,0])
+    axs[3,0].set_title(t4+' -> real')
+    cntr8 = axs[3,1].imshow(arg8,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr8, ax=axs[3,1])
+    axs[3,1].set_title(t4+' -> imag')
+    cntr9 = axs[4,0].imshow(arg9,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr9, ax=axs[4,0])
+    axs[4,0].set_title(t5+' -> real')
+    cntr10 = axs[4,1].imshow(arg10,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr10, ax=axs[4,1])
+    axs[4,1].set_title(t5+' -> imag')
+    cntr11 = axs[5,0].imshow(arg11,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr11, ax=axs[5,0])
+    axs[5,0].set_title(t6+' -> real')
+    cntr12 = axs[5,1].imshow(arg12,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr12, ax=axs[5,1])
+    axs[5,1].set_title(t6+' -> real')
+    cntr13 = axs[6,0].imshow(arg13,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr13, ax=axs[6,0])
+    axs[6,0].set_title(t7+' -> imag')
+    cntr14 = axs[6,1].imshow(arg14,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr14, ax=axs[6,1])
+    axs[6,1].set_title(t7+' -> imag')
+    cntr15 = axs[7,0].imshow(arg15,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr15, ax=axs[7,0])
+    axs[7,0].set_title(t8+' -> real')
+    cntr16 = axs[7,1].imshow(arg16,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr16, ax=axs[7,1])
+    axs[7,1].set_title(t8+' -> imag')
+    #fig.tight_layout(h_pad=5)
+    pyplot.show()
+    pyplot.rcParams.update(pyplot.rcParamsDefault)    
     
 def gridPlotFPDuct(conf,FPcoord,fIdx,p_fp_array):
     """
@@ -441,6 +614,30 @@ def simpleBarChartWithBreaks(values,saveName):
         style_inv=True,
         break_args={"hatch": '///'})
     pyplot.savefig(saveName)
+    
+    
+def coordsPlot2D(cpCoord,GPcoord):
+    
+    pyplot.scatter(cpCoord[0],cpCoord[1],c='r', marker='x',s=30)
+    pyplot.scatter(GPcoord[:,0,0],GPcoord[:,0,1], c='b', marker='o',s=15)
+    pyplot.xlabel('x [m]')
+    pyplot.ylabel('y [m]')
+    pyplot.title("Geometrical 2D Gauss and collocation point coordinates")
+    pyplot.legend(['CP','GPs'])
+    
+    
+def coordsPlot3D(cpCoord,GPcoord):
+    
+    fig = pyplot.figure()
+    ax = fig.add_subplot(111, projection='3d')
+    ax.scatter3D(cpCoord[0],cpCoord[1],cpCoord[2],c='r', marker='x',s=30)
+    ax.scatter3D(GPcoord[:,0,0],GPcoord[:,0,1],GPcoord[:,0,2], c='b', marker='o',s=8)
+    ax.set_xlabel('x [m]')
+    ax.set_ylabel('y [m]')
+    ax.set_zlabel('z [m]')
+    ax.set_title("Geometrical 3D Gauss and collocation point coordinates")
+    ax.legend(['CP','GPs'])
+    ax.view_init(30, 135)
     
     
 def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,view,scalingFactor):

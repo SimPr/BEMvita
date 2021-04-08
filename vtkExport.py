@@ -26,7 +26,7 @@ def vtkExport_ContNodesBoundaryValues(contMesh,nodalPressure,name):
     """
     
     points = contMesh['nodes']
-    cells = [(contMesh['elType'], contMesh['elements'])]
+    cells = [(contMesh['elementType'], contMesh['elements'])]
     meshio.write_points_cells(
         name+".vtk",
         points,
@@ -52,7 +52,7 @@ def vtkExport_CellBoundaryValues(contMesh,nodalPressure,name):
     """
 
     points = contMesh['nodes']
-    cells = [(contMesh['elType'],contMesh['elements'])]
+    cells = [(contMesh['elementType'],contMesh['elements'])]
     meshio.write_points_cells(
         name+".vtk",
         points,
@@ -72,7 +72,7 @@ def vtkExport_contGeometry(contMesh):
     """
     
     points = contMesh['nodes']
-    cells = [(contMesh['elType'], contMesh['elements'])]
+    cells = [(contMesh['elementType'], contMesh['elements'])]
     meshio.write_points_cells(
         "contGeometry.vtk",
         points,
