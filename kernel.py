@@ -8,7 +8,7 @@ Created on Thu Apr  9 10:22:03 2020
 import numpy as np
 from numba import njit
 from scipy.special import roots_legendre
-from shapeIntFunc import get_N, get_dN, get_ddN, get_Ndisc, get_dNdisc, getAllShapeIntFunctions, calcNvecJdet, get_dN_mappedTriToQuad
+from shapeIntFunc import get_N, get_dN, get_ddN, get_Ndisc, get_dNdisc, getAllShapeIntFunctions, get_dN_mappedTriToQuad
 from localCoordinates import evalDiscLocCoord, mappingQuadToTri, mappingTriToQuad, polarTrafoTriangle, polarTrafoTriangleBM, polynomTrafoGaussPoints
 #from matplotlib import pyplot
 
@@ -122,6 +122,28 @@ def getAdaptiveGaussianPoints(elCoord,pCoord,GP_dict):
     return weight,numGP_1D
 
 ############ REGULAR AND SINGULAR NUMERICAL INTEGRATION (GAUSS) ###############
+
+def calcNvecJdet(shapeFuncDeriv,elCoord,intExt):
+    """
+    Calculate the unit normal vector, the Jacobian matrix
+    and its determinant for the isoparametric mapping.
+    Taken from Wu2000, ISBN: 978-1-85312-570-6
+    
+    [in]     shapeFuncDeriv   First derivarive of the continuous shape functions evaluated at either the gaussian points x or the collocation points y 
+    [in]     elCoord          Real space coordinates of the continous nodes on the current element
+    [in]     intExt           Direction of normal vector, depending on interior/exterior analysis type
+    [out]    nVec_unit        Unit normal vector in gaussian or collocation points
+    [out]    Jdet             Determinant for mapping and gauss integration in isoparametric space
+    """
+    
+    J = np.matmul(shapeFuncDeriv,elCoord) # jacobian matrix
+    tVec1 = J[:,0,:] # tangential vectors
+    tVec2 = J[:,1,:]
+    nVec = np.cross(tVec1,tVec2) # normal vector
+    Jdet = np.linalg.norm(nVec,axis=1) # jacobian determinante
+    nVec_unit = nVec/Jdet[:,None]*intExt # unit normal vector
+    
+    return nVec_unit,Jdet
 
 def integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv):
     """

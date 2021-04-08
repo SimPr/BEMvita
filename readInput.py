@@ -10,7 +10,8 @@ import numpy as np
 import os
 import meshio
 from localCoordinates import evalContLocCoord, evalDiscLocCoord
-from shapeIntFunc import get_N, get_dN, calcNvecJdet
+from shapeIntFunc import get_N, get_dN
+from kernel import calcNvecJdet
 
 def readMesh(file,intExt):
     """
