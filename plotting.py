@@ -35,9 +35,9 @@ def linePlotDuct(conf,evalx,idx,FPcoord,p_array,p_analytic_array,p_fp_array):
         handles += [p1a[0],p1b[0],p1c[0]]
         labels += ['p_real','p_imag','p_abs']
     if np.all(p_analytic_array): 
-        p2a = ax.plot(evalx,p_analytic_array.real,'ro')
-        p2b = ax.plot(evalx,p_analytic_array.imag,'bo')
-        p2c = ax.plot(evalx,np.absolute(p_analytic_array),'go')
+        p2a = ax.plot(evalx,p_analytic_array.real,'ro',fillstyle='none')
+        p2b = ax.plot(evalx,p_analytic_array.imag,'bo',fillstyle='none')
+        p2c = ax.plot(evalx,np.absolute(p_analytic_array),'go',fillstyle='none')
         handles += [p2a[0],p2b[0],p2c[0]]
         labels += ['p_ana_real','p_ana_imag','p_ana_abs']
     if np.all(p_fp_array):  

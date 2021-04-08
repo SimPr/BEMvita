@@ -283,3 +283,24 @@ def shiftIntoSameOrigin(fpMesh,contMesh):
     fpMesh['nodes'] += diff
     
     return fpMesh
+
+def checkBurtonMillerUsage(elementShape,intExt,numPhysNodes):
+    """
+    Overwrites choice of Burton Miller usage for unsupported testcases
+    
+    [in]    useBurtonMiller  Boolean value to determine wether Burton Miller method should be used or not     
+    [in]    elementShape     Element shape of physical mesh
+    [in]    intExt           Direction of normal vector, depending on interior/exterior analysis type
+    [in]    numPhysNodes     Number of discontinous nodes, i.e. collocation points per element
+    [out]   newUseBM         Boolean value to determine wether Burton Miller method should be used or not
+    """
+    newUseBM = True
+    assert elementShape == 'quadrilateral', 'Burton Miller for triangular elements not implemented yet!'        
+    if intExt == 1 and elementShape == 'quadrilateral' and numPhysNodes != 9:     
+        print("Warning: Burton Miller method for interior problems only stable for quadratic lagrangian polynomials on quadrilateral elements.")
+        ignoreBM = input("Shall calculation continue without Burton Miller? Type 'yes' or 'no'." + "\n" +
+                                "Keep in mind, that non-uniqueness problem anyways doesn't occur for interior problems." + "\n")
+        if ignoreBM == 'yes': newUseBM = False
+        assert elementShape == 'quadrilateral', 'Burton Miller for triangular elements not implemented yet!' 
+            
+    return newUseBM

@@ -40,10 +40,12 @@ def BEM3D():
   
     # package / function imports
     from configFunctions import freqDependConfig, configSphere
-    from auxiliaryFunctions import shiftIntoSameOrigin, createSphericalFieldPoints, getTaggedBoundaryIndices, getCartesianBoundaryIndices, samplePolarCoords
+    from auxiliaryFunctions import checkBurtonMillerUsage, shiftIntoSameOrigin, createSphericalFieldPoints, getTaggedBoundaryIndices, getCartesianBoundaryIndices, samplePolarCoords
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
-    if useBurtonMiller: from kernel import matrixAssemblyBM
+    if useBurtonMiller: 
+        from kernel import matrixAssemblyBM
+        from auxiliaryFunctions import checkBurtonMillerUsage
     if evaluateAnalytic: from analytic import pulsatingSphereRadiation, pulsatingSphereSurf_abs
     if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, coordPlotFP, valuePlotFP, triSurf3DPlotFP
     if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
@@ -54,6 +56,9 @@ def BEM3D():
   
     # load frequency independend model configurations
     conf = configSphere()
+    
+    # overwrite choice of Burton Miller usage for unsupported cases
+    if useBurtonMiller: useBurtonMiller = checkBurtonMillerUsage(conf['elementShape'],conf['intExt'],conf['numPhysNodes'])          
     
     # import and check physical mesh, calc normals and tangentials
     contMesh = readMesh(conf['testcase'],conf['intExt'])
@@ -94,19 +99,14 @@ def BEM3D():
         A = H - np.matmul(G,Y)
         
         if useBurtonMiller:
+            # initialize, calculate and assemble global system matrices
+            E,F = matrixAssemblyBM(conf,discMesh,contMesh,integrateSingular)
+            F -= np.diag(c0[0]) # substract sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
+            F = conf['sk']*F
             
-            if conf['intExt'] == 1:     
-                print("Warning: Burton and Miller not tested yet for interior problems. Calculation continous without BM since non-uniqueness problem doesn't occur for interior problems!")
-            else:
-                assert conf['elementShape'] == 'quadrilateral', 'Warning: Triangular elements for Burton Miller method not implemented yet!'
-                # initialize, calculate and assemble global system matrices
-                E,F = matrixAssemblyBM(conf,discMesh,contMesh,integrateSingular)
-                F -= np.diag(c0[0]) # substract sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
-                F = conf['sk']*F
-                
-                # solve BEM equation: ((H+nu*E)-(G+nu*F)*Y)p = (G+nu*F)vs
-                b += conf['bmCoeff']*np.matmul(F,vs)
-                A += conf['bmCoeff']*(E-np.matmul(F,Y))   
+            # solve BEM equation: ((H+nu*E)-(G+nu*F)*Y)p = (G+nu*F)vs
+            b += conf['bmCoeff']*np.matmul(F,vs)
+            A += conf['bmCoeff']*(E-np.matmul(F,Y))   
 
         p = np.linalg.solve(A,b)
         

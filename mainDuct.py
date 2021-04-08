@@ -32,10 +32,10 @@ def BEM3D():
     useBurtonMiller = True # only relevant for exterior problems close to irregular frequencies (interior modes)
     integrateSingular = True
     evaluateFieldPoints, fpGeometry = True, 'ductIntTriMesh_yPlane.stl' # optionally use additional mesh file as field points
-    exportResults, saveResults, exportName = True, False, 'ductIntTriMesh_yPlane'
+    exportResults, saveResults, exportName = False, False, 'ductIntTriMesh_yPlane'
     evaluateAnalytic = True
     evaluateError, plotError = True, True
-    plotMesh = True
+    plotMesh = False
     plotResults = True
   
     # package / function imports
@@ -43,7 +43,9 @@ def BEM3D():
     from auxiliaryFunctions import shiftIntoSameOrigin, createCartesianFieldPointGrid, createCartesianFieldPointLine, getTaggedBoundaryIndices, getCartesianBoundaryIndices, getUnique1DIndices
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
-    if useBurtonMiller: from kernel import matrixAssemblyBM
+    if useBurtonMiller: 
+        from kernel import matrixAssemblyBM
+        from auxiliaryFunctions import checkBurtonMillerUsage
     if evaluateAnalytic: from analytic import planeWave1Dduct
     if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, contMeshPlotDuct, discMeshPlotDuct, linePlotDuct, contourPlotDuct, gridPlotFPDuct, contour2DPlotFPDuct,contour3DPlotFPDuct, coordPlotFP, valuePlotFP, triSurf3DPlotFP
     if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
@@ -54,6 +56,9 @@ def BEM3D():
   
     # load frequency independend model configurations
     conf = configDuct()
+    
+    # overwrite choice of Burton Miller usage for unsupported cases
+    if useBurtonMiller: useBurtonMiller = checkBurtonMillerUsage(conf['elementShape'],conf['intExt'],conf['numPhysNodes']) 
     
     # import and check physical mesh, calc normals and tangentials
     contMesh = readMesh(conf['testcase'],conf['intExt'])
@@ -97,19 +102,14 @@ def BEM3D():
         A = H - np.matmul(G,Y)
         
         if useBurtonMiller:
+            # initialize, calculate and assemble global system matrices
+            E,F = matrixAssemblyBM(conf,discMesh,contMesh,integrateSingular)
+            F -= np.diag(c0[0]) # substract sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
+            F = conf['sk']*F
             
-            if conf['intExt'] == 1:     
-                print("Warning: Burton and Miller not tested yet for interior problems. Calculation continous without BM since non-uniqueness problem doesn't occur for interior problems!")
-            else:
-                assert conf['elementShape'] == 'quadrilateral', 'Warning: Triangular elements for Burton Miller method not implemented yet!'
-                # initialize, calculate and assemble global system matrices
-                E,F = matrixAssemblyBM(conf,discMesh,contMesh,integrateSingular)
-                F -= np.diag(c0[0]) # substract sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
-                F = conf['sk']*F
-                
-                # solve BEM equation: ((H+nu*E)-(G+nu*F)*Y)p = (G+nu*F)vs
-                b += conf['bmCoeff']*np.matmul(F,vs)
-                A += conf['bmCoeff']*(E-np.matmul(F,Y))   
+            # solve BEM equation: ((H+nu*E)-(G+nu*F)*Y)p = (G+nu*F)vs
+            b += conf['bmCoeff']*np.matmul(F,vs)
+            A += conf['bmCoeff']*(E-np.matmul(F,Y))   
 
         p = np.linalg.solve(A,b)
         
@@ -132,7 +132,7 @@ def BEM3D():
         #numFP, FPcoord = 4,np.array([0+0.01,0+0.01,0+0.01,1-0.01,0+0.01,0+0.01,2-0.01,0+0.01,0+0.01,3.4-0.01,0+0.01,0+0.01]).reshape(-1,3)
         
         # sampled cartesian field point line/grid
-        #numFP, FPcoord = createCartesianFieldPointLine(conf,evalCoords,conf['evalCoord'],discMesh['nodes']) # same 1D coords as analytical, remaining dimensions middle position
+        numFP, FPcoord = createCartesianFieldPointLine(conf,evalCoords,conf['evalCoord'],discMesh['nodes']) # same 1D coords as analytical, remaining dimensions middle position
         #numFP, FPcoord = createCartesianFieldPointGrid(conf,discMesh['nodes']) # default zero plane: z
         
         # use nodes of continous mesh or it prior calculated center nodes as field points
@@ -140,9 +140,9 @@ def BEM3D():
         #numFP, FPcoord = contMesh['numElements'],contMesh['elcenterpoint'] # use continous element center points as fieldpoints to visualize boundary solution
         
         # load extra mesh file for field points
-        fpMesh = readMesh(fpGeometry,conf['intExt'])
-        fpMesh = shiftIntoSameOrigin(fpMesh,contMesh)
-        numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
+        #fpMesh = readMesh(fpGeometry,conf['intExt'])
+        #fpMesh = shiftIntoSameOrigin(fpMesh,contMesh)
+        #numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
         
         # initialize solution array
         p_fp_array = np.zeros((numFP,len(conf['freqList'])),dtype=complex)
@@ -224,14 +224,14 @@ def BEM3D():
         #p_fp_array = -np.conjugate(p_fp_array)
         
         # plotting calls
-        coordPlotFP(conf,FPcoord.T,conf['constCoord'])
+        #coordPlotFP(conf,FPcoord.T,conf['constCoord'])
         #valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'])
-        #linePlotDuct(conf,evalCoords,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
+        linePlotDuct(conf,evalCoords,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
         #linePlotDuct(conf,evalCoords,evalIdx,FPcoord,0,p_analytic_array,p_fp_array)
-        linePlotDuct(conf,evalCoords,evalIdx,0,p_array,p_analytic_array,0)
+        #linePlotDuct(conf,evalCoords,evalIdx,0,p_array,p_analytic_array,0)
         contourPlotDuct(conf,f,evalCoords,evalIdx,20,p_array,discMesh['nodes'])
-        triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,conf['constCoord'],-45)
-        #gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
+        #triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,conf['constCoord'],-45)
+        gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
         #contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         #contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         
