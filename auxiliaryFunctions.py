@@ -295,12 +295,12 @@ def checkBurtonMillerUsage(elementShape,intExt,numPhysNodes):
     [out]   newUseBM         Boolean value to determine wether Burton Miller method should be used or not
     """
     newUseBM = True
-    assert elementShape == 'quadrilateral', 'Burton Miller for triangular elements not implemented yet!'        
-    if intExt == 1 and elementShape == 'quadrilateral' and numPhysNodes != 9:     
+    if intExt == -1: assert elementShape == 'quadrilateral', 'Burton Miller for triangular elements not implemented yet!'        
+    if intExt == 1 and numPhysNodes != 9:     
         print("Warning: Burton Miller method for interior problems only stable for quadratic lagrangian polynomials on quadrilateral elements.")
         ignoreBM = input("Shall calculation continue without Burton Miller? Type 'yes' or 'no'." + "\n" +
                                 "Keep in mind, that non-uniqueness problem anyways doesn't occur for interior problems." + "\n")
         if ignoreBM == 'yes': newUseBM = False
-        assert elementShape == 'quadrilateral', 'Burton Miller for triangular elements not implemented yet!' 
+        else: assert elementShape == 'quadrilateral', 'Burton Miller for triangular elements not implemented yet!'
             
     return newUseBM
