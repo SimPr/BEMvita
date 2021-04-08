@@ -8,20 +8,21 @@ Created on Thu Apr  9 10:22:03 2020
 import numpy as np
 from numba import njit
 from scipy.special import roots_legendre
-from shapeIntFunc import get_N, get_dN, get_Ndisc, getAllShapeIntFunctions, calcNvecJdet, get_dN_mappedTriToQuad
-from localCoordinates import evalContLocCoord, evalDiscLocCoord, mappingQuadToTri, mappingTriToQuad, polarTrafoTriangle
+from shapeIntFunc import get_N, get_dN, get_ddN, get_Ndisc, get_dNdisc, getAllShapeIntFunctions, calcNvecJdet, get_dN_mappedTriToQuad
+from localCoordinates import evalDiscLocCoord, mappingQuadToTri, mappingTriToQuad, polarTrafoTriangle, polarTrafoTriangleBM, polynomTrafoGaussPoints
 #from matplotlib import pyplot
 
 ######## (ADAPTIVE) (MAPPED) GAUSS POINTS AND WEIGHTS #########################
 
 #@njit doesn't work (calls function)
-def getAllGaussianPoints():
+def getAllGaussianPoints(hyperInt):
     """
     Calculates 2D local coordinates of gaussian points on quadrilateral element
-    and 2D integration weights for all possible gauss integration orders which might 
-    occur during the regular integration. Stores results in new dictionary with 1D 
-    number of gaussian points as key.
-
+    and 2D (+ for Burton Miller 1D) integration weights for all possible gauss 
+    integration orders which might occur during the regular integration. Stores 
+    results in new dictionary with 1D number of gaussian points as key.
+    
+    [in]   hyperInt   Boolean value to determine wether hypersingular integration for Burton Miller will be performed or not
     [out]  GP_dict    Dictionary containing all local 2D coordinates and 2D integration weights
     """
   
@@ -36,7 +37,10 @@ def getAllGaussianPoints():
         weight = w2D[:,0]*w2D[:,1] # array of integration weights
         
         GP_dict[numGP_1D]={'etaGP':etaGP,'weight':weight,'numGP_2D':numGP_1D**2}
-        
+                
+        if hyperInt: # for hadamard regularization one-dimensional integration required
+            GP_dict[numGP_1D]['weightGP1'] = w2D[:,0]
+            
     return GP_dict
 
 #@njit doesn't work (changing input/output size)
@@ -95,54 +99,6 @@ def numberOfGaussPoints(D):
         numGP_1D = 36
         
     return numGP_1D
-
-def polynomTrafoGaussPoints(etaGP,elementType,idxRmin,D):
-    """
-    3rd grade polynomial transformation of local 2D gauss point coordinates to 
-    condense gaussian points on element close to singularity.
-    Taken from Telles1987
-    Note: Doesn't work propperly yet, so doesn't get called. Otherwise functions 
-    stored in shapeInt_dict need to be updated according to new gauss point coordinates
-    >> precalculation in regular integration meaningless.
-    
-    [in]  etaGP           2D local gauss point coordinates
-    [in]  elementType     Element type of continous geometry
-    [in]  idxRmin         Node index of nearest node on element      
-    [in]  D               Dimensionless minimum distance between collocation point and nearest node on element
-    [out] etaGP_trans     Mapped 2D local gauss point coordinates
-    [out] Jdet_trans      Jacobian determinant of coordinate transformation  
-   """
-    
-    assert D >.05, 'Warning: Relative distance is too small. Please use a finer mesh.'
-    
-    if D > 3.618:
-        R = 1
-    elif 1.3 < D and D <= 3.618:
-        R = 0.893 + 0.0832*np.log(D)
-    elif .05<D and D <= 1.3:
-        R = 0.85 + 0.24*np.log(D)
-    
-    etaS = evalContLocCoord(elementType)[idxRmin]
-    P = 1/(3*(1+2*R)**2)*(4*R*(1-R)+4*(1-etaS**2))
-    q = etaS/((1+2*R)**3)*(1-4*R**2-etaS**2)
-    gamma = np.cbrt(-q+np.sqrt(q**2+P**3))+np.cbrt(-q-np.sqrt(q**2+P**3))+etaS/(1+2*R)
-    a = (1-R)/(1+3*gamma**2)
-    b = -(3*gamma*(1-R))/(1+3*gamma**2)
-    c = (R+3*gamma**2)/(1+3*gamma**2)
-    d = -b
-    etaGP_trans = a*etaGP**3+b*etaGP**2+c*etaGP+d
-    Jdet2D = 3*a*etaGP**2+2*b*etaGP+c
-    Jdet_trans = Jdet2D[:,0]*Jdet2D[:,1]
-    
-    # plot gaussian points before and after trafo
-    # if .05<D and D <= 1.3: # visualize GP grid for small D
-    #     figA, (axA) = pyplot.subplots(nrows=1, figsize=(9, 9))
-    #     axA.plot(etaGP[:,0],etaGP[:,1],'rx')
-    #     axA.plot(etaGP_trans[:,0],etaGP_trans[:,1],'bx')
-    #     axA.plot(etaS[0],etaS[1],'ko')
-    #     pyplot.show()
-    
-    return etaGP_trans,Jdet_trans
 
 def getAdaptiveGaussianPoints(elCoord,pCoord,GP_dict):
     """
@@ -340,7 +296,7 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
     [out] c0                    Integral free term
     """
         
-    GP_dict = getAllGaussianPoints() # 2D local coordinates, weights and total number of gaussian points
+    GP_dict = getAllGaussianPoints(False) # 2D local coordinates, weights and total number of gaussian points
     shapeInt_dict = getAllShapeIntFunctions(conf,contMesh['elementType'],GP_dict) # shape functions, interpolation functions and shape functions derivatives
     singNumGP_1D = 36 # 1D integration order for singular integration
     
@@ -467,6 +423,112 @@ def regularIntegrationBM(contMesh,conf,cpCoord,cpVec_unit,el,GP_dict,shapeInt_di
     
     return np.sum(e_el,axis=0),np.sum(f_el,axis=0) # summation over all gaussian points
 
+def hypersingularIntegrationBM(contMesh,conf,cpCoord,nVec_sing_unit,el,DOF,singGP_dict):
+    """
+    Hyper singular numerical integration, using a polar transformation on triangles, 
+    hadamard regularization by finite parts and gauss legendre quadrature, 
+    and final assembly of Burton Miller element matrices.
+    Taken from doRegoSilva1994, ISBN: 1853122939 , based on Guiggiani1992
+    
+    [in]  contMesh          Dictionary containing the continous geometrical mesh properties
+    [in]  conf              Dictionary including all model configuration parameters  
+    [in]  cpCoord           Real space coordinates of current collocation point
+    [in]  nVec_sing_unit    Unit normal vector in current collocation point
+    [in]  el                Index of current element  
+    [in]  DOF               The element's degree of free which represents the singularity
+    [in]  singGP_dict       Dictionary containing the local 2D coordinates and 2D integration weights according to chosen singular integration order
+    [out] e_el              Derivative of flement single layer potential
+    [out] f_el              Derivative of element double layer potential
+    """
+    
+    elindices = contMesh['elements'][el,:] # cont node ids of the current element
+    elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+    etaCP_sing = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'])[DOF,:] # isoparametric space coord of singular collocation point
+                 
+    dN_sing = get_dN(contMesh['elementType'], etaCP_sing)
+    ddN_sing = get_ddN(contMesh['elementType'], etaCP_sing)
+    dNdisc_sing = get_dNdisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaCP_sing)
+   
+    N0_sing = get_Ndisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaCP_sing) 
+    dNdiscdEta1_sing = dNdisc_sing[0,:]
+    dNdiscdEta2_sing = dNdisc_sing[1,:]   
+    J_sing = np.matmul(dN_sing,elCoord) # jacobian matrix
+    dxdEta1_sing = J_sing[0,:]
+    dxdEta2_sing = J_sing[1,:]
+    nVec_sing = np.cross(dxdEta1_sing,dxdEta2_sing) # normal vector in collocation point
+    J0_sing = np.linalg.norm(nVec_sing) # jacobian determinante
+    #nVec_sing_unit = nVec_sing/J0_sing*conf['intExt'] # unit normal vector (same as input)
+    dJ_sing = np.matmul(ddN_sing,elCoord)
+    ddxddEta1_sing = dJ_sing[0,:]
+    ddxddEta2_sing = dJ_sing[1,:]
+    ddxdEta1dEta2_sing = dJ_sing[2,:]
+    dJdEta1_sing = conf['intExt']*(np.cross(ddxddEta1_sing,dxdEta2_sing) + np.cross(dxdEta1_sing,ddxdEta1dEta2_sing))
+    dJdEta2_sing = conf['intExt']*(np.cross(ddxdEta1dEta2_sing,dxdEta2_sing) + np.cross(dxdEta1_sing,ddxddEta2_sing))
+    
+    etaGP,weightGP,numGP_2D,weightGP1 = singGP_dict.values() # get 2D local coordinates, weights and total number of gaussian points for fix singNumGP 
+    
+    # initialize
+    e_el = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
+    f_el = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
+    numTri = 4 # number triangles on (quadrilaterial) element
+
+    for tri in range(numTri): # triangle loop
+            
+            etaTri,JdetTri,rho,__,__ = polarTrafoTriangleBM(etaCP_sing,etaGP[:,0],etaGP[:,1],tri) # polar transformation on triangle elements  
+        
+            # since gauss points coordinates get polar transformed for each triangle shape/int functions cannot be precaluculated so easily like in regularIntegration()
+            # shape function derivative              
+            shapeFuncDeriv = get_dN(contMesh['elementType'], etaTri)
+            
+            # shape function
+            shapeFunc = get_N(contMesh['elementType'], etaTri)
+            
+            # interpolation function 
+            intFunc = get_Ndisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaTri)
+                
+            e_el_Tri,f_el_Tri = integrationKernelBM(conf,cpCoord,nVec_sing_unit,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv) 
+            
+            # element matrices
+            e_el += e_el_Tri*JdetTri[:,None]
+            f_el += f_el_Tri*JdetTri[:,None]
+            
+            # polar coordinate mapping for GPy set to 1
+            __,__,rhoHyper,thetaHyper,Jdet_dTheta = polarTrafoTriangleBM(etaCP_sing,etaGP[:,0],np.ones_like(etaGP[:,1]),tri)
+            
+            # coefficients for Taylor expansions           
+            J1_sing = dJdEta1_sing[:,None]*np.cos(thetaHyper) + dJdEta2_sing[:,None]*np.sin(thetaHyper)
+            N1_sing = dNdiscdEta1_sing[:,None]*np.cos(thetaHyper) + dNdiscdEta2_sing[:,None]*np.sin(thetaHyper)
+            
+            Ai = dxdEta1_sing[:,None]*np.cos(thetaHyper) + dxdEta2_sing[:,None]*np.sin(thetaHyper)
+            Bi = ddxddEta1_sing[:,None]/2*np.cos(thetaHyper)**2 + ddxddEta2_sing[:,None]/2*np.sin(thetaHyper)**2 + np.cos(thetaHyper)*np.sin(thetaHyper)*ddxdEta1dEta2_sing[:,None]
+            A = np.sqrt(np.einsum("ij,ij->j",Ai,Ai))
+
+            beta = 1./A
+            gamma = -np.einsum("ij,ij->j",Ai,Bi)/(A**4)
+            
+            Sminus3 = beta**3
+            Sminus2 = 3.*beta*gamma
+            
+            # Laurent series
+            Fminus1 = Sminus2[:,None]*N0_sing*J0_sing + Sminus3[:,None]*(N1_sing.T*J0_sing+N0_sing*np.einsum("ij,ij->j",nVec_sing_unit[:,None],J1_sing)[:,None])
+            Fminus2 = Sminus3[:,None]*N0_sing*J0_sing
+    
+            Fm1_factor = np.log(np.abs(rhoHyper/beta))
+            Fm2_factor = gamma/(beta**2)+1./rhoHyper
+            
+            # Hadamard finite part
+            e_Hadm1 = np.real((Fminus1*Fm1_factor[:,None] - Fminus2*Fm2_factor[:,None])*weightGP1[:,None]*Jdet_dTheta)/(4*np.pi)
+            e_Hadm2 = -(Fminus2/(rho[:,None]**2) + Fminus1/rho[:,None])*JdetTri[:,None]/rho[:,None]*weightGP[:,None]/(4*np.pi)
+            
+            numGP_1D = int(np.sqrt(numGP_2D))
+            gauss1D_idx = np.arange(0,numGP_2D,numGP_1D)
+            
+            e_el[gauss1D_idx,:] += e_Hadm1[gauss1D_idx,:]
+            e_el += e_Hadm2
+    
+    return np.sum(e_el,axis=0),np.sum(f_el,axis=0) # summation over all gaussian points
+
+
 def matrixAssemblyBM(conf,discMesh,contMesh,performSing):
     """
     Assembly of the global system matrices E and H for Burton Miller handling 
@@ -480,7 +542,7 @@ def matrixAssemblyBM(conf,discMesh,contMesh,performSing):
     [out] F                     Derivative of double layer potential for BM
     """
         
-    GP_dict = getAllGaussianPoints() # 2D local coordinates, weights and total number of gaussian points
+    GP_dict = getAllGaussianPoints(True) # 2D local coordinates, weights and total number of gaussian points
     shapeInt_dict = getAllShapeIntFunctions(conf,contMesh['elementType'],GP_dict) # shape functions, interpolation functions and shape functions derivatives
     singNumGP_1D = 36 # 1D integration order for singular integration
     

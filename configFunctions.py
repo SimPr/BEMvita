@@ -32,8 +32,8 @@ def configSphere():
     
     # integration properties
     elementShape =  'quadrilateral' # element type: triangular/quadrilateral
-    polynomialOrder = 0  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
-    numPhysNodes = 1 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
+    polynomialOrder = 2  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
+    numPhysNodes = 9 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
     
     # frequencies 
     freqList = np.arange(155,185,5)
@@ -187,6 +187,7 @@ def getDiscAlpha(polynomialOrder,elementShape):
 def freqDependConfig(conf,curFreq,useBurtonMiller):
     """
     Defines and stores all frequency dependend model configuration properties.
+    Burton Miller parameter chosen according to Marburg2016, DOI: 10.1142/s0218396x15500162
     Function call updates parameters in each frequency loop.
     
     [in]   conf             Dictionary containing all testcase specific frequency independend configuration parameters

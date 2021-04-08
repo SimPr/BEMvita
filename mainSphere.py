@@ -100,7 +100,7 @@ def BEM3D():
             else:
                 assert conf['elementShape'] == 'quadrilateral', 'Warning: Triangular elements for Burton Miller method not implemented yet!'
                 # initialize, calculate and assemble global system matrices
-                E,F = matrixAssemblyBM(conf,discMesh,contMesh,False)
+                E,F = matrixAssemblyBM(conf,discMesh,contMesh,integrateSingular)
                 F -= np.diag(c0[0]) # substract sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
                 F = conf['sk']*F
                 
