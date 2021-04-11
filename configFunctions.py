@@ -108,7 +108,7 @@ def configDuct():
     #c_v = 0.718 # [KJ/kg.K] specific heat at constant volumn
     gamma = 1.402 # ratio between specific heat constant 
     lambha = 0.0024 # [W/m .K] thermal conductivity 
-    beta = 1/T0 #the increase in pressure per unit increase in temperature at constant density
+    beta = 1/T0 #347.5582 #the increase in pressure per unit increase in temperature at constant density
     
     #characteristic length
     l_v = (eta_air+(mu_air*4/3))/(rho*c) #viscous characteristic length 
@@ -173,12 +173,12 @@ def freqDependConfig(conf,curFreq):
     conf['lambda'] = conf['c']/conf['frq'] # [m] wave length
     conf['k'] = conf['omega']/conf['c'] # [1/m] wave number
     conf['YBC'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance
-    print(conf['k'])
+    #print(conf['k'])
     #acoustic, thermal and viscous wave number 
     conf['k_a'] = np.sqrt((conf['k']**2)/(1+((-1j*conf['k'])*(conf['l_v'] +(conf['l_h']*(conf['gamma']-1))))-(conf['k']**2*conf['l_h']*(conf['l_h']-conf['l_v'])))) # acoustic wavenumber 
     conf['k_h'] = np.sqrt((1j*conf['k'])/(conf['l_h']*(1-((-1j*conf['k']*(conf['gamma']-1))*(conf['l_h']-conf['l_v']))))) # thermal wavenumber            
     conf['k_v'] = np.sqrt((1j*conf['rho']*conf['omega'])/(conf['mu_air'])) # viscous wavenumber
-    print(conf['k_a'],conf['k_h'],conf['k_v'])
+   # print(conf['k_a'],conf['k_h'],conf['k_v'])
     
     #Frequency-dependent constant relate pressure and temp. fluctuations
     conf['tau_a'] = ((conf['gamma']-1)/(conf['beta']*conf['gamma']))*1/(1+(1j*conf['c']/conf['omega']*conf['l_h']*conf['k_a']**2))
