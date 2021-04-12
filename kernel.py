@@ -6,6 +6,7 @@ Created on Thu Apr  9 10:22:03 2020
 @author: Simone Preuss <simone.preuss@tum.de>
 """
 import numpy as np
+import scipy.io as sio
 from numba import njit
 from shapeIntFunc import Ni, dNi, NiDisc, dNi_MappedTri
 from localCoordinates import evalContLocCoord, evalDiscLocCoord
@@ -261,7 +262,7 @@ def integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shap
     """
       
     GPcoord = np.matmul(shapeFunc,elCoord) # discontinous nodal coordinates of the mapped element
-     
+    
     # determinante (Wu p. 53)
     J = np.matmul(shapeFuncDeriv,elCoord)
     tvec1 = J[:,0,:] # tangential vector in cont nodes
@@ -270,12 +271,28 @@ def integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shap
     Jdet = np.linalg.norm(nvec,axis=1)
     nvec_unit = nvec/Jdet[:,None]*conf['intExt'] # unit normal vector
     
+    #DT elements
+    dNde1 = shapeFuncDeriv[:,[0],:]
+    dNde2 = shapeFuncDeriv[:,[1],:]
+    n = len(J)
+    dNt1 = np.zeros((n,1,3),dtype=float)
+    dNt2 = np.zeros((n,1,3),dtype=float)
+    for ii in range(n):
+        A_DT = [[tvec1[ii,0],tvec1[ii,1],tvec1[ii,2]],
+                [tvec2[ii,0],tvec2[ii,1],tvec2[ii,2]],
+                [nvec[ii,0],nvec[ii,1],nvec[ii,2]]]
+        A_DT_inv = np.linalg.inv(A_DT)
+        dNt1[ii,:,:] = np.matmul([dNde1[ii,:,:]],A_DT_inv)
+        dNt2[ii,:,:] = np.matmul([dNde2[ii,:,:]],A_DT_inv)
+    
     # Green's function (fundamental solution)
     r_vec = GPcoord[:,0,:]-cpCoord
     r = np.linalg.norm(r_vec,axis=1)
     r_gradnGP = np.einsum("ij,ij->i",r_vec/r[:,None],nvec_unit) # do Rego Silva p. 10
     G = 1/(4*np.pi)*np.exp(1j*wNum*r)/r
     G_gradnGP = G*(1j*wNum-1/r)*r_gradnGP
+    #sio.savemat('r.mat',{'r':r})
+    #sio.savemat('r_gradnGP.mat',{'r_gradnGP':r_gradnGP})
     
     # element matrices
     g_el = G[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
@@ -284,9 +301,8 @@ def integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shap
     # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
     c_el = 1/(4*np.pi*r**2)*r_gradnGP*Jdet*weightGP
     
-    #print (np.shape(g_el),np.shape(tvec1))
-    return g_el,h_el,c_el#,tvec1,tvec2
-                   
+    
+    return g_el,h_el,c_el,dNt1,dNt2
 
 def regularIntegration(wNum,contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict):
     """
@@ -302,16 +318,17 @@ def regularIntegration(wNum,contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict):
     # get shape functions, interpolation functions and shape functions derivate depending on adaptive GP number      
     shapeFunc,intFunc,shapeFuncDeriv = shapeInt_dict[numGP_1D].values()
     
-    g_el_GP,h_el_GP,c_el_GP = integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
+    g_el_GP,h_el_GP,c_el_GP,dNde1,dNde2 = integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
     #print(np.shape(g_el_GP),np.shape(tvec1))
     # element matrices
     g_el = g_el_GP*Jdet_GPtrafo[:,None]
     h_el = h_el_GP*Jdet_GPtrafo[:,None]
+    
 
     # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
     c_el = c_el_GP*Jdet_GPtrafo
     
-    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el)#,tvec1,tvec2
+    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el),np.sum(dNde1,axis=0),np.sum(dNde2,axis=0)
     
     
 def singularIntegration(wNum,contMesh,conf,cpCoord,el,DOF,singGP_dict):
@@ -350,7 +367,7 @@ def singularIntegration(wNum,contMesh,conf,cpCoord,el,DOF,singGP_dict):
             # interpolation function 
             intFunc = NiDisc(conf['elementType'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaTri)
                 
-            g_el_Tri,h_el_Tri,c_el_Tri = integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv) 
+            g_el_Tri,h_el_Tri,c_el_Tri,dNde1,dNde2 = integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv) 
 
             # element matrices
             g_el += g_el_Tri*JdetTri[:,None]
@@ -359,7 +376,7 @@ def singularIntegration(wNum,contMesh,conf,cpCoord,el,DOF,singGP_dict):
             # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
             c_el -= -c_el_Tri*JdetTri
 
-    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el)#,tvec1,tvec2
+    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el),np.sum(dNde1,axis=0),np.sum(dNde2,axis=0)
 
 def matrixAssembly(wNum,conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing):
     """
@@ -375,6 +392,8 @@ def matrixAssembly(wNum,conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,
     G = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential
     H = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential
     c0 = np.zeros((1,numCollocFieldPoints),dtype=float) # intialize integral free term for every cp
+    DT1 = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=float) # double layer potential
+    DT2 = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=float) # double layer potential
     #countSing = 0 # counter to check total number of regular/singular integrations
     #countReg = 0
 
@@ -394,23 +413,24 @@ def matrixAssembly(wNum,conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,
             # ... choose then the relevant integration technique (tbd: near singularity treatment)
             if isSingular:
                 # singular integration via polar coordinate transformation with fix GP number
-                g_el,h_el,c_el = singularIntegration(wNum,contMesh,conf,pCoord,el,DOF,GP_dict[singNumGP_1D])
+                g_el,h_el,c_el,dNde1,dNde2 = singularIntegration(wNum,contMesh,conf,pCoord,el,DOF,GP_dict[singNumGP_1D])
                 #countSing += 1
             else:
                 # regular Gauss integration with adaptive GP number
-                g_el,h_el,c_el = regularIntegration(wNum,contMesh,conf,pCoord,el,GP_dict,shapeInt_dict)
+                g_el,h_el,c_el,dNde1,dNde2 = regularIntegration(wNum,contMesh,conf,pCoord,el,GP_dict,shapeInt_dict)
                 #countReg += 1
             
             # fill matrices with element vectors
             G[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = sk*g_el
             H[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = h_el
             c0[0,pte] += c_el # sum up integral free term for every cp over all elements (=1/0/0.5 inside domain/outside domain/on boundary)
-            
+            DT1[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = dNde1
+            DT2[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = dNde2
         if conf['intExt'] == -1: c0[0,pte] = 1+c0[0,pte] # complementary for exterior problems
         outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
-       # print(outputMsgC0) # output message to check singularity
+        print(outputMsgC0) # output message to check singularity
     
     #print("Performed singular integrations:", countSing)   
     #print("Performed regular integrations:", countReg)
     
-    return G,H,c0#,tvec1,tvec2 #,countSing,countReg
+    return G,H,c0,DT1,DT2
