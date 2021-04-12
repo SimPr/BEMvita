@@ -73,6 +73,7 @@ def BEM3D():
     p_array = np.zeros((discMesh['numNodes'],len(conf['freqList'])),dtype=complex)
     
     if answer == "n":
+        lossy = False
         for f in range(len(conf['freqList'])): # frequency loop
     
             print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz started!")
@@ -82,7 +83,7 @@ def BEM3D():
         
     
             # initialize, calculate and assemble global system matrices
-            G,H,C0,DT1,DT2 = matrixAssembly(conf['k'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],True)
+            G,H,C0,DT1,DT2 = matrixAssembly(conf['k'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],True,lossy)
             H += np.diag(C0[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
             #print(G)
             # initialize Robin boundary condition 
@@ -98,13 +99,14 @@ def BEM3D():
             b = np.matmul(G,vs) # multiplication (otherwise elementwise)
             A = H - np.matmul(G,Y)
             p = np.linalg.solve(A,b)
-            
+            print(np.shape(A),np.shape(b))
             # save results
             p_array[:,f] = p[:,0]
         
             print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz successful!")   
             
     elif answer == "y":
+        lossy = True
         for f in range(len(conf['freqList'])): # frequency loop
     
             print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz started!")
@@ -115,15 +117,15 @@ def BEM3D():
     
         # initialize, calculate and assemble global system matrices
            # Acoustic matrix
-            A_a,B_a,C0_a,DT1,DT2  = matrixAssembly(conf['k_a'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing)
+            A_a,B_a,C0_a,DT1,DT2  = matrixAssembly(conf['k_a'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing,lossy)
             B_a += np.diag(C0_a[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
             
             # Thermal matrix
-            A_h,B_h,C0_h,DT1,DT2  = matrixAssembly(conf['k_h'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing)
+            A_h,B_h,C0_h,DT1,DT2  = matrixAssembly(conf['k_h'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing,lossy)
             B_h += np.diag(C0_h[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
             
             # Viscous matrix
-            A_v,B_v,C0_v,DT1,DT2  = matrixAssembly(conf['k_v'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing)
+            A_v,B_v,C0_v,DT1,DT2  = matrixAssembly(conf['k_v'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing,lossy)
             B_a += np.diag(C0_a[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
             
             #plot matrix 
@@ -140,15 +142,15 @@ def BEM3D():
             #D_t2 = np.ones((discMesh['numNodes'],discMesh['numNodes']),dtype=float) 
             
             # initialize Nueman boundary condition 
-            vs = np.zeros((discMesh['numNodes'],3),dtype=float) 
+            vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
             #p_i = np.zeros((discMesh['numNodes'],discMesh['numNodes']),dtype=float) # incident pressure 
             #Y = np.zeros((1,discMesh['numNodes']),dtype=float)
             
             # fill in vector entries
             vs[veloIdx,0] = conf['vBC'] # column vector for velocity
-            vs_x = vs[:,[0]]
-            vs_y = vs[:,[1]]
-            vs_z = vs[:,[2]]
+            vs_t1 = vs*T1[:,[2]]
+            vs_t2 = vs*T2[:,[2]]
+            vs_n = vs*N[:,[2]]
             #Y[0,admIdx] = conf['YBC'] 
             #Y = np.diag(Y[0]) # diagonal matrix for admittance
         
@@ -186,9 +188,9 @@ def BEM3D():
                  [A2_1,A2_2,A2_3,A2_4],
                  [A3_1,A3_2,A3_3,A3_4],
                  [A4_1,A4_2,A4_3,A4_4]]
-           
-            B = [[vs_x],[np.zeros((discMesh['numNodes'],1),dtype=float)],[vs_y],[vs_z]]
-            
+            print(np.shape(A))
+            B = [[vs_t1],[np.zeros((discMesh['numNodes'],1),dtype=float)],[vs_t2],[vs_n]]
+            print(np.shape(B))
             
             p = np.linalg.solve(A,B)
         
@@ -228,7 +230,7 @@ def BEM3D():
             freqDependConfig(conf,f)
                      
             # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
-            g,h,c0 = matrixAssembly(conf['k'],conf,discMesh,contMesh,numFP,FPcoord,False)
+            g,h,c0,DT1,DT2 = matrixAssembly(conf['k'],conf,discMesh,contMesh,numFP,FPcoord,False,lossy)
                     
             # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
             p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p_array[:,f][:,None])
