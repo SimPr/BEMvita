@@ -77,6 +77,51 @@ def contourPlotDuct(conf,freq,evalx,idx,samplePoints,p_array,discCoord):
     pyplot.subplots_adjust(hspace=0.5)
     pyplot.show()
     
+def plot2ComplexMatrices(M1,M2,titleM1,titleM2,absOn):
+    arg1 = np.real(M1)
+    arg2 = np.imag(M1)
+    arg3 = np.real(M2)
+    arg4 = np.imag(M2)
+    if absOn: 
+        arg1 = np.abs(arg1)
+        arg2 = np.abs(arg2)
+        arg3 = np.abs(arg3)
+        arg4 = np.abs(arg4)
+    
+    fig, axs = pyplot.subplots(nrows=2,ncols = 2, figsize=(14, 12))
+    fs = 12
+    font = {'family' : 'normal',
+            'weight' : 'bold',
+            'size'   : fs}
+    
+    pyplot.rc('font', **font)
+    cmap = cm.coolwarm
+    cntr1 = axs[0,0].imshow(arg1,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr1, ax=axs[0,0])
+    axs[0,0].set_title(titleM1+' -> real')
+    cntr2 = axs[0,1].imshow(arg2,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr2, ax=axs[0,1])
+    axs[0,1].set_title(titleM1+' -> imag')
+    cntr3 = axs[1,0].imshow(arg3,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr3, ax=axs[1,0])
+    axs[1,0].set_title(titleM2+' -> real')
+    cntr4 = axs[1,1].imshow(arg4,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr4, ax=axs[1,1])
+    axs[1,1].set_title(titleM2+' -> imag')
+    fig.tight_layout(h_pad=5)
+    pyplot.show()
+    pyplot.rcParams.update(pyplot.rcParamsDefault)
+    
+
+    
 def gridPlotFPDuct(conf,FPcoord,fIdx,p_fp_array):
     """
     Plot coordinates of 2D field point grid in x/y direction.
@@ -443,13 +488,15 @@ def simpleBarChartWithBreaks(values,saveName):
     pyplot.savefig(saveName)
     
     
-def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,view,scalingFactor):
+def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,TangOn,view,scalingFactor):
     
     a_num_nodes = np.asarray(range(contMesh['numNodes']))+1
     a_nodes = contMesh['nodes']
     a_elements = contMesh['elements']
     a_el_centerpoints = contMesh['elcenterpoint']
     a_el_normalvectors = contMesh['elnodalnvec'][0,:,:].transpose()
+    a_t1 = contMesh['elnodaltvec1'][0,:,:].transpose()
+    a_t2 = contMesh['elnodaltvec2'][0,:,:].transpose()
                
     fig1 = pyplot.figure()
     ax = fig1.add_subplot(111, projection='3d')
@@ -520,6 +567,17 @@ def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,view,scalingFac
             ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
                       a_el_normalvectors[k,0], a_el_normalvectors[k,1], a_el_normalvectors[k,2],  \
                       length=scalingFactor, color='tab:red', linewidth=0.5)
+        if TangOn:
+            
+            if NormOn==False:
+                '''plot center nodes'''
+                ax.scatter3D(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2], c='tab:red', marker='o', depthshade=False, s=6)
+                
+            ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
+                      a_t1[k,0], a_t1[k,1], a_t1[k,2], length=scalingFactor, color='tab:red', linewidth=0.5)
+            ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
+                      a_t2[k,0], a_t2[k,1], a_t2[k,2], length=scalingFactor, color='tab:red', linewidth=0.5)
+
 
     ax.set_xlabel('x', labelpad=6)
     ax.set_ylabel('y', labelpad=6)
@@ -543,7 +601,7 @@ def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,view,scalingFac
 
 
 
-def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,view,scalingFactor):
+def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,TangOn,view,scalingFactor):
 
     '''
     most parts are similar or same as for the continuous plot which is why
@@ -552,6 +610,8 @@ def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,view,sc
 
     b_nodes = discMesh['nodes']
     b_nodalnvec = discMesh['nodalnvec']
+    b_t1 = discMesh['nodaltvec1']
+    b_t2 = discMesh['nodaltvec2']
     font = {'weight': 'ultralight',
             'size': 8}
 
@@ -578,15 +638,25 @@ def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,view,sc
             ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
                        b_nodalnvec[k,0], b_nodalnvec[k,1], b_nodalnvec[k,2],       \
                        length=scalingFactor/2, color='k', linewidth=0.5)
-                
+        if TangOn:
+            
+            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
+                       b_t1[k,0], b_t1[k,1], b_t1[k,2],                     \
+                       length=scalingFactor/2, color='k', linewidth=0.5)
+            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
+                       b_t2[k,0], b_t2[k,1], b_t2[k,2],                     \
+                       length=scalingFactor/2, color='k', linewidth=0.5)
+         
 
-def contMeshPlotDuct(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,scalingFactor):
+def contMeshPlotDuct(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,TangOn,scalingFactor):
     
     a_num_nodes = np.asarray(range(contMesh['numNodes']))+1
     a_nodes = contMesh['nodes']
     a_elements = contMesh['elements']
     a_el_centerpoints = contMesh['elcenterpoint']
     a_el_normalvectors = contMesh['elnodalnvec'][0,:,:].transpose()
+    a_t1=contMesh['elnodaltvec1'][0,:,:].transpose()
+    a_t2=contMesh['elnodaltvec2'][0,:,:].transpose()
                
     fig1 = pyplot.figure()
     ax = fig1.add_subplot(111, projection='3d')
@@ -682,6 +752,17 @@ def contMeshPlotDuct(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,scalingFact
             ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
                       a_el_normalvectors[k,0], a_el_normalvectors[k,1], a_el_normalvectors[k,2],  \
                       length=scalingFactor, color='tab:red', linewidth=0.5)
+        if TangOn:
+            
+            if NormOn==False:
+                '''plot center nodes'''
+                ax.scatter3D(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2], c='tab:red', marker='o', depthshade=False, s=6)
+                
+            ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
+                      a_t1[k,0], a_t1[k,1], a_t1[k,2], length=scalingFactor, color='tab:red', linewidth=0.5)
+            ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
+                      a_t2[k,0], a_t2[k,1], a_t2[k,2], length=scalingFactor, color='tab:red', linewidth=0.5)
+
 
     '''
     Set the corresponding limits of the individual axes. Highly problem specific as
@@ -744,7 +825,7 @@ def contMeshPlotDuct(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,scalingFact
 
 
 
-def discMeshPlotDuct(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,scalingFactor):
+def discMeshPlotDuct(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,TangOn,scalingFactor):
 
     '''
     most parts are similar or same as for the continuous plot which is why
@@ -753,10 +834,12 @@ def discMeshPlotDuct(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,sca
 
     b_nodes = discMesh['nodes']
     b_nodalnvec = discMesh['nodalnvec']
+    b_t1 = discMesh['nodaltvec1']
+    b_t2 = discMesh['nodaltvec2']
     font = {'weight': 'ultralight',
             'size': 8}
 
-    ax2 = contMeshPlotDuct(contMesh,eltype,nodeNumOn,False,False,scalingFactor)
+    ax2 = contMeshPlotDuct(contMesh,eltype,nodeNumOn,False,False,False,scalingFactor)
     
     ax2.scatter3D(b_nodes[:,0],b_nodes[:,1], b_nodes[:,2], c='k', marker='o', depthshade=False, s=4)
     
@@ -805,4 +888,14 @@ def discMeshPlotDuct(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,sca
             ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
                        b_nodalnvec[k,0], b_nodalnvec[k,1], b_nodalnvec[k,2],       \
                        length=scalingFactor/2, color='k', linewidth=0.5)
+                
+        if TangOn:
+            
+            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
+                       b_t1[k,0], b_t1[k,1], b_t1[k,2],                     \
+                       length=scalingFactor/2, color='k', linewidth=0.5)
+            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
+                       b_t2[k,0], b_t2[k,1], b_t2[k,2],                     \
+                       length=scalingFactor/2, color='k', linewidth=0.5)
+                
                 
