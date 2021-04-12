@@ -109,15 +109,15 @@ def BEM3D():
     
             # initialize, calculate and assemble global system matrices
             # Acoustic matrix
-            A_a,B_a,C0_a  = matrixAssembly(conf['k_a'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing)
+            A_a,B_a,C0_a,DT1,DT2  = matrixAssembly(conf['k_a'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing)
             B_a += np.diag(C0_a[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
             
             # Thermal matrix
-            A_h,B_h,C0_h  = matrixAssembly(conf['k_h'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing)
+            A_h,B_h,C0_h,DT1,DT2   = matrixAssembly(conf['k_h'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing)
             B_h += np.diag(C0_h[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
             
             # Viscous matrix
-            A_v,B_v,C0_v  = matrixAssembly(conf['k_v'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing)
+            A_v,B_v,C0_v,DT1,DT2   = matrixAssembly(conf['k_v'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing)
             B_a += np.diag(C0_a[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
            
             #plot matrix 
@@ -130,8 +130,8 @@ def BEM3D():
             N,T1,T2 = discMesh['nodalnvec'],discMesh['nodaltvec1'],discMesh['nodaltvec2']
             
             #derivative shapefucnction t1 and t2
-            D_t1 = np.ones((discMesh['numNodes'],discMesh['numNodes']),dtype=float) 
-            D_t2 = np.ones((discMesh['numNodes'],discMesh['numNodes']),dtype=float) 
+            #D_t1 = np.ones((discMesh['numNodes'],discMesh['numNodes']),dtype=float) 
+            #D_t2 = np.ones((discMesh['numNodes'],discMesh['numNodes']),dtype=float) 
             
             # initialize Nueman boundary condition 
             vs = np.zeros((discMesh['numNodes'],3),dtype=float) 
@@ -140,9 +140,9 @@ def BEM3D():
             
             # fill in vector entries
             vs[veloIdx,0] = conf['vBC'] # column vector for velocity
-            vs_x = vs[:,[0]]
-            vs_y = vs[:,[1]]
-            vs_z = vs[:,[2]]
+            vs_t1 = vs[:,[0]]
+            vs_t2 = vs[:,[1]]
+            vs_n = vs[:,[2]]
             #Y[0,admIdx] = conf['YBC'] 
             #Y = np.diag(Y[0]) # diagonal matrix for admittance
         
@@ -156,32 +156,32 @@ def BEM3D():
             A1_2 = np.diag(N[:,0])
             A1_3 = np.diag(N[:,1])
             A1_4 = np.diag(N[:,2])
-            print(np.shape(A1_1),np.shape(A1_2),np.shape(A1_3),np.shape(A1_4))
+            
             #Row2
             A2_1 = np.zeros((discMesh['numNodes'],discMesh['numNodes']),dtype=float) 
-            A2_2 = (np.diag(N[:,0])*np.linalg.inv(B_v)*A_v)+np.diag(T1[:,0])+np.diag(T2[:,0])
-            A2_3 = (np.diag(N[:,1])*np.linalg.inv(B_v)*A_v)+np.diag(T1[:,1])+np.diag(T2[:,1])
-            A2_4 = (np.diag(N[:,2])*np.linalg.inv(B_v)*A_v)+np.diag(T1[:,2])+np.diag(T2[:,2])
-            print(np.shape(A2_1),np.shape(A2_2),np.shape(A2_3),np.shape(A2_4))
+            A2_2 = (np.diag(N[:,0])*np.linalg.inv(B_v)*A_v)+(np.diag(T1[:,0])*DT1)+(np.diag(T2[:,0])*DT2)
+            A2_3 = (np.diag(N[:,1])*np.linalg.inv(B_v)*A_v)+(np.diag(T1[:,1])*DT1)+(np.diag(T2[:,1])*DT2)
+            A2_4 = (np.diag(N[:,2])*np.linalg.inv(B_v)*A_v)+(np.diag(T1[:,2])*DT1)+(np.diag(T2[:,2])*DT2)
+           
             #Row3
-            A3_1 = AC*D_t1
+            A3_1 = AC*DT1
             A3_2 = np.diag(T1[:,0])
             A3_3 = np.diag(T1[:,1])
             A3_4 = np.diag(T1[:,2])
-            print(np.shape(A3_1),np.shape(A3_2),np.shape(A3_3),np.shape(A3_4))
+           
             #Row4
-            A4_1 = AC*D_t2
+            A4_1 = AC*DT2
             A4_2 = np.diag(T2[:,0])
             A4_3 = np.diag(T2[:,1])
             A4_4 = np.diag(T2[:,2])
-            print(np.shape(A4_1),np.shape(A4_2),np.shape(A4_3),np.shape(A4_4))
+            
             # solve BEM equation: Ap=B
             A = [[A1_1,A1_2,A1_3,A1_4],
                  [A2_1,A2_2,A2_3,A2_4],
                  [A3_1,A3_2,A3_3,A3_4],
                  [A4_1,A4_2,A4_3,A4_4]]
            
-            B = [[vs_x],[np.zeros((discMesh['numNodes'],1),dtype=float)],[vs_y],[vs_z]]
+            B = [[vs_t1],[np.zeros((discMesh['numNodes'],1),dtype=float)],[vs_t2],[vs_n]]
             
             
             p = np.linalg.solve(A,B)
