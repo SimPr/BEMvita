@@ -256,7 +256,7 @@ def getAllShapeIntFunctions(conf,elType,GP_dict):
     return shapeInt_dict
     
 
-def integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv):
+def integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv,lossy):
     """
     integration kernel for singular and regular integration
     """
@@ -270,21 +270,24 @@ def integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shap
     nvec = np.cross(tvec1,tvec2) # normal vector in cont nodes
     Jdet = np.linalg.norm(nvec,axis=1)
     nvec_unit = nvec/Jdet[:,None]*conf['intExt'] # unit normal vector
-    
-    #DT elements
-    dNde1 = shapeFuncDeriv[:,[0],:]
-    dNde2 = shapeFuncDeriv[:,[1],:]
     n = len(J)
-    dNt1 = np.zeros((n,1,3),dtype=float)
-    dNt2 = np.zeros((n,1,3),dtype=float)
-    for ii in range(n):
-        A_DT = [[tvec1[ii,0],tvec1[ii,1],tvec1[ii,2]],
-                [tvec2[ii,0],tvec2[ii,1],tvec2[ii,2]],
-                [nvec[ii,0],nvec[ii,1],nvec[ii,2]]]
-        A_DT_inv = np.linalg.inv(A_DT)
-        dNt1[ii,:,:] = np.matmul([dNde1[ii,:,:]],A_DT_inv)
-        dNt2[ii,:,:] = np.matmul([dNde2[ii,:,:]],A_DT_inv)
-    
+    #DT elements
+    if lossy:
+        dNde1 = shapeFuncDeriv[:,[0],:]
+        dNde2 = shapeFuncDeriv[:,[1],:]
+        
+        dNt1 = np.zeros((n,1,3),dtype=float)
+        dNt2 = np.zeros((n,1,3),dtype=float)
+        for ii in range(n):
+            A_DT = [[tvec1[ii,0],tvec1[ii,1],tvec1[ii,2]],
+                    [tvec2[ii,0],tvec2[ii,1],tvec2[ii,2]],
+                    [nvec[ii,0],nvec[ii,1],nvec[ii,2]]]
+            A_DT_inv = np.linalg.inv(A_DT)
+            dNt1[ii,:,:] = np.matmul([dNde1[ii,:,:]],A_DT_inv)
+            dNt2[ii,:,:] = np.matmul([dNde2[ii,:,:]],A_DT_inv)
+    else: 
+        dNt1 = np.zeros((n,1,3),dtype=float)
+        dNt2 = np.zeros((n,1,3),dtype=float)
     # Green's function (fundamental solution)
     r_vec = GPcoord[:,0,:]-cpCoord
     r = np.linalg.norm(r_vec,axis=1)
@@ -304,7 +307,7 @@ def integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shap
     
     return g_el,h_el,c_el,dNt1,dNt2
 
-def regularIntegration(wNum,contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict):
+def regularIntegration(wNum,contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict,lossy):
     """
     regular integration routine to evaluate system matrices 
     of isentropic collocation BEM
@@ -318,7 +321,7 @@ def regularIntegration(wNum,contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict):
     # get shape functions, interpolation functions and shape functions derivate depending on adaptive GP number      
     shapeFunc,intFunc,shapeFuncDeriv = shapeInt_dict[numGP_1D].values()
     
-    g_el_GP,h_el_GP,c_el_GP,dNde1,dNde2 = integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
+    g_el_GP,h_el_GP,c_el_GP,dNde1,dNde2 = integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv,lossy)
     #print(np.shape(g_el_GP),np.shape(tvec1))
     # element matrices
     g_el = g_el_GP*Jdet_GPtrafo[:,None]
@@ -331,7 +334,7 @@ def regularIntegration(wNum,contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict):
     return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el),np.sum(dNde1,axis=0),np.sum(dNde2,axis=0)
     
     
-def singularIntegration(wNum,contMesh,conf,cpCoord,el,DOF,singGP_dict):
+def singularIntegration(wNum,contMesh,conf,cpCoord,el,DOF,singGP_dict,lossy):
     """
     singular integration routine to evaluate system matrices 
     of isentropic collocation BEM
@@ -367,7 +370,7 @@ def singularIntegration(wNum,contMesh,conf,cpCoord,el,DOF,singGP_dict):
             # interpolation function 
             intFunc = NiDisc(conf['elementType'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaTri)
                 
-            g_el_Tri,h_el_Tri,c_el_Tri,dNde1,dNde2 = integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv) 
+            g_el_Tri,h_el_Tri,c_el_Tri,dNde1,dNde2 = integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv,lossy) 
 
             # element matrices
             g_el += g_el_Tri*JdetTri[:,None]
@@ -378,7 +381,7 @@ def singularIntegration(wNum,contMesh,conf,cpCoord,el,DOF,singGP_dict):
 
     return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el),np.sum(dNde1,axis=0),np.sum(dNde2,axis=0)
 
-def matrixAssembly(wNum,conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing):
+def matrixAssembly(wNum,conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing,lossy):
     """
     assemble system matrices H, G of collocation BEM
     """
@@ -413,11 +416,11 @@ def matrixAssembly(wNum,conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,
             # ... choose then the relevant integration technique (tbd: near singularity treatment)
             if isSingular:
                 # singular integration via polar coordinate transformation with fix GP number
-                g_el,h_el,c_el,dNde1,dNde2 = singularIntegration(wNum,contMesh,conf,pCoord,el,DOF,GP_dict[singNumGP_1D])
+                g_el,h_el,c_el,dNde1,dNde2 = singularIntegration(wNum,contMesh,conf,pCoord,el,DOF,GP_dict[singNumGP_1D],lossy)
                 #countSing += 1
             else:
                 # regular Gauss integration with adaptive GP number
-                g_el,h_el,c_el,dNde1,dNde2 = regularIntegration(wNum,contMesh,conf,pCoord,el,GP_dict,shapeInt_dict)
+                g_el,h_el,c_el,dNde1,dNde2 = regularIntegration(wNum,contMesh,conf,pCoord,el,GP_dict,shapeInt_dict,lossy)
                 #countReg += 1
             
             # fill matrices with element vectors
