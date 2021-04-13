@@ -256,7 +256,7 @@ def getAllShapeIntFunctions(conf,elType,GP_dict):
     return shapeInt_dict
     
 
-def integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv,lossy):
+def integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv):
     """
     integration kernel for singular and regular integration
     """
@@ -270,24 +270,7 @@ def integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shap
     nvec = np.cross(tvec1,tvec2) # normal vector in cont nodes
     Jdet = np.linalg.norm(nvec,axis=1)
     nvec_unit = nvec/Jdet[:,None]*conf['intExt'] # unit normal vector
-    n = len(J)
-    #DT elements
-    if lossy:
-        dNde1 = shapeFuncDeriv[:,[0],:]
-        dNde2 = shapeFuncDeriv[:,[1],:]
-        
-        dNt1 = np.zeros((n,1,3),dtype=float)
-        dNt2 = np.zeros((n,1,3),dtype=float)
-        for ii in range(n):
-            A_DT = [[tvec1[ii,0],tvec1[ii,1],tvec1[ii,2]],
-                    [tvec2[ii,0],tvec2[ii,1],tvec2[ii,2]],
-                    [nvec[ii,0],nvec[ii,1],nvec[ii,2]]]
-            A_DT_inv = np.linalg.inv(A_DT)
-            dNt1[ii,:,:] = np.matmul([dNde1[ii,:,:]],A_DT_inv)
-            dNt2[ii,:,:] = np.matmul([dNde2[ii,:,:]],A_DT_inv)
-    else: 
-        dNt1 = np.zeros((n,1,3),dtype=float)
-        dNt2 = np.zeros((n,1,3),dtype=float)
+    
     # Green's function (fundamental solution)
     r_vec = GPcoord[:,0,:]-cpCoord
     r = np.linalg.norm(r_vec,axis=1)
@@ -305,7 +288,34 @@ def integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shap
     c_el = 1/(4*np.pi*r**2)*r_gradnGP*Jdet*weightGP
     
     
-    return g_el,h_el,c_el,dNt1,dNt2
+    return g_el,h_el,c_el
+
+def DTmatrix(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv,lossy):
+    J = np.matmul(shapeFuncDeriv,elCoord)
+    tvec1 = J[:,0,:] # tangential vector in cont nodes
+    tvec2 = J[:,1,:]
+    nvec = np.cross(tvec1,tvec2) # normal vector in cont nodes
+    n = len(J) 
+    #DT elements
+    if lossy:
+        dNde1 = shapeFuncDeriv[:,[0],:]
+        dNde2 = shapeFuncDeriv[:,[1],:]
+        
+        dNt1 = np.zeros((n,1,3),dtype=float)
+        dNt2 = np.zeros((n,1,3),dtype=float)
+        
+        for ii in range(n):
+            A_DT = [[tvec1[ii,0],tvec1[ii,1],tvec1[ii,2]],
+                    [tvec2[ii,0],tvec2[ii,1],tvec2[ii,2]],
+                    [nvec[ii,0],nvec[ii,1],nvec[ii,2]]]
+            A_DT_inv = np.linalg.inv(A_DT)
+        
+            dNt1[ii,:,:] = np.matmul([dNde1[ii,:,:]],A_DT_inv)
+            dNt2[ii,:,:] = np.matmul([dNde2[ii,:,:]],A_DT_inv)
+    else: 
+        dNt1 = np.zeros((n,1,3),dtype=float)
+        dNt2 = np.zeros((n,1,3),dtype=float)
+    return dNt1,dNt2
 
 def regularIntegration(wNum,contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict,lossy):
     """
@@ -321,7 +331,8 @@ def regularIntegration(wNum,contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict,lossy
     # get shape functions, interpolation functions and shape functions derivate depending on adaptive GP number      
     shapeFunc,intFunc,shapeFuncDeriv = shapeInt_dict[numGP_1D].values()
     
-    g_el_GP,h_el_GP,c_el_GP,dNde1,dNde2 = integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv,lossy)
+    g_el_GP,h_el_GP,c_el_GP = integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
+    dNt1,dNt2 = DTmatrix(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv,lossy)
     #print(np.shape(g_el_GP),np.shape(tvec1))
     # element matrices
     g_el = g_el_GP*Jdet_GPtrafo[:,None]
@@ -331,7 +342,7 @@ def regularIntegration(wNum,contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict,lossy
     # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
     c_el = c_el_GP*Jdet_GPtrafo
     
-    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el),np.sum(dNde1,axis=0),np.sum(dNde2,axis=0)
+    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el),np.sum(dNt1,axis=0),np.sum(dNt2,axis=0)
     
     
 def singularIntegration(wNum,contMesh,conf,cpCoord,el,DOF,singGP_dict,lossy):
@@ -370,8 +381,8 @@ def singularIntegration(wNum,contMesh,conf,cpCoord,el,DOF,singGP_dict,lossy):
             # interpolation function 
             intFunc = NiDisc(conf['elementType'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaTri)
                 
-            g_el_Tri,h_el_Tri,c_el_Tri,dNde1,dNde2 = integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv,lossy) 
-
+            g_el_Tri,h_el_Tri,c_el_Tri = integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv) 
+            dNt1,dNt2 = DTmatrix(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv,lossy)
             # element matrices
             g_el += g_el_Tri*JdetTri[:,None]
             h_el += h_el_Tri*JdetTri[:,None]
@@ -379,7 +390,7 @@ def singularIntegration(wNum,contMesh,conf,cpCoord,el,DOF,singGP_dict,lossy):
             # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
             c_el -= -c_el_Tri*JdetTri
 
-    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el),np.sum(dNde1,axis=0),np.sum(dNde2,axis=0)
+    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),np.sum(c_el),np.sum(dNt1,axis=0),np.sum(dNt2,axis=0)
 
 def matrixAssembly(wNum,conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing,lossy):
     """
@@ -416,7 +427,7 @@ def matrixAssembly(wNum,conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,
             # ... choose then the relevant integration technique (tbd: near singularity treatment)
             if isSingular:
                 # singular integration via polar coordinate transformation with fix GP number
-                g_el,h_el,c_el,dNde1,dNde2 = singularIntegration(wNum,contMesh,conf,pCoord,el,DOF,GP_dict[singNumGP_1D],lossy)
+                g_el,h_el,c_el,dNde1,dNde2= singularIntegration(wNum,contMesh,conf,pCoord,el,DOF,GP_dict[singNumGP_1D],lossy)
                 #countSing += 1
             else:
                 # regular Gauss integration with adaptive GP number
