@@ -29,6 +29,7 @@ def BEM3D():
 ##### PREPROCESSING ###########################################################
     
     # main options (rest in configurationData.py)
+    Lossy = False
     integrateSingular = True
     evaluateFieldPoints, fpGeometry = True, 'ductIntTriMesh_yPlane.stl' # optionally use additional mesh file as field points
     exportResults, saveResults, exportName = True, False, 'ductIntTriMesh_yPlane'
@@ -38,7 +39,7 @@ def BEM3D():
     plotResults = True
   
     # package / function imports
-    from configFunctions import freqDependConfig, materialProp,configDuct
+    from configFunctions import freqDependConfig, materialProp, configDuct
     from auxiliaryFunctions import shiftIntoSameOrigin, createCartesianFieldPointGrid, createCartesianFieldPointLine, getTaggedBoundaryIndices, getCartesianBoundaryIndices, getUnique1DIndices
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
@@ -78,8 +79,8 @@ def BEM3D():
     
         print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz started!")
         
-        # load frequency dependend material and model properties
-        freqDependConfig(conf,f)
+        # add frequency dependend variables to conf (with or without lossy parameters)
+        freqDependConfig(conf,f,Lossy)
         
         # initialize Robin boundary condition and fill in vector entries
         vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
@@ -138,7 +139,7 @@ def BEM3D():
             print("Calculation of acoustic pressure at field points for "+ str(conf['freqList'][f])+" Hz started!")
         
             # load frequency dependend material and model properties
-            freqDependConfig(conf,f)
+            freqDependConfig(conf,f,Lossy)
                      
             # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
             g,h,c0 = matrixAssembly(conf,discMesh,contMesh,numFP,FPcoord,False)
@@ -170,7 +171,7 @@ def BEM3D():
             print("Calculation of analytic solution for "+ str(conf['freqList'][f])+" Hz started!")
        
             # load frequency dependend material and model properties
-            freqDependConfig(conf,f)
+            freqDependConfig(conf,f,Lossy)
             
             # calculate analytic acoustic sound pressure
             p_analytic = planeWave1Dduct(conf,evalCoords)

@@ -183,7 +183,6 @@ def materialProp(conf):
 
     """
     
-    
     # Parameters for lossless problem
     conf['c'] = 343. # [m/s] speed of sound in air
     conf['rho'] = 1.204 # [kg/m^3] density of air
@@ -195,61 +194,16 @@ def materialProp(conf):
     conf['eta'] = -2/3*conf['mu'] # [kg/m/s] second coefficient of viscosity, according to Stokes' hypothesis
     conf['gamma'] = 1.40 # [] specific heat ratio of air
     
-    return conf
-
-def characLength(conf):
+    return conf 
+    
+def freqDependConfig(conf,curFreq,Lossy):
     """
-    Defines and store viscous and thermal characteristic lengths.
-    Taken from Anderson2013, DOI: 10.1121/1.4823840
-    
-    [in]   conf     Disctionary containing all testcase specific frequency independend configuration parameters
-    
-    [out]  conf     Updated dictionary containing the characteristic lengths
-
-    """
-    
-    conf['l_v'] = (conf['eta'] + 4/3*conf['mu'])/(conf['rho']*conf['c']) # [m] viscous length 
-    
-    conf['l_h'] = conf['lambda_tc']/(conf['rho']*conf['c']*conf['Cp']) # [m] thermal length
-    
-    return conf
-    
-    
-def freqDependConfig(conf,curFreq):
-    """
-    Defines and stores all frequency dependend model lossless configuration properties.
+    Defines and stores all frequency dependend model lossless and lossy configuration properties.
     Function call updates parameters in each frequency loop.
     
     [in]   conf     Dictionary containing all testcase specific frequency independend configuration parameters
     [in]   curFreq  Current calculation frequency.
-    
-    [out]  conf     Updated dictionary containing all testcase specific frequency dependend and independend configuration parameters
-    """
-    
-    # frequency and wavelength
-    conf['frq'] = conf['freqList'][curFreq] # [1/s] current frequency
-    conf['omega'] = 2*np.pi*conf['frq'] # [1/s] circular frequency
-    #conf['lambda'] = conf['c']/conf['frq'] # [m] wave length (not needed and problematic when f=0Hz)
-    
-    # wavenumber
-    conf['k'] = conf['omega']/conf['c'] # [1/m] wave number
-    
-    # other parameters    
-    conf['YBC'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance
-  
-    conf['sk'] = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
-     
-    return conf
-
-def freqDependLossyConfig(conf,curFreq):
-    """
-    Defines and stores all frequency dependend model lossy configuration properties.
-    Function call updates parameters in each frequency loop.
-    /!\ The acoustic and thermal wavenumbers depend on the harmonic-time dependance. 
-    Here written when e^(-i*omega*t) is used for the physical variables.
-    
-    [in]   conf     Dictionary containing all testcase specific frequency independend configuration parameters
-    [in]   curFreq  Current calculation frequency.
+    [in]   Lossy    True or False parameter in order to consider or not the losses
     
     [out]  conf     Updated dictionary containing all testcase specific frequency dependend and independend configuration parameters
     """
@@ -260,11 +214,23 @@ def freqDependLossyConfig(conf,curFreq):
     #conf['lambda'] = conf['c']/conf['frq'] # [m] wave length (not needed and problematic when f=0Hz)
     
     # wavenumbers
-    conf['k'] = conf['omega']/conf['c'] # [1/m] lossless wave number
-    conf['k_a'] = conf['k']**2/(1-1j*conf['k']*(conf['l_v']+(conf['gamma']-1)*conf['l_h'])-conf['k']**2*conf['l_h']*(conf['gamma']-1)*(conf['l_h']-conf['l_v'])) # [1/m] acoustic wavenumber
-    conf['k_h'] = +1j*conf['k']/(conf['l_h']*(1+1j*conf['k']*(conf['gamma']-1)*(conf['l_h']-conf['l_v']))) # [1/m] thermal wavenumber
-    conf['k_v'] = +1j*conf['rho']*conf['omega']/conf['mu'] # [1/m] viscous wavenumber
+    conf['k'] = conf['omega']/conf['c'] # [1/m] wave number
     
+    # computation of lossy paramaters
+    if Lossy:
+        # characteristic lengths
+        conf['l_v'] = (conf['eta'] + 4/3*conf['mu'])/(conf['rho']*conf['c']) # [m] viscous length 
+        conf['l_h'] = conf['lambda_tc']/(conf['rho']*conf['c']*conf['Cp']) # [m] thermal length
+        
+        # lossy wavenumbers
+        conf['k_a'] = conf['k']**2/(1-1j*conf['k']*(conf['l_v']+(conf['gamma']-1)*conf['l_h'])-conf['k']**2*conf['l_h']*(conf['gamma']-1)*(conf['l_h']-conf['l_v'])) # [1/m] acoustic wavenumber
+        conf['k_h'] = +1j*conf['k']/(conf['l_h']*(1+1j*conf['k']*(conf['gamma']-1)*(conf['l_h']-conf['l_v']))) # [1/m] thermal wavenumber
+        conf['k_v'] = +1j*conf['rho']*conf['omega']/conf['mu'] # [1/m] viscous wavenumber
+        
+        # tau_a and tau_h
+        
+        # phi_a and phi_h
+        
     # other parameters    
     conf['YBC'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance
   
