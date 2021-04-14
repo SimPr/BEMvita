@@ -200,6 +200,8 @@ def freqDependConfig(conf,curFreq,Lossy):
     """
     Defines and stores all frequency dependend model lossless and lossy configuration properties.
     Function call updates parameters in each frequency loop.
+    /!\ the lossy wavenumbers depend on the chosen harmonic time dependence. 
+    Written here when e^(-i*omega*t) is used for the physical quantities.
     
     [in]   conf     Dictionary containing all testcase specific frequency independend configuration parameters
     [in]   curFreq  Current calculation frequency.
