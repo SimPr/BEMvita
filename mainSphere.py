@@ -38,7 +38,7 @@ def BEM3D():
     plotResults = True
   
     # package / function imports
-    from configFunctions import freqDependConfig, configSphere
+    from configFunctions import materialProp, freqDependConfig, configSphere
     from auxiliaryFunctions import shiftIntoSameOrigin, createSphericalFieldPoints, getTaggedBoundaryIndices, getCartesianBoundaryIndices, samplePolarCoords
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
@@ -53,6 +53,9 @@ def BEM3D():
     # load frequency independend model configurations
     conf = configSphere()
     
+    # add material properties (lossless and lossy parameters)
+    conf = materialProp(conf)
+        
     # import and check physical mesh, calc normals and tangentials
     contMesh = readMesh(conf['testcase'],conf['intExt'])
     
