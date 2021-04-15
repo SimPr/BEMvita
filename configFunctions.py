@@ -172,7 +172,7 @@ def getDiscAlpha(polynomialOrder,elementShape):
     
     return alpha
 
-def materialProp(conf):
+def materialProp(conf,Lossy):
     """
     Defines and store material properties. Remark : values for T=20°C.
     Taken from https://www.me.psu.edu/cimbala/me433/Links/Table_A_9_CC_Properties_of_Air.pdf
@@ -187,12 +187,16 @@ def materialProp(conf):
     conf['c'] = 343. # [m/s] speed of sound in air
     conf['rho'] = 1.204 # [kg/m^3] density of air
     
-    # Parameters for lossy simulation
-    conf['lambda_tc'] = 2.514*10**(-2) # [W/m/K] thermal conductivity of air
-    conf['Cp'] = 1007. # [J/kg/K] specific heat 
-    conf['mu'] = 1.825*10**(-5) # [kg/m/s] dynamic viscosity of (or coefficient of viscosity)
-    conf['eta'] = -2/3*conf['mu'] # [kg/m/s] second coefficient of viscosity, according to Stokes' hypothesis
-    conf['gamma'] = 1.40 # [] specific heat ratio of air
+    if Lossy:    
+        # Parameters for lossy simulation
+        conf['lambda_tc'] = 2.514*10**(-2) # [W/m/K] thermal conductivity of air
+        conf['Cp'] = 1007. # [J/kg/K] specific heat 
+        conf['mu'] = 1.825*10**(-5) # [kg/m/s] dynamic viscosity of (or coefficient of viscosity)
+        conf['eta'] = -2/3*conf['mu'] # [kg/m/s] second coefficient of viscosity, according to Stokes' hypothesis
+        conf['gamma'] = 1.40 # [] specific heat ratio of air
+        conf['M_molar'] = 0.0289644 # [kg/mol] mass molar of air
+        conf['R'] = 8.3144626 # [J/K/mol] gas constant
+        conf['r'] = conf['R']/conf['M_molar'] # [J/K/kg] mass-specific gas constant
     
     return conf 
     
@@ -200,7 +204,8 @@ def freqDependConfig(conf,curFreq,Lossy):
     """
     Defines and stores all frequency dependend model lossless and lossy configuration properties.
     Function call updates parameters in each frequency loop.
-    /!\ the lossy wavenumbers depend on the chosen harmonic time dependence. 
+    /!\ Results for DRY air. Humidity can be taken into account.
+    /!\ The lossy wavenumbers, tau_a, tau_h, phi_a and phi_h depend on the chosen harmonic time dependence. 
     Written here when e^(-i*omega*t) is used for the physical quantities.
     
     [in]   conf     Dictionary containing all testcase specific frequency independend configuration parameters
@@ -220,18 +225,25 @@ def freqDependConfig(conf,curFreq,Lossy):
     
     # computation of lossy paramaters
     if Lossy:
+        # coefficient of beta
+        conf['beta'] = conf['rho']*conf['r'] # [Pa/K] increase in pressure per unit increase in temperature at constant density for an ideal gas
+        
         # characteristic lengths
         conf['l_v'] = (conf['eta'] + 4/3*conf['mu'])/(conf['rho']*conf['c']) # [m] viscous length 
         conf['l_h'] = conf['lambda_tc']/(conf['rho']*conf['c']*conf['Cp']) # [m] thermal length
         
         # lossy wavenumbers
-        conf['k_a'] = conf['k']**2/(1-1j*conf['k']*(conf['l_v']+(conf['gamma']-1)*conf['l_h'])-conf['k']**2*conf['l_h']*(conf['gamma']-1)*(conf['l_h']-conf['l_v'])) # [1/m] acoustic wavenumber
-        conf['k_h'] = +1j*conf['k']/(conf['l_h']*(1+1j*conf['k']*(conf['gamma']-1)*(conf['l_h']-conf['l_v']))) # [1/m] thermal wavenumber
+        conf['k_a'] = conf['k']**2/(1.-1j*conf['k']*(conf['l_v']+(conf['gamma']-1.)*conf['l_h'])-conf['k']**2*conf['l_h']*(conf['gamma']-1)*(conf['l_h']-conf['l_v'])) # [1/m] acoustic wavenumber
+        conf['k_h'] = +1j*conf['k']/(conf['l_h']*(1.+1j*conf['k']*(conf['gamma']-1.)*(conf['l_h']-conf['l_v']))) # [1/m] thermal wavenumber
         conf['k_v'] = +1j*conf['rho']*conf['omega']/conf['mu'] # [1/m] viscous wavenumber
         
         # tau_a and tau_h
+        conf['tau_a'] = (conf['gamma']-1.)/(conf['beta']*conf['gamma'])*1./(1.+1j*1./conf['k']*conf['l_h']*conf['k_a']**2)
+        conf['tau_h'] = (conf['gamma']-1.)/(conf['beta']*conf['gamma'])*1./(1.+1j*1./conf['k']*conf['l_h']*conf['k_h']**2)
         
         # phi_a and phi_h
+        conf['phi_a'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_a']**2)
+        conf['phi_v'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_v']**2)
         
     # other parameters    
     conf['YBC'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance
