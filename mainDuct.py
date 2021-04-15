@@ -55,7 +55,7 @@ def BEM3D():
     conf = configDuct()
     
     # add material properties (lossless and lossy parameters)
-    conf = materialProp(conf)
+    conf = materialProp(conf,Lossy)
     
     # import and check physical mesh, calc normals and tangentials
     contMesh = readMesh(conf['testcase'],conf['intExt'])
