@@ -243,21 +243,36 @@ def getAllShapeIntFunctions(conf,elementType,GP_dict):
         
         shapeInt_dict[numGP_key]={'shapeFunc':N,'intFunc':Ndisc,'shapeFuncDer':dN}
         
-    return shapeInt_dict 
+    return shapeInt_dict
 
-def calcNvecJdet(shapeFuncDeriv,elCoord,intExt):
+def JacobianMatrix(shapeFuncDeriv,elCoord):
     """
-    Calculate the unit normal vector, the Jacobian matrix
-    and its determinant for the isoparametric mapping.
+    Calculate the Jacobian matrix
     Taken from [Wu2000 p. 53].
     
     [in]     shapeFuncDeriv   First derivarive of the continuous shape functions evaluated at either the gaussian points x or the collocation points y 
     [in]     elCoord          Real space coordinates of the continous nodes on the current element
+    
+    [out]    J                Jacobian matrix
+    """
+    
+    J = np.matmul(shapeFuncDeriv,elCoord) # jacobian matrix
+    
+    return J
+    
+def calcNvecJdet(J,intExt):
+    """
+    Calculate the unit normal vectors and the Jacobi determinant
+    for the isoparametric mapping.
+    Taken from [Wu2000 p. 53].
+    
+    [in]     J                Jacobian matrix 
     [in]     intExt           Direction of normal vector, depending on interior/exterior analysis type
+    
     [out]    nVec_unit        Unit normal vector in gaussian or collocation points
     [out]    Jdet             Determinant for mapping and gauss integration in isoparametric space
     """
-    J = np.matmul(shapeFuncDeriv,elCoord) # jacobian matrix
+    
     tVec1 = J[:,0,:] # tangential vectors
     tVec2 = J[:,1,:]
     nVec = np.cross(tVec1,tVec2) # normal vector
@@ -266,4 +281,23 @@ def calcNvecJdet(shapeFuncDeriv,elCoord,intExt):
     
     return nVec_unit,Jdet
 
+def calcTvec(J):
+    """
+    Calculate the unit tangential vectors for the isoparametric mapping.
+    Taken from [Wu2000 p. 53].
+    
+    [in]     J                Jacobian matrix 
+    
+    [out]    tVec1_unit       Unit tangential vectors in gaussian or collocation points in etaX direction
+    [out]    tVec2_unit       Unit tangential vectors in gaussian or collocation points in etaY direction
+    """
+
+    tVec1 = J[:,0,:] # tangential vectors in etaX direction
+    tVec2 = J[:,1,:] # tangential vectors in etaY direction
+    tVec1_norm = np.linalg.norm(tVec1,axis=1)
+    tVec2_norm = np.linalg.norm(tVec2,axis=1)
+    tVec1_unit = tVec1/tVec1_norm[:,None]
+    tVec2_unit = tVec2/tVec2_norm[:,None]
+    
+    return tVec1_unit,tVec2_unit
 
