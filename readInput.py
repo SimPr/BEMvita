@@ -10,7 +10,7 @@ import numpy as np
 import os
 import meshio
 from localCoordinates import evalContLocCoord, evalDiscLocCoord
-from shapeIntFunc import get_N, get_dN, calcNvecJdet
+from shapeIntFunc import get_N, get_dN, calcNvecJdet, JacobianMatrix, calcTvec
 
 def readMesh(file,intExt):
     """
@@ -49,14 +49,16 @@ def readMesh(file,intExt):
     
     ## CENTERPOINTS AND NODAL NORMAL VECTORS ##
     
-    # initalize normal vec and centerpoint matrices
+    # initalize tangential vectors, normal vectors and centerpoint matrices
     elcenterpoint = np.zeros((numElements,3),dtype=float)
     elnodalnormals = np.zeros((numNodPerEl, 3, numElements),dtype=float) # elementwise nodal normals
+    elnodalt1 = np.zeros((numNodPerEl, 3, numElements),dtype=float) # elementwise nodal tangential vectors in etaX direction
+    elnodalt2 = np.zeros((numNodPerEl, 3, numElements),dtype=float) # elementwise nodal tangential vectors in etaY direction
     
     # parameter space coordinates
     etaCont = evalContLocCoord(elTypes[0])
     
-    shapeFuncDeriv = get_dN(elTypes[0], etaCont)
+    shapeFuncDeriv = get_dN(elTypes[0], etaCont) # derivatives of the shape functions evaluated at continuous nodes
 
     for el in range(numElements): # element loop
     
@@ -67,10 +69,17 @@ def readMesh(file,intExt):
         elindices = elements[el,:] # node ids of the current element
         elCoord = nodes[elindices, :] # nodal coordinates of the current element
         
-        nVecCont_unit, __ = calcNvecJdet(shapeFuncDeriv,elCoord,intExt)
+        # tangential and normal vectors
+        J = JacobianMatrix(shapeFuncDeriv,elCoord)
+        
+        nVecCont_unit, __ = calcNvecJdet(J,intExt)
+        
+        tVec1Cont_unit,tVec2Cont_unit = calcTvec(J)
 
         # assemble
         elnodalnormals[:, :, el] = nVecCont_unit
+        elnodalt1[:, :, el] = tVec1Cont_unit
+        elnodalt2[:, :, el] = tVec2Cont_unit
         
     contMesh = {'nodes':nodes,
             'elements':elements,
@@ -81,7 +90,9 @@ def readMesh(file,intExt):
             'numNodPerEl':numNodPerEl,
             'elementType':elTypes[0],
             'elcenterpoint':elcenterpoint, # only required for mesh plotting
-            'elnodalnvec':elnodalnormals       
+            'elnodalnvec':elnodalnormals,
+            'elnodaltvec1':elnodalt1,
+            'elnodaltvec2':elnodalt2
            }
     
     return contMesh
@@ -112,6 +123,8 @@ def discMeshConversion(contMesh,conf):
     nodeTags = np.zeros(numNodes, dtype=int)
     elements = np.zeros((numElements, numNodPerEl),dtype=float)
     nodalnvec = np.zeros((numNodes,3),dtype=float)
+    nodalt1vec = np.zeros((numNodes,3),dtype=float)
+    nodalt2vec = np.zeros((numNodes,3),dtype=float)
     
     shapeFunc = get_N(contMesh['elementType'], etaDisc) # linear lagrangian polynomial 
     shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)
@@ -127,12 +140,19 @@ def discMeshConversion(contMesh,conf):
         
         # Get mapped local coordinate system in discontinous nodes
         discCoord = np.matmul(shapeFunc,elCoord) # discontinous nodal coordinates of the mapped element 4x1x9 x 9x3 = 4x1x3
+                        
+        # tangential and normal vectors
+        J = JacobianMatrix(shapeFuncDeriv,elCoord)
         
-        nVecDisc_unit, __ = calcNvecJdet(shapeFuncDeriv,elCoord,conf['intExt'])
+        nVecDisc_unit, __ = calcNvecJdet(J,conf['intExt'])
+        
+        tVec1Disc_unit,tVec2Disc_unit = calcTvec(J)
 
         # fill matrices
         nodes[numNodPerEl*el:numNodPerEl*(el+1),:] = discCoord[:,0,:]
         nodalnvec[numNodPerEl*el:numNodPerEl*(el+1),:] = nVecDisc_unit
+        nodalt1vec[numNodPerEl*el:numNodPerEl*(el+1),:] = tVec1Disc_unit
+        nodalt2vec[numNodPerEl*el:numNodPerEl*(el+1),:] = tVec2Disc_unit
                                                                    
     discMesh = {'nodes':nodes,
         'nodeTags':nodeTags,
@@ -141,7 +161,9 @@ def discMeshConversion(contMesh,conf):
         'numNodes':numNodes,
         'numElements':numElements,
         'numNodPerEl':numNodPerEl,
-        'nodalnvec':nodalnvec        
+        'nodalnvec':nodalnvec,
+        'nodaltvec1':nodalt1vec,
+        'nodaltvec2':nodalt2vec        
        }
                                                                     
     return discMesh
