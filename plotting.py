@@ -640,13 +640,15 @@ def coordsPlot3D(cpCoord,GPcoord):
     ax.view_init(30, 135)
     
     
-def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,view,scalingFactor):
+def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,TangOn,view,scalingFactor):
     
     a_num_nodes = np.asarray(range(contMesh['numNodes']))+1
     a_nodes = contMesh['nodes']
     a_elements = contMesh['elements']
     a_el_centerpoints = contMesh['elcenterpoint']
     a_el_normalvectors = contMesh['elnodalnvec'][0,:,:].transpose()
+    a_t1 = contMesh['elnodaltvec1'][0,:,:].transpose()
+    a_t2 = contMesh['elnodaltvec2'][0,:,:].transpose()
                
     fig1 = pyplot.figure()
     ax = fig1.add_subplot(111, projection='3d')
@@ -717,6 +719,25 @@ def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,view,scalingFac
             ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
                       a_el_normalvectors[k,0], a_el_normalvectors[k,1], a_el_normalvectors[k,2],  \
                       length=scalingFactor, color='tab:red', linewidth=0.5)
+                
+        '''
+        now plot the tangential vectors of the elements. For that we loop over all centerpoints
+        and give quiver the starting points (centerpoints) and the components of the
+        vector (normalvectors) as an input. This resulting vector has length 1
+        (because the tangential vectors are normed to 1) which is why we scale them
+        appropriately to a desired length
+        '''
+                
+        if TangOn:
+            
+            if NormOn==False:
+                '''plot center nodes'''
+                ax.scatter3D(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2], c='tab:red', marker='o', depthshade=False, s=6)
+                
+            ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
+                      a_t1[k,0], a_t1[k,1], a_t1[k,2], length=scalingFactor, color='tab:red', linewidth=0.5)
+            ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
+                      a_t2[k,0], a_t2[k,1], a_t2[k,2], length=scalingFactor, color='tab:red', linewidth=0.5)
 
     ax.set_xlabel('x', labelpad=6)
     ax.set_ylabel('y', labelpad=6)
@@ -740,7 +761,7 @@ def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,view,scalingFac
 
 
 
-def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,view,scalingFactor):
+def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,TangOn,view,scalingFactor):
 
     '''
     most parts are similar or same as for the continuous plot which is why
@@ -749,10 +770,12 @@ def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,view,sc
 
     b_nodes = discMesh['nodes']
     b_nodalnvec = discMesh['nodalnvec']
+    b_t1 = discMesh['nodaltvec1']
+    b_t2 = discMesh['nodaltvec2']
     font = {'weight': 'ultralight',
             'size': 8}
 
-    ax2 = contMeshPlot(contMesh,eltype,nodeNumOn,False,False,view,scalingFactor)
+    ax2 = contMeshPlot(contMesh,eltype,nodeNumOn,False,False,False,view,scalingFactor)
     
     ax2.scatter3D(b_nodes[:,0],b_nodes[:,1], b_nodes[:,2], c='k', marker='o', depthshade=False, s=4)
     
@@ -776,14 +799,25 @@ def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,view,sc
                        b_nodalnvec[k,0], b_nodalnvec[k,1], b_nodalnvec[k,2],       \
                        length=scalingFactor/2, color='k', linewidth=0.5)
                 
+        if TangOn:
+            
+            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
+                       b_t1[k,0], b_t1[k,1], b_t1[k,2],                     \
+                       length=scalingFactor/2, color='k', linewidth=0.5)
+            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
+                       b_t2[k,0], b_t2[k,1], b_t2[k,2],                     \
+                       length=scalingFactor/2, color='k', linewidth=0.5)
+                
 
-def contMeshPlotDuct(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,scalingFactor):
+def contMeshPlotDuct(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,TangOn,scalingFactor):
     
     a_num_nodes = np.asarray(range(contMesh['numNodes']))+1
     a_nodes = contMesh['nodes']
     a_elements = contMesh['elements']
     a_el_centerpoints = contMesh['elcenterpoint']
     a_el_normalvectors = contMesh['elnodalnvec'][0,:,:].transpose()
+    a_t1=contMesh['elnodaltvec1'][0,:,:].transpose()
+    a_t2=contMesh['elnodaltvec2'][0,:,:].transpose()
                
     fig1 = pyplot.figure()
     ax = fig1.add_subplot(111, projection='3d')
@@ -880,6 +914,18 @@ def contMeshPlotDuct(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,scalingFact
                       a_el_normalvectors[k,0], a_el_normalvectors[k,1], a_el_normalvectors[k,2],  \
                       length=scalingFactor, color='tab:red', linewidth=0.5)
 
+
+        if TangOn:
+            
+            if NormOn==False:
+                '''plot center nodes'''
+                ax.scatter3D(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2], c='tab:red', marker='o', depthshade=False, s=6)
+                
+            ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
+                      a_t1[k,0], a_t1[k,1], a_t1[k,2], length=scalingFactor, color='tab:red', linewidth=0.5)
+            ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
+                      a_t2[k,0], a_t2[k,1], a_t2[k,2], length=scalingFactor, color='tab:red', linewidth=0.5)
+
     '''
     Set the corresponding limits of the individual axes. Highly problem specific as
     the percentages have a great influence on the appearance if the proportions of the
@@ -941,7 +987,7 @@ def contMeshPlotDuct(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,scalingFact
 
 
 
-def discMeshPlotDuct(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,scalingFactor):
+def discMeshPlotDuct(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,TangOn,scalingFactor):
 
     '''
     most parts are similar or same as for the continuous plot which is why
@@ -950,6 +996,8 @@ def discMeshPlotDuct(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,sca
 
     b_nodes = discMesh['nodes']
     b_nodalnvec = discMesh['nodalnvec']
+    b_t1 = discMesh['nodaltvec1']
+    b_t2 = discMesh['nodaltvec2']
     font = {'weight': 'ultralight',
             'size': 8}
 
@@ -1001,5 +1049,14 @@ def discMeshPlotDuct(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,sca
         if NormOn:
             ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
                        b_nodalnvec[k,0], b_nodalnvec[k,1], b_nodalnvec[k,2],       \
+                       length=scalingFactor/2, color='k', linewidth=0.5)
+                
+        if TangOn:
+            
+            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
+                       b_t1[k,0], b_t1[k,1], b_t1[k,2],                     \
+                       length=scalingFactor/2, color='k', linewidth=0.5)
+            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
+                       b_t2[k,0], b_t2[k,1], b_t2[k,2],                     \
                        length=scalingFactor/2, color='k', linewidth=0.5)
                 
