@@ -176,6 +176,8 @@ def materialProp(conf,Lossy):
     """
     Defines and store material properties. Remark : values for T=20°C.
     Taken from https://www.me.psu.edu/cimbala/me433/Links/Table_A_9_CC_Properties_of_Air.pdf
+    /!\ The definition of the second coefficient of viscosity or bulk viscosity is ambiguous.
+    For this study the bulk viscosity follows the definition from https://arxiv.org/pdf/1707.05876.pdf (page 2)
     
     [in]   conf     Disctionary containing all testcase specific frequency independend configuration parameters
     
@@ -192,7 +194,7 @@ def materialProp(conf,Lossy):
         conf['lambda_tc'] = 2.514*10**(-2) # [W/m/K] thermal conductivity of air
         conf['Cp'] = 1007. # [J/kg/K] specific heat 
         conf['mu'] = 1.825*10**(-5) # [kg/m/s] dynamic viscosity of (or coefficient of viscosity)
-        conf['eta'] = -2/3*conf['mu'] # [kg/m/s] second coefficient of viscosity, according to Stokes' hypothesis
+        conf['eta'] = 0.6*conf['mu'] # [kg/m/s] bulk viscosity
         conf['gamma'] = 1.40 # [] specific heat ratio of air
         conf['M_molar'] = 0.0289644 # [kg/mol] mass molar of air
         conf['R'] = 8.3144626 # [J/K/mol] gas constant
@@ -233,9 +235,9 @@ def freqDependConfig(conf,curFreq,Lossy):
         conf['l_h'] = conf['lambda_tc']/(conf['rho']*conf['c']*conf['Cp']) # [m] thermal length
         
         # lossy wavenumbers
-        conf['k_a'] = conf['k']**2/(1.-1j*conf['k']*(conf['l_v']+(conf['gamma']-1.)*conf['l_h'])-conf['k']**2*conf['l_h']*(conf['gamma']-1)*(conf['l_h']-conf['l_v'])) # [1/m] acoustic wavenumber
-        conf['k_h'] = +1j*conf['k']/(conf['l_h']*(1.+1j*conf['k']*(conf['gamma']-1.)*(conf['l_h']-conf['l_v']))) # [1/m] thermal wavenumber
-        conf['k_v'] = +1j*conf['rho']*conf['omega']/conf['mu'] # [1/m] viscous wavenumber
+        conf['k_a'] = (conf['k']**2/(1.-1j*conf['k']*(conf['l_v']+(conf['gamma']-1.)*conf['l_h'])-conf['k']**2*conf['l_h']*(conf['gamma']-1)*(conf['l_h']-conf['l_v'])))**(1/2) # [1/m] acoustic wavenumber
+        conf['k_h'] = (+1j*conf['k']/(conf['l_h']*(1.+1j*conf['k']*(conf['gamma']-1.)*(conf['l_h']-conf['l_v']))))**(1/2) # [1/m] thermal wavenumber
+        conf['k_v'] = (+1j*conf['rho']*conf['omega']/conf['mu'])**(1/2) # [1/m] viscous wavenumber
         
         # tau_a and tau_h
         conf['tau_a'] = (conf['gamma']-1.)/(conf['beta']*conf['gamma'])*1./(1.+1j*1./conf['k']*conf['l_h']*conf['k_a']**2)
@@ -243,7 +245,7 @@ def freqDependConfig(conf,curFreq,Lossy):
         
         # phi_a and phi_h
         conf['phi_a'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_a']**2)
-        conf['phi_v'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_v']**2)
+        conf['phi_h'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_h']**2)
         
     # other parameters    
     conf['YBC'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance
