@@ -45,7 +45,7 @@ def BEM3D():
     plotMesh = False
     plotResults, constPlane = True, 2 # constant coordinate for 2D plots of 3D model
     IntSing = False #Singular intergation 
-    plotMatrices,absOn = False, False
+    plotMatrices,absOn = True, False
     
     
     # load frequency independend configuration data
@@ -84,7 +84,11 @@ def BEM3D():
             # initialize, calculate and assemble global system matrices
             G,H,C0,DT1,DT2 = matrixAssembly(conf['k'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],True,False)
             H += np.diag(C0[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
-            #print(G)
+            
+            #plot matrice
+            if plotMatrices:
+                 plot2ComplexMatrices(H,G,'H','G',absOn)
+                 
             # initialize Robin boundary condition 
             vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
             Y = np.zeros((1,discMesh['numNodes']),dtype=float)
@@ -98,10 +102,9 @@ def BEM3D():
             b = np.matmul(G,vs) # multiplication (otherwise elementwise)
             A = H - np.matmul(G,Y)
             p = np.linalg.solve(A,b)
-            
+            savemat('p_noloss.mat',{'p':p})
             # save results
             p_array[:,f] = p[:,0]
-        
             print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz successful!")   
             
     elif answer == "y":
@@ -115,16 +118,16 @@ def BEM3D():
     
         # initialize, calculate and assemble global system matrices
            # Acoustic matrix
-            A_a,B_a,C0_a,DT1,DT2  = matrixAssembly(conf['k_a'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing,False)
-            B_a += np.diag(C0_a[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
+            B_a,A_a,C0_a,DT1,DT2  = matrixAssembly(conf['k_a'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing,False)
+            A_a += np.diag(C0_a[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
             
             # Thermal matrix
-            A_h,B_h,C0_h,DT1,DT2  = matrixAssembly(conf['k_h'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing,False)
-            B_h += np.diag(C0_h[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
+            B_h,A_h,C0_h,DT1,DT2  = matrixAssembly(conf['k_h'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing,False)
+            A_h += np.diag(C0_h[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
             
             # Viscous matrix
-            A_v,B_v,C0_v,DT1,DT2  = matrixAssembly(conf['k_v'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing,True)
-            B_a += np.diag(C0_a[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
+            B_v,A_v,C0_v,DT1,DT2  = matrixAssembly(conf['k_v'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing,True)
+            A_v += np.diag(C0_v[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
             
             #plot matrix 
             if plotMatrices:
@@ -142,15 +145,14 @@ def BEM3D():
             # initialize Nueman boundary condition 
             vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
             #p_i = np.zeros((discMesh['numNodes'],discMesh['numNodes']),dtype=float) # incident pressure 
-            #Y = np.zeros((1,discMesh['numNodes']),dtype=float)
+            Y = np.zeros((1,discMesh['numNodes']),dtype=float)
             
             # fill in vector entries
             vs[veloIdx,0] = conf['vBC'] # column vector for velocity
             vs_t1 = vs*T1[:,[2]]
             vs_t2 = vs*T2[:,[2]]
             vs_n = vs*N[:,[2]]
-            #Y[0,admIdx] = conf['YBC'] 
-            #Y = np.diag(Y[0]) # diagonal matrix for admittance
+            Y = np.diag(Y[0]) # diagonal matrix for admittance
         
             ###Matrix assembly 
             # A constant multiplication
@@ -187,13 +189,11 @@ def BEM3D():
             
             # solve BEM equation: Ap=B
             A = np.row_stack((A1,A2,A3,A4))
-            print(np.shape(A))
             B = np.row_stack((vs_t1,np.zeros((discMesh['numNodes'],1),dtype=float),vs_t2,vs_n))
-            print(np.shape(B))
             p = np.linalg.solve(A,B)
-        
-        # save results
-            p_array = p[discMesh['numNodes'],0]
+            
+            # save results
+            p_array[:,f] = p[discMesh['numNodes'],0]
             v_vx = p[discMesh['numNodes']+1:2*discMesh['numNodes'],0]
             v_vy = p[2*discMesh['numNodes']+1:3*discMesh['numNodes'],0]
             v_vz = p[3*discMesh['numNodes']+1:4*discMesh['numNodes'],0]
@@ -229,22 +229,41 @@ def BEM3D():
         
             # load frequency dependend material and model properties
             freqDependConfig(conf,f)
-                     
-            # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
-            g,h,c0,DT1,DT2 = matrixAssembly(conf['k'],conf,discMesh,contMesh,numFP,FPcoord,False,False)
+            if answer == "n":         
+                # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
+                g,h,c0,DT1,DT2 = matrixAssembly(conf['k'],conf,discMesh,contMesh,numFP,FPcoord,False,False)
                     
-            # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
-            p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p_array[:,f][:,None])
-            if np.all(np.abs(c0) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
-                p_fp = p_fp/c0.T 
-            else: print("Due to some points in complementary domain no division by c0!")
+                # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
+                p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p_array[:,f][:,None])
+                if np.all(np.abs(c0) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
+                    p_fp = p_fp/c0.T 
+                else: print("Due to some points in complementary domain no division by c0!")
             
-            # save results
-            try: p_fp_array[:,f] = p_fp[:,0]
-            except IndexError: p_fp_array[:,f] = p_fp
+                # save results
+                try: p_fp_array[:,f] = p_fp[:,0]
+                except IndexError: p_fp_array[:,f] = p_fp
             
-            print("Calculation of acoustic pressure at field points for "+ str(conf['freqList'][f])+" Hz successful!")
-    
+                print("Calculation of acoustic pressure at field points for "+ str(conf['freqList'][f])+" Hz successful!")
+            elif answer == "y":
+                # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
+                B_a,A_a,c0_a,DT1,DT2 = matrixAssembly(conf['k_a'],conf,discMesh,contMesh,numFP,FPcoord,False,False)
+                #A_h,B_h,c0_h,DT1,DT2 = matrixAssembly(conf['k_h'],conf,discMesh,contMesh,numFP,FPcoord,False,False) 
+                #A_v,B_v,c0_v,DT1,DT2 = matrixAssembly(conf['k_v'],conf,discMesh,contMesh,numFP,FPcoord,False,True)
+                
+                # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
+                #print(np.shape(np.matmul(A_a,Y)))
+                #print(np.shape(np.matmul(B_a,p_array[:,f][:,None])))
+                #print(np.shape(np.matmul(A_a,vs)))
+                p_fp = np.matmul(B_a,vs)+np.matmul(A_a,p_array[:,f][:,None])
+                if np.all(np.abs(c0_a) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
+                    p_fp = p_fp/c0_a.T 
+                else: print("Due to some points in complementary domain no division by c0!")
+            
+                # save results
+                try: p_fp_array[:,f] = p_fp[:,0]
+                except IndexError: p_fp_array[:,f] = p_fp
+            
+                print("Calculation of acoustic pressure at field points for "+ str(conf['freqList'][f])+" Hz successful!")
     else: p_fp_array, FPcoord = 0,0 # define solution array anyways to avoid errors in plotting calls        
 
 ##### PROCESSING: ANALYTIC VALIDATION #########################################
