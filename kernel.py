@@ -290,11 +290,11 @@ def integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shap
     
     return g_el,h_el,c_el
 
-def DTmatrix(elCoord,shapeFuncDeriv,lossy):
+def DTmatrix(elCoord,conf,shapeFuncDeriv,lossy):
     J = np.matmul(shapeFuncDeriv,elCoord)
     tvec1 = J[:,0,:] # tangential vector in cont nodes
     tvec2 = J[:,1,:]
-    nvec = np.cross(tvec1,tvec2) # normal vector in cont nodes
+    nvec = np.cross(tvec1,tvec2)*conf['intExt'] # normal vector in cont nodes
     n = len(J) 
     #DT elements
     if lossy:
@@ -330,7 +330,7 @@ def regularIntegration(wNum,contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict,lossy
     shapeFunc,intFunc,shapeFuncDeriv = shapeInt_dict[numGP_1D].values()
     
     g_el_GP,h_el_GP,c_el_GP = integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
-    dNt1,dNt2 = DTmatrix(elCoord,shapeFuncDeriv,lossy)
+    dNt1,dNt2 = DTmatrix(elCoord,conf,shapeFuncDeriv,lossy)
     #print(np.shape(g_el_GP),np.shape(tvec1))
     # element matrices
     g_el = g_el_GP*Jdet_GPtrafo[:,None]
@@ -380,7 +380,7 @@ def singularIntegration(wNum,contMesh,conf,cpCoord,el,DOF,singGP_dict,lossy):
             intFunc = NiDisc(conf['elementType'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaTri)
                 
             g_el_Tri,h_el_Tri,c_el_Tri = integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv) 
-            dNt1,dNt2 = DTmatrix(elCoord,shapeFuncDeriv,lossy)
+            dNt1,dNt2 = DTmatrix(elCoord,conf,shapeFuncDeriv,lossy)
             # element matrices
             g_el += g_el_Tri*JdetTri[:,None]
             h_el += h_el_Tri*JdetTri[:,None]
