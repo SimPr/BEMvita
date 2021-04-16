@@ -137,15 +137,18 @@ def BEM3D():
                  
             #Normal, tangential1 tangential2 vector 
             N,T1,T2 = discMesh['nodalnvec'],discMesh['nodaltvec1'],discMesh['nodaltvec2']
-            
+            #N,T1,T2 = contMesh['elnodalnvec'],contMesh['elnodaltvec1'],contMesh['elnodaltvec2']
             #derivative shapefucnction t1 and t2
             #D_t1 = np.ones((discMesh['numNodes'],discMesh['numNodes']),dtype=float) 
             #D_t2 = np.ones((discMesh['numNodes'],discMesh['numNodes']),dtype=float) 
-            
+            savemat('N.mat',{'N':N})
+            savemat('T1.mat',{'T1':T1})
+            savemat('T2.mat',{'T2':T2})
             # initialize Nueman boundary condition 
-            vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
+            vs = np.zeros((discMesh['numNodes'],1),dtype=float)
             #p_i = np.zeros((discMesh['numNodes'],discMesh['numNodes']),dtype=float) # incident pressure 
             Y = np.zeros((1,discMesh['numNodes']),dtype=float)
+            Y[0,admIdx] = conf['YBC'] 
             
             # fill in vector entries
             vs[veloIdx,0] = conf['vBC'] # column vector for velocity
@@ -157,10 +160,10 @@ def BEM3D():
             ###Matrix assembly 
             # A constant multiplication
             c1 = conf['tau_a']/conf['tau_h']
-            c2 = conf['phi_a']-(conf['phi_h']*c1)
+            c2 = conf['phi_a']-(c1*conf['phi_h'])
             
             #Row1 
-            A1_1 = (conf['phi_a']*np.linalg.inv(B_a)*A_a)-(conf['phi_h']*np.linalg.inv(B_h)*A_h*c1)
+            A1_1 = (conf['phi_a']*np.linalg.inv(B_a)*(A_a))+(conf['phi_h']*np.linalg.inv(B_h)*A_h*c1)
             A1_2 = np.diag(N[:,0])
             A1_3 = np.diag(N[:,1])
             A1_4 = np.diag(N[:,2])
@@ -179,7 +182,7 @@ def BEM3D():
             A3_3 = np.diag(T1[:,1])
             A3_4 = np.diag(T1[:,2])
             A3 = np.hstack((A3_1,A3_2,A3_3,A3_4))
-            
+          
             #Row4
             A4_1 = c2*DT2 #no slip
             A4_2 = np.diag(T2[:,0])
@@ -189,11 +192,11 @@ def BEM3D():
             
             # solve BEM equation: Ap=B
             A = np.row_stack((A1,A2,A3,A4))
-            B = np.row_stack((vs_t1,np.zeros((discMesh['numNodes'],1),dtype=float),vs_t2,vs_n))
+            B = np.row_stack((vs_n,np.zeros((discMesh['numNodes'],1),dtype=float),vs_t1,vs_t2))
             p = np.linalg.solve(A,B)
             
             # save results
-            p_array[:,f] = p[discMesh['numNodes'],0]
+            p_array[:,f] = p[0:discMesh['numNodes'],0]
             v_vx = p[discMesh['numNodes']+1:2*discMesh['numNodes'],0]
             v_vy = p[2*discMesh['numNodes']+1:3*discMesh['numNodes'],0]
             v_vz = p[3*discMesh['numNodes']+1:4*discMesh['numNodes'],0]
