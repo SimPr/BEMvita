@@ -311,6 +311,7 @@ def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc):
     [in]    elCoord            Global nodal coordinates of the continuous element
     
     [out]   dN_globCoord       Derivative of the interpolation functions wrt global coordinates
+    [out]   J3D                3D Jacobian
     """
     
     dNdisc_globCoord = np.zeros((conf['numPhysNodes'],3,conf['numPhysNodes']),dtype=float)
@@ -326,36 +327,32 @@ def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc):
     # derivative of interpolation functions w.r.t. global coordinates at discontinuous nodes
     dNdisc_globCoord = np.matmul(J3D_inv,dNdisc_locCoord)
         
-    return dNdisc_globCoord
+    return dNdisc_globCoord,J3D
 
-def get_dNdisc_tang(conf,dNdisc_globCoord,shapeFuncDeriv,elCoord,etaDisc):
+@njit
+def get_dNdisc_tang(dNdisc_globCoord,J3D,etaDisc,numPhysNodes):
     """
     get the tangential derivatives of the interpolation functions
     for a given element.
     
-    [in]    conf               Configuration dictionary including properties for discontinous physics approximation
     [in]    dNdisc_globCoord   Derivative of interpolation functions with respect to global coordinates
-    [in]    shapeFuncDeriv     Derivative of shape functions evaluated here at the discontinuous nodes
-    [in]    elCoord            Global nodal coordinates of the continuous element
+    [in]    J3D                3D jacobian matrix
     [in]    etaDisc            Discontinuous coordiantes
+    [in]    numPhysNodes       Number of discontinuous nodes inside one element
     
     [out]   get_dNdisc_tang    Derivative of the interpolation functions wrt global coordinates
     """
     
-    get_dNdisc_tang = np.zeros((conf['numPhysNodes'],2,conf['numPhysNodes']),dtype=float)
-    
-    # global derivative of the interpolation functions
-    dNdisc_globCoord=get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc)
-    
-    # jacobian matrices in 2D and 3D and inverse
-    J = JacobianMatrix(shapeFuncDeriv,elCoord)
-    J3D = JacobianMatrix3D(J,conf['numPhysNodes'])
+    get_dNdisc_tang = np.zeros((numPhysNodes,2,numPhysNodes),np.float64)
     
     # store tangential vector in both directions
     J3D_t1 = J3D[:,0,:]
     J3D_t2 = J3D[:,1,:]    
-    J_t1 = np.sum(J3D_t1[:,:,None]*dNdisc_globCoord,axis=1)
-    J_t2 = np.sum(J3D_t2[:,:,None]*dNdisc_globCoord,axis=1)
+    J_t1 = np.sum(np.expand_dims(J3D_t1,2)*dNdisc_globCoord,axis=1)
+    J_t2 = np.sum(np.expand_dims(J3D_t2,2)*dNdisc_globCoord,axis=1)
+    
+#    J_t1 = np.sum(J3D_t1[:,:,None]*dNdisc_globCoord,axis=1) add an axis with None non compatible with numba
+#    J_t2 = np.sum(J3D_t2[:,:,None]*dNdisc_globCoord,axis=1)
     
     # get the tangential vectors
     get_dNdisc_tang[:,0,:] = J_t1
@@ -422,7 +419,7 @@ def JacobianMatrix(shapeFuncDeriv,elCoord):
 def JacobianMatrix3D(J,numPhysNodes):
     """
     Calculate the 3D Jacobian matrix.
-    Optimized with njit possible.
+    Optimization with njit possible.
     Taken from [Wu2000 p. 53].
     
     [in]     J                2D Jacobian matrix
