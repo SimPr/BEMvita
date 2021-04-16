@@ -290,7 +290,7 @@ def integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shap
     
     return g_el,h_el,c_el
 
-def DTmatrix(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv,lossy):
+def DTmatrix(elCoord,shapeFuncDeriv,lossy):
     J = np.matmul(shapeFuncDeriv,elCoord)
     tvec1 = J[:,0,:] # tangential vector in cont nodes
     tvec2 = J[:,1,:]
@@ -300,21 +300,19 @@ def DTmatrix(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv
     if lossy:
         dNde1 = shapeFuncDeriv[:,[0],:]
         dNde2 = shapeFuncDeriv[:,[1],:]
-        
-        dNt1 = np.zeros((n,1,3),dtype=float)
-        dNt2 = np.zeros((n,1,3),dtype=float)
-        
+        dNde3 = np.zeros((np.shape(dNde1)),dtype=float)
+        TMPdN = np.zeros((np.shape(dNde1)),dtype=float)
         for ii in range(n):
             A_DT = [[tvec1[ii,0],tvec1[ii,1],tvec1[ii,2]],
                     [tvec2[ii,0],tvec2[ii,1],tvec2[ii,2]],
                     [nvec[ii,0],nvec[ii,1],nvec[ii,2]]]
             A_DT_inv = np.linalg.inv(A_DT)
-        
-            dNt1[ii,:,:] = np.matmul([dNde1[ii,:,:]],A_DT_inv)
-            dNt2[ii,:,:] = np.matmul([dNde2[ii,:,:]],A_DT_inv)
+            TMPdN = np.matmul(A_DT_inv,np.row_stack((dNde1[ii,:,:],dNde2[ii,:,:],dNde3[ii,:,:])))
+        dNt1= TMPdN[0,:]
+        dNt2= TMPdN[1,:]
     else: 
-        dNt1 = np.zeros((n,1,3),dtype=float)
-        dNt2 = np.zeros((n,1,3),dtype=float)
+        dNt1 = 0
+        dNt2 = 0
     return dNt1,dNt2
 
 def regularIntegration(wNum,contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict,lossy):
@@ -332,7 +330,7 @@ def regularIntegration(wNum,contMesh,conf,cpCoord,el,GP_dict,shapeInt_dict,lossy
     shapeFunc,intFunc,shapeFuncDeriv = shapeInt_dict[numGP_1D].values()
     
     g_el_GP,h_el_GP,c_el_GP = integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
-    dNt1,dNt2 = DTmatrix(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv,lossy)
+    dNt1,dNt2 = DTmatrix(elCoord,shapeFuncDeriv,lossy)
     #print(np.shape(g_el_GP),np.shape(tvec1))
     # element matrices
     g_el = g_el_GP*Jdet_GPtrafo[:,None]
@@ -382,7 +380,7 @@ def singularIntegration(wNum,contMesh,conf,cpCoord,el,DOF,singGP_dict,lossy):
             intFunc = NiDisc(conf['elementType'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaTri)
                 
             g_el_Tri,h_el_Tri,c_el_Tri = integrationRoutine(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv) 
-            dNt1,dNt2 = DTmatrix(wNum,conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv,lossy)
+            dNt1,dNt2 = DTmatrix(elCoord,shapeFuncDeriv,lossy)
             # element matrices
             g_el += g_el_Tri*JdetTri[:,None]
             h_el += h_el_Tri*JdetTri[:,None]
@@ -406,8 +404,8 @@ def matrixAssembly(wNum,conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,
     G = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential
     H = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential
     c0 = np.zeros((1,numCollocFieldPoints),dtype=float) # intialize integral free term for every cp
-    DT1 = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=float) # double layer potential
-    DT2 = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=float) # double layer potential
+    DT1 = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential
+    DT2 = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential
     #countSing = 0 # counter to check total number of regular/singular integrations
     #countReg = 0
 
