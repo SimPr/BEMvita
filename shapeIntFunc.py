@@ -208,7 +208,7 @@ def get_Ndisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
 def get_dNdisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
     """
     Evaluates the derivatives of the discontinuous interpolation functions 
-    to approetaXmate the physical quantities. The evaluation is done in isoparametric space on the domain 
+    used to approetaXmate the physical quantities. The evaluation is done in isoparametric space on the domain 
     [-1,1] x [-1,1] for quadrangular and on [0,1] x [0,1] for triangular elements.     
     
     [in]    elementType        Element type of continous geometry
@@ -217,7 +217,7 @@ def get_dNdisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
     [in]    alpha              Value specifiying the distance between the discontinous nodes and the edge of the continous element
     [in]    eta                Local quadr./triang. gauss point coordinates
                                Note: For simplicity triang. coordinates are also named "eta" instead of "gamma"
-    [out]   Ndisc              Evaluated discontinuous shape functions
+    [out]   dNdisc              Evaluated discontinuous shape functions
     """
     
     etaX = eta[:,0]
