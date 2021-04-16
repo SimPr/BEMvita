@@ -7,7 +7,7 @@ Created on Fri Apr 16 17:14:30 2021
 """
 
 import numpy as np
-from shapeIntFunc import get_dN, get_dNdisc_globCoord, get_dNdisc_tangential
+from shapeIntFunc import get_dN, get_dNdisc_globCoord, get_dNdisc_tang
 from localCoordinates import evalDiscLocCoord
 
 def DT1_DT2_matrix(conf,contMesh,discMesh):
@@ -25,6 +25,8 @@ def DT1_DT2_matrix(conf,contMesh,discMesh):
     DT1_matrix = np.zeros((discMesh['numNodes'],discMesh['numNodes']), dtype=float)
     DT2_matrix = np.zeros((discMesh['numNodes'],discMesh['numNodes']), dtype=float)
     
+    numPhysNodes = conf['numPhysNodes'] # Necessary because of dNdisc_tangential that uses @njit
+    
     # get the discontinuous coordinates and derivatives of shape functions
     etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha']) # isoparametric space coord
     shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)
@@ -36,12 +38,12 @@ def DT1_DT2_matrix(conf,contMesh,discMesh):
         elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
         
         # get tangential vectors for the considered element
-        dNdisc_globCoord=get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc)
-        dNdisc_tangential = get_dNdisc_tangential(conf,dNdisc_globCoord,shapeFuncDeriv,elCoord,etaDisc)
+        dNdisc_globCoord,J3D=get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc)
+        dNdisc_tangential = get_dNdisc_tang(dNdisc_globCoord,J3D,etaDisc,numPhysNodes)
         
         # store them in the global matrices
-        DT1_matrix[conf['numPhysNodes']*el:conf['numPhysNodes']*(el+1),conf['numPhysNodes']*el:conf['numPhysNodes']*(el+1)] = dNdisc_tangential[:,0,:]
-        DT2_matrix[conf['numPhysNodes']*el:conf['numPhysNodes']*(el+1),conf['numPhysNodes']*el:conf['numPhysNodes']*(el+1)] = dNdisc_tangential[:,1,:]
+        DT1_matrix[numPhysNodes*el:numPhysNodes*(el+1),numPhysNodes*el:numPhysNodes*(el+1)] = dNdisc_tangential[:,0,:]
+        DT2_matrix[numPhysNodes*el:numPhysNodes*(el+1),numPhysNodes*el:numPhysNodes*(el+1)] = dNdisc_tangential[:,1,:]
     
     return DT1_matrix,DT2_matrix
 
