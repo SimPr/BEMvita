@@ -44,7 +44,7 @@ def BEM3D():
     plotMesh = False
     plotResults, constPlane = True, 2 # constant coordinate for 2D plots of 3D model
     IntSing = False #Singular intergation 
-    plotMatrices,absOn = False, False
+    plotMatrices,absOn = True, False
   
     # load frequency independend configuration data
     conf = configSphere()
@@ -78,6 +78,9 @@ def BEM3D():
             G,H,C0,DT1,DT2 = matrixAssembly(conf['k'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],True,False)
             H += np.diag(C0[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
         
+            if plotMatrices:
+                plot2ComplexMatrices(H,G,'H','G',absOn)
+                
             # initialize Robin boundary condition 
             vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
             Y = np.zeros((1,discMesh['numNodes']),dtype=float)
@@ -117,7 +120,7 @@ def BEM3D():
             
             # Viscous matrix
             B_v,A_v,C0_v,DT1,DT2   = matrixAssembly(conf['k_v'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],IntSing,True)
-            A_v += np.diag(C0_a[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
+            A_v += np.diag(C0_v[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
            
             #plot matrix 
             if plotMatrices:
@@ -142,10 +145,9 @@ def BEM3D():
             vs_t1 = vs*T1[:,[2]]
             vs_t2 = vs*T2[:,[2]]
             vs_n = vs*N[:,[2]]
-            #Y[0,admIdx] = conf['YBC'] 
             Y = np.diag(Y[0]) # diagonal matrix for admittance
-        
-           ###Matrix assembly 
+            
+            ###Matrix assembly 
             # A constant multiplication
             c1 = conf['tau_a']/conf['tau_h']
             c2 = conf['phi_a']-(conf['phi_h']*c1)
@@ -180,7 +182,7 @@ def BEM3D():
             
             # solve BEM equation: Ap=B
             A = np.row_stack((A1,A2,A3,A4))
-            B = np.row_stack((vs_t1,np.zeros((discMesh['numNodes'],1),dtype=float),vs_t2,vs_n))
+            B = np.row_stack((vs_n,np.zeros((discMesh['numNodes'],1),dtype=float),vs_t1,vs_t2))
             p = np.linalg.solve(A,B)
         
             # save results
@@ -189,8 +191,6 @@ def BEM3D():
             v_vy = p[2*discMesh['numNodes']+1:3*discMesh['numNodes'],0]
             v_vz = p[3*discMesh['numNodes']+1:4*discMesh['numNodes'],0]
 
-        
-        
        
 ##### PROCESSING: FIELD POINT EVALUATION ###################################### 
     
