@@ -307,7 +307,7 @@ def DTmatrix(elCoord,shapeFuncDeriv,lossy):
                     [tvec2[ii,0],tvec2[ii,1],tvec2[ii,2]],
                     [nvec[ii,0],nvec[ii,1],nvec[ii,2]]]
             A_DT_inv = np.linalg.inv(A_DT)
-            TMPdN = np.matmul(A_DT_inv,np.row_stack((dNde1[ii,:,:],dNde2[ii,:,:],dNde3[ii,:,:])))
+            TMPdN = 1/n*np.matmul(A_DT_inv,np.row_stack((dNde1[ii,:,:],dNde2[ii,:,:],dNde3[ii,:,:])))
         dNt1= TMPdN[0,:]
         dNt2= TMPdN[1,:]
     else: 
