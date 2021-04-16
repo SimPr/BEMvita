@@ -5,10 +5,10 @@ Created on Tue Sep 22 14:43:44 2020
 
 @author: simonep
 """
-from localCoordinates import mappingQuadToTri
+from localCoordinates import mappingQuadToTri, evalDiscLocCoord
 
 import numpy as np
-#from numba import njit
+from numba import njit
 
 #@njit doesn't work due to changing input/output sizes or functions calls
 
@@ -205,6 +205,164 @@ def get_Ndisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
         
     return Ndisc.T
 
+def get_dNdisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
+    """
+    Evaluates the derivatives of the discontinuous interpolation functions 
+    to approetaXmate the physical quantities. The evaluation is done in isoparametric space on the domain 
+    [-1,1] x [-1,1] for quadrangular and on [0,1] x [0,1] for triangular elements.     
+    
+    [in]    elementType        Element type of continous geometry
+    [in]    polynomialOrder    Order or Lagrange polynomials for physics approetaXmation
+    [in]    numPhysNodes       Number of discontinous nodes, i.e. collocation points per element
+    [in]    alpha              Value specifiying the distance between the discontinous nodes and the edge of the continous element
+    [in]    eta                Local quadr./triang. gauss point coordinates
+                               Note: For simplicity triang. coordinates are also named "eta" instead of "gamma"
+    [out]   Ndisc              Evaluated discontinuous shape functions
+    """
+    
+    etaX = eta[:,0]
+    etaY = eta[:,1]
+              
+    alphaFac1 = 1-alpha
+    alphaFac2 = 1-3*alpha
+    
+    lengthEqualizer = np.ones_like(etaX)
+    
+    # 2D
+    if polynomialOrder == 0:
+        dNdisc = np.array([[0*lengthEqualizer,0*lengthEqualizer,0*lengthEqualizer]]) # 1-node triangle or quadrangle
+    elif elementType == "triangular" and polynomialOrder == 1:
+        dNdisc = np.array([[-lengthEqualizer/alphaFac2,-lengthEqualizer/alphaFac2,
+                           0*lengthEqualizer],
+                           [lengthEqualizer/alphaFac2,0*lengthEqualizer,
+                           0*lengthEqualizer],
+                           [0*lengthEqualizer,lengthEqualizer/alphaFac2,
+                            0*lengthEqualizer]]) # 3-node triangle
+    elif elementType == "quadrilateral" and polynomialOrder == 1:
+        dNdisc = np.array([[-1/(2*alphaFac1)*(1/2-etaY/(2*alphaFac1)),
+                           -1/(2*alphaFac1)*(1/2-etaX/(2*alphaFac1)), 0*lengthEqualizer],
+                          [1/(2*alphaFac1)*(1/2-etaY/(2*alphaFac1)),
+                           -1/(2*alphaFac1)*(1/2+etaX/(2*alphaFac1)), 0*lengthEqualizer],
+                          [1/(2*alphaFac1)*(1/2+etaY/(2*alphaFac1)),
+                           1/(2*alphaFac1)*(1/2+etaX/(2*alphaFac1)), 0*lengthEqualizer],
+                          [-1/(2*alphaFac1)*(1/2+etaY/(2*alphaFac1)),
+                           1/(2*alphaFac1)*(1/2-etaX/(2*alphaFac1)), 0*lengthEqualizer]]) 
+    elif elementType == "triangular" and polynomialOrder == 2:
+        dNdisc = np.array([[-4*(1-etaX-etaY-alpha)/alphaFac2**2 + 1/alphaFac2*lengthEqualizer, 
+                            -4*(1-etaX-etaY-alpha)/alphaFac2**2 + 1/alphaFac2*lengthEqualizer,
+                            0*lengthEqualizer],
+                          [4/alphaFac2**2*(etaX-alpha) - 1/alphaFac2*lengthEqualizer,
+                           0*lengthEqualizer,
+                           0*lengthEqualizer],
+                          [0*lengthEqualizer,
+                           4/alphaFac2**2*(etaY-alpha) - 1/alphaFac2*lengthEqualizer,
+                           0*lengthEqualizer],
+                          [4/alphaFac2**2*(1-2*etaX-etaY),
+                           -4*alphaFac2**2*(etaX - 1),
+                           0*lengthEqualizer],
+                          [4/alphaFac2**2*(etaY-1),
+                           4/alphaFac2**2*(etaX-1),
+                           0*lengthEqualizer],
+                          [-4/alphaFac2**2*(etaY-alpha),
+                           4/alphaFac2**2*(1-etaX-2*etaY),
+                           0*lengthEqualizer]]) # 6-node second order triangle
+    # elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 8:
+    #     Ndisc = np.array([[]])  # 8-node second order quadrangle
+    elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 9:
+        dNdisc = np.array([[etaX/alphaFac1**2-etaY**2/(4*alphaFac1**3),
+                            -etaX*etaY/(2*alphaFac1**3)-1/(2*alphaFac1),
+                            0*lengthEqualizer],
+                          [etaX/alphaFac1**2+etaY**2/(4*alphaFac1**3),
+                           etaX*etaY/(2*alphaFac1**3)-1/(2*alphaFac1),
+                           0*lengthEqualizer],
+                          [etaX/alphaFac1**2+etaY**2/(4*alphaFac1**3),
+                           etaX*etaY/(2*alphaFac1**3)+1/(2*alphaFac1),
+                           0*lengthEqualizer],
+                          [etaX/alphaFac1**2-etaY**2/(4*alphaFac1**3),
+                            -etaX*etaY/(2*alphaFac1**3)+1/(2*alphaFac1),
+                            0*lengthEqualizer],
+                          [-2*etaX/alphaFac1**2*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1)),
+                           (1-etaX**2/alphaFac1**2)*(etaY/alphaFac1**2-1/(2*alphaFac1)),
+                           0*lengthEqualizer],
+                          [(etaX/alphaFac1**2+1/(2*alphaFac1))*(1-etaY**2/alphaFac1**2),
+                           (etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(-2*etaY/alphaFac1**2),
+                           0*lengthEqualizer],
+                          [-2*etaX/alphaFac1**2*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1)),
+                           (1-etaX**2/alphaFac1**2)*(etaY/alphaFac1**2+1/(2*alphaFac1)),
+                           0*lengthEqualizer],
+                          [(etaX/alphaFac1**2-1/(2*alphaFac1))*(1-etaY**2/alphaFac1**2),
+                           (etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(-2*etaY/alphaFac1**2),
+                           0*lengthEqualizer],
+                          [-2*etaX/alphaFac1**2*(1-etaY/alphaFac2**2),
+                           (1-etaX**2/alphaFac1**2)*(-2*etaY/alphaFac1**2),
+                           0*lengthEqualizer]]) # 9-node second order quadrangle
+    else: raise ValueError('Not supported element type!')
+        
+    return dNdisc.T
+
+
+def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc):
+    """
+    get the derivatives of the interpolation functions with respect to the global coordinates
+    for a given element.
+    
+    [in]    conf               Configuration dictionary including properties for discontinous physics approximation
+    [in]    shapeFuncDeriv     Derivative of shape functions evaluated here at the discontinuous nodes
+    [in]    elCoord            Global nodal coordinates of the continuous element
+    
+    [out]   dN_globCoord       Derivative of the interpolation functions wrt global coordinates
+    """
+    
+    dNdisc_globCoord = np.zeros((conf['numPhysNodes'],3,conf['numPhysNodes']),dtype=float)
+    
+    # derivative of interpolation functions w.r.t local coordinates at discontinous nodes
+    dNdisc_locCoord = get_dNdisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaDisc)
+    
+    # jacobian matrices in 2D and 3D and inverse
+    J = JacobianMatrix(shapeFuncDeriv,elCoord)
+    J3D = JacobianMatrix3D(J,conf['numPhysNodes'])
+    J3D_inv = np.linalg.inv(J3D)
+    
+    # derivative of interpolation functions w.r.t. global coordinates at discontinuous nodes
+    dNdisc_globCoord = np.matmul(J3D_inv,dNdisc_locCoord)
+        
+    return dNdisc_globCoord
+
+def get_dNdisc_tang(conf,dNdisc_globCoord,shapeFuncDeriv,elCoord,etaDisc):
+    """
+    get the tangential derivatives of the interpolation functions
+    for a given element.
+    
+    [in]    conf               Configuration dictionary including properties for discontinous physics approximation
+    [in]    dNdisc_globCoord   Derivative of interpolation functions with respect to global coordinates
+    [in]    shapeFuncDeriv     Derivative of shape functions evaluated here at the discontinuous nodes
+    [in]    elCoord            Global nodal coordinates of the continuous element
+    [in]    etaDisc            Discontinuous coordiantes
+    
+    [out]   get_dNdisc_tang    Derivative of the interpolation functions wrt global coordinates
+    """
+    
+    get_dNdisc_tang = np.zeros((conf['numPhysNodes'],2,conf['numPhysNodes']),dtype=float)
+    
+    # global derivative of the interpolation functions
+    dNdisc_globCoord=get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc)
+    
+    # jacobian matrices in 2D and 3D and inverse
+    J = JacobianMatrix(shapeFuncDeriv,elCoord)
+    J3D = JacobianMatrix3D(J,conf['numPhysNodes'])
+    
+    # store tangential vector in both directions
+    J3D_t1 = J3D[:,0,:]
+    J3D_t2 = J3D[:,1,:]    
+    J_t1 = np.sum(J3D_t1[:,:,None]*dNdisc_globCoord,axis=1)
+    J_t2 = np.sum(J3D_t2[:,:,None]*dNdisc_globCoord,axis=1)
+    
+    # get the tangential vectors
+    get_dNdisc_tang[:,0,:] = J_t1
+    get_dNdisc_tang[:,1,:] = J_t2
+    
+    return get_dNdisc_tang
+
 def getAllShapeIntFunctions(conf,elementType,GP_dict):
     """
     Evaluates the continous Lagrange shape functions, 
@@ -247,19 +405,45 @@ def getAllShapeIntFunctions(conf,elementType,GP_dict):
 
 def JacobianMatrix(shapeFuncDeriv,elCoord):
     """
-    Calculate the Jacobian matrix
+    Calculate the 2D Jacobian matrix
     Taken from [Wu2000 p. 53].
     
     [in]     shapeFuncDeriv   First derivarive of the continuous shape functions evaluated at either the gaussian points x or the collocation points y 
     [in]     elCoord          Real space coordinates of the continous nodes on the current element
     
-    [out]    J                Jacobian matrix
+    [out]    J                2D Jacobian matrix
     """
     
     J = np.matmul(shapeFuncDeriv,elCoord) # jacobian matrix
     
     return J
+
+@njit
+def JacobianMatrix3D(J,numPhysNodes):
+    """
+    Calculate the 3D Jacobian matrix.
+    Optimized with njit possible.
+    Taken from [Wu2000 p. 53].
     
+    [in]     J                2D Jacobian matrix
+    [in]     numPhysNodes     Number of discontinuous nodes used
+    
+    [out]    J_3D             3D Jacobian matrix
+    """
+    
+    J_3D=np.zeros((numPhysNodes,3,3),np.float64)
+    
+    tVec1 = J[:,0,:] # tangential vectors
+    tVec2 = J[:,1,:]
+    nVec = np.cross(tVec1,tVec2) # normal vector
+    nVec = np.expand_dims(nVec,1) # np.expand_dims works with numba. Necessary here in order to match with the dimension of J.
+    
+    for pt in range(len(J)):
+        J_3D[pt,:,:] = np.vstack((J[pt,:,:],nVec[pt,:]))
+        
+    return J_3D
+
+   
 def calcNvecJdet(J,intExt):
     """
     Calculate the unit normal vectors and the Jacobi determinant
@@ -276,7 +460,7 @@ def calcNvecJdet(J,intExt):
     tVec1 = J[:,0,:] # tangential vectors
     tVec2 = J[:,1,:]
     nVec = np.cross(tVec1,tVec2) # normal vector
-    Jdet = np.linalg.norm(nVec,axis=1) # jacobian determinante
+    Jdet = np.sqrt(np.einsum('ij,ij->i',nVec,nVec)) # jacobian determinante -> Faster implementation. See : https://stackoverflow.com/questions/20168596/linalg-norm-not-taking-axis-argument
     nVec_unit = nVec/Jdet[:,None]*intExt # unit normal vector
     
     return nVec_unit,Jdet
