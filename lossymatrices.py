@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Created on Fri Apr 16 17:14:30 2021
+
+@author: Alexis Blanc <alexis1.blanc@tum.de>
+"""
+
+import numpy as np
+from shapeIntFunc import get_dN, get_dNdisc_globCoord, get_dNdisc_tangential
+from localCoordinates import evalDiscLocCoord
+
+def DT1_DT2_matrix(conf,contMesh,discMesh):
+    """
+    get the global tangential matrices
+    
+    [in]    conf               Configuration dictionary including properties for discontinous physics approximation
+    [in]    contMesh           Continuous mesh    
+    [in]    discMesh           Discontinuous mesh
+    
+    [out]   DT1_matrix         Global tangential matrix in t1 direction
+    [out]   DT2_matrix         Global tangential matrix in t2 directiob
+    """
+    
+    DT1_matrix = np.zeros((discMesh['numNodes'],discMesh['numNodes']), dtype=float)
+    DT2_matrix = np.zeros((discMesh['numNodes'],discMesh['numNodes']), dtype=float)
+    
+    # get the discontinuous coordinates and derivatives of shape functions
+    etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha']) # isoparametric space coord
+    shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)
+        
+    for el in range(contMesh['numElements']): # element loop
+    
+        # extract nodal information on physical continous mesh
+        elindices = contMesh['elements'][el,:] # cont node ids of the current element
+        elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+        
+        # get tangential vectors for the considered element
+        dNdisc_globCoord=get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc)
+        dNdisc_tangential = get_dNdisc_tangential(conf,dNdisc_globCoord,shapeFuncDeriv,elCoord,etaDisc)
+        
+        # store them in the global matrices
+        DT1_matrix[conf['numPhysNodes']*el:conf['numPhysNodes']*(el+1),conf['numPhysNodes']*el:conf['numPhysNodes']*(el+1)] = dNdisc_tangential[:,0,:]
+        DT2_matrix[conf['numPhysNodes']*el:conf['numPhysNodes']*(el+1),conf['numPhysNodes']*el:conf['numPhysNodes']*(el+1)] = dNdisc_tangential[:,1,:]
+    
+    return DT1_matrix,DT2_matrix
+
+
