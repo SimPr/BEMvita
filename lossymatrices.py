@@ -7,7 +7,7 @@ Created on Fri Apr 16 17:14:30 2021
 """
 
 import numpy as np
-from shapeIntFunc import get_dN, get_dNdisc_globCoord, get_dNdisc_tang
+from shapeIntFunc import get_dN, get_dNdisc, get_dNdisc_globCoord, get_dNdisc_tang
 from localCoordinates import evalDiscLocCoord
 
 def DT1_DT2_matrix(conf,contMesh,discMesh):
@@ -27,10 +27,12 @@ def DT1_DT2_matrix(conf,contMesh,discMesh):
     
     numPhysNodes = conf['numPhysNodes'] # Necessary because of dNdisc_tangential that uses @njit
     
-    # get the discontinuous coordinates and derivatives of shape functions
+   
+    # get the discontinuous coordinates and derivatives of shape and interpolation functions
     etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha']) # isoparametric space coord
-    shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)
-        
+    shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)        
+    dNdisc_locCoord = get_dNdisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaDisc)    
+
     for el in range(contMesh['numElements']): # element loop
     
         # extract nodal information on physical continous mesh
@@ -38,7 +40,7 @@ def DT1_DT2_matrix(conf,contMesh,discMesh):
         elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
         
         # get tangential vectors for the considered element
-        dNdisc_globCoord,J3D=get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc)
+        dNdisc_globCoord,J3D=get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc,dNdisc_locCoord )
         dNdisc_tangential = get_dNdisc_tang(dNdisc_globCoord,J3D,etaDisc,numPhysNodes)
         
         # store them in the global matrices

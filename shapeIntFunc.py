@@ -301,7 +301,7 @@ def get_dNdisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
     return dNdisc.T
 
 
-def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc):
+def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc,dNdisc_locCoord):
     """
     get the derivatives of the interpolation functions with respect to the global coordinates
     for a given element.
@@ -309,16 +309,15 @@ def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc):
     [in]    conf               Configuration dictionary including properties for discontinous physics approximation
     [in]    shapeFuncDeriv     Derivative of shape functions evaluated here at the discontinuous nodes
     [in]    elCoord            Global nodal coordinates of the continuous element
+    [in]    etaDisc            Coordinates of the discontinuous nodes
+    [in]    dNdisc_locCoord    Derivatives of the interpolation functions evaluated at the discontinuous nodes
     
     [out]   dN_globCoord       Derivative of the interpolation functions wrt global coordinates
     [out]   J3D                3D Jacobian
     """
     
     dNdisc_globCoord = np.zeros((conf['numPhysNodes'],3,conf['numPhysNodes']),dtype=float)
-    
-    # derivative of interpolation functions w.r.t local coordinates at discontinous nodes
-    dNdisc_locCoord = get_dNdisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaDisc)
-    
+       
     # jacobian matrices in 2D and 3D and inverse
     J = JacobianMatrix(shapeFuncDeriv,elCoord)
     J3D = JacobianMatrix3D(J,conf['numPhysNodes'])
@@ -351,8 +350,8 @@ def get_dNdisc_tang(dNdisc_globCoord,J3D,etaDisc,numPhysNodes):
     J_t1 = np.sum(np.expand_dims(J3D_t1,2)*dNdisc_globCoord,axis=1)
     J_t2 = np.sum(np.expand_dims(J3D_t2,2)*dNdisc_globCoord,axis=1)
     
-#    J_t1 = np.sum(J3D_t1[:,:,None]*dNdisc_globCoord,axis=1) add an axis with None non compatible with numba
-#    J_t2 = np.sum(J3D_t2[:,:,None]*dNdisc_globCoord,axis=1)
+#   J_t1 = np.sum(J3D_t1[:,:,None]*dNdisc_globCoord,axis=1) add an axis with None non compatible with numba
+#   J_t2 = np.sum(J3D_t2[:,:,None]*dNdisc_globCoord,axis=1)
     
     # get the tangential vectors
     get_dNdisc_tang[:,0,:] = J_t1
