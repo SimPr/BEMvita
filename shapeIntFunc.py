@@ -217,7 +217,7 @@ def get_dNdisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
     [in]    alpha              Value specifiying the distance between the discontinous nodes and the edge of the continous element
     [in]    eta                Local quadr./triang. gauss point coordinates
                                Note: For simplicity triang. coordinates are also named "eta" instead of "gamma"
-    [out]   dNdisc              Evaluated discontinuous shape functions
+    [out]   dNdisc             Evaluated derivatives of the interpolation functions
     """
     
     etaX = eta[:,0]
@@ -301,7 +301,7 @@ def get_dNdisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
     return dNdisc.T
 
 
-def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc,dNdisc_locCoord):
+def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc,intFuncDeriv):
     """
     get the derivatives of the interpolation functions with respect to the global coordinates
     for a given element.
@@ -310,13 +310,13 @@ def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc,dNdisc_locCoord):
     [in]    shapeFuncDeriv     Derivative of shape functions evaluated here at the discontinuous nodes
     [in]    elCoord            Global nodal coordinates of the continuous element
     [in]    etaDisc            Coordinates of the discontinuous nodes
-    [in]    dNdisc_locCoord    Derivatives of the interpolation functions evaluated at the discontinuous nodes
+    [in]    intFuncDeriv       Derivatives of the interpolation functions evaluated at the discontinuous nodes
     
-    [out]   dN_globCoord       Derivative of the interpolation functions wrt global coordinates
+    [out]   intFuncDeriv_glob  Derivative of the interpolation functions wrt global coordinates
     [out]   J3D                3D Jacobian
     """
     
-    dNdisc_globCoord = np.zeros((conf['numPhysNodes'],3,conf['numPhysNodes']),dtype=float)
+    intFuncDeriv_glob = np.zeros((conf['numPhysNodes'],3,conf['numPhysNodes']),dtype=float)
        
     # jacobian matrices in 2D and 3D and inverse
     J = JacobianMatrix(shapeFuncDeriv,elCoord)
@@ -324,40 +324,41 @@ def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc,dNdisc_locCoord):
     J3D_inv = np.linalg.inv(J3D)
     
     # derivative of interpolation functions w.r.t. global coordinates at discontinuous nodes
-    dNdisc_globCoord = np.matmul(J3D_inv,dNdisc_locCoord)
+    intFuncDeriv_glob = np.matmul(J3D_inv,intFuncDeriv)
         
-    return dNdisc_globCoord,J3D
+    return intFuncDeriv_glob,J3D
 
 @njit
-def get_dNdisc_tang(dNdisc_globCoord,J3D,etaDisc,numPhysNodes):
+def get_dNdisc_tang(intFuncDeriv_glob,J3D,etaDisc,numPhysNodes):
     """
     get the tangential derivatives of the interpolation functions
     for a given element.
     
-    [in]    dNdisc_globCoord   Derivative of interpolation functions with respect to global coordinates
+    [in]    intFuncDeriv_glob  Derivative of interpolation functions with respect to global coordinates
     [in]    J3D                3D jacobian matrix
     [in]    etaDisc            Discontinuous coordiantes
     [in]    numPhysNodes       Number of discontinuous nodes inside one element
     
-    [out]   get_dNdisc_tang    Derivative of the interpolation functions wrt global coordinates
+    [out]   intFuncDeriv_tang  Derivative of the interpolation functions wrt global coordinates
     """
     
-    get_dNdisc_tang = np.zeros((numPhysNodes,2,numPhysNodes),np.float64)
+    intFuncDeriv_tang = np.zeros((numPhysNodes,2,numPhysNodes),np.float64)
     
     # store tangential vector in both directions
     J3D_t1 = J3D[:,0,:]
-    J3D_t2 = J3D[:,1,:]    
-    J_t1 = np.sum(np.expand_dims(J3D_t1,2)*dNdisc_globCoord,axis=1)
-    J_t2 = np.sum(np.expand_dims(J3D_t2,2)*dNdisc_globCoord,axis=1)
+    J3D_t2 = J3D[:,1,:]
+
+    # get the tangential vectors    
+    J_t1 = np.sum(np.expand_dims(J3D_t1,2)*intFuncDeriv_glob,axis=1)
+    J_t2 = np.sum(np.expand_dims(J3D_t2,2)*intFuncDeriv_glob,axis=1)
     
 #   J_t1 = np.sum(J3D_t1[:,:,None]*dNdisc_globCoord,axis=1) add an axis with None non compatible with numba
 #   J_t2 = np.sum(J3D_t2[:,:,None]*dNdisc_globCoord,axis=1)
     
-    # get the tangential vectors
-    get_dNdisc_tang[:,0,:] = J_t1
-    get_dNdisc_tang[:,1,:] = J_t2
+    intFuncDeriv_tang[:,0,:] = J_t1
+    intFuncDeriv_tang[:,1,:] = J_t2
     
-    return get_dNdisc_tang
+    return intFuncDeriv_tang
 
 def getAllShapeIntFunctions(conf,elementType,GP_dict):
     """

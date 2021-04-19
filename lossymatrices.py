@@ -10,7 +10,7 @@ import numpy as np
 from shapeIntFunc import get_dN, get_dNdisc, get_dNdisc_globCoord, get_dNdisc_tang
 from localCoordinates import evalDiscLocCoord
 
-def DT1_DT2_matrix(conf,contMesh,discMesh):
+def DT1_DT2_matrices(conf,contMesh,discMesh):
     """
     get the global tangential matrices
     
@@ -19,7 +19,7 @@ def DT1_DT2_matrix(conf,contMesh,discMesh):
     [in]    discMesh           Discontinuous mesh
     
     [out]   DT1_matrix         Global tangential matrix in t1 direction
-    [out]   DT2_matrix         Global tangential matrix in t2 directiob
+    [out]   DT2_matrix         Global tangential matrix in t2 direction
     """
     
     DT1_matrix = np.zeros((discMesh['numNodes'],discMesh['numNodes']), dtype=float)
@@ -31,7 +31,7 @@ def DT1_DT2_matrix(conf,contMesh,discMesh):
     # get the discontinuous coordinates and derivatives of shape and interpolation functions
     etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha']) # isoparametric space coord
     shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)        
-    dNdisc_locCoord = get_dNdisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaDisc)    
+    intFuncDeriv = get_dNdisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaDisc)    
 
     for el in range(contMesh['numElements']): # element loop
     
@@ -40,12 +40,12 @@ def DT1_DT2_matrix(conf,contMesh,discMesh):
         elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
         
         # get tangential vectors for the considered element
-        dNdisc_globCoord,J3D=get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc,dNdisc_locCoord )
-        dNdisc_tangential = get_dNdisc_tang(dNdisc_globCoord,J3D,etaDisc,numPhysNodes)
+        intFuncDeriv_glob,J3D = get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc,intFuncDeriv)
+        intFuncDeriv_tang = get_dNdisc_tang(intFuncDeriv_glob,J3D,etaDisc,numPhysNodes)
         
         # store them in the global matrices
-        DT1_matrix[numPhysNodes*el:numPhysNodes*(el+1),numPhysNodes*el:numPhysNodes*(el+1)] = dNdisc_tangential[:,0,:]
-        DT2_matrix[numPhysNodes*el:numPhysNodes*(el+1),numPhysNodes*el:numPhysNodes*(el+1)] = dNdisc_tangential[:,1,:]
+        DT1_matrix[numPhysNodes*el:numPhysNodes*(el+1),numPhysNodes*el:numPhysNodes*(el+1)] = intFuncDeriv_tang [:,0,:]
+        DT2_matrix[numPhysNodes*el:numPhysNodes*(el+1),numPhysNodes*el:numPhysNodes*(el+1)] = intFuncDeriv_tang [:,1,:]
     
     return DT1_matrix,DT2_matrix
 
