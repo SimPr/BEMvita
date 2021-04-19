@@ -283,3 +283,35 @@ def shiftIntoSameOrigin(fpMesh,contMesh):
     fpMesh['nodes'] += diff
     
     return fpMesh
+
+def get_globalvectors(discMesh):
+    """
+    Collect the coordinates of each nodal vector in vectors related to one global coordinate.
+    
+    [in]   discMesh     Discontinuous Mesh
+
+    [out]  nx           Vector containing the x coordinates of each nodal normal vector
+    [out]  ny           Vector containing the y coordinates of each nodal normal vector
+    [out]  nz           Vector containing the z coordinates of each nodal normal vector
+    [out]  t1x          Vector containing the x coordinates of each nodal tangential vector in etaX direction
+    [out]  t1y          Vector containing the y coordinates of each nodal tangential vector in etaX direction
+    [out]  t1z          Vector containing the z coordinates of each nodal tangential vector in etaX direction
+    [out]  t2x          Vector containing the x coordinates of each nodal tangential vector in etaY direction
+    [out]  t2y          Vector containing the y coordinates of each nodal tangential vector in etaY direction
+    [out]  t2z          Vector containing the z coordinates of each nodal tangential vector in etaY direction
+    """
+    
+    nx = discMesh['nodalnvec'][:,0]
+    ny = discMesh['nodalnvec'][:,1]
+    nz = discMesh['nodalnvec'][:,2]
+    
+    t1x = discMesh['nodaltvec1'][:,0]
+    t1y = discMesh['nodaltvec1'][:,1]
+    t1z = discMesh['nodaltvec1'][:,2]
+    
+    t2x = discMesh['nodaltvec2'][:,0]
+    t2y = discMesh['nodaltvec2'][:,1]
+    t2z = discMesh['nodaltvec2'][:,2]
+    
+    return nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z
+
