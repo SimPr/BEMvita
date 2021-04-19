@@ -189,7 +189,8 @@ def integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDe
       
     # Jacobian determinant for isoparametric mapping
     # unit normal vector in gaussian points x
-    nxVec_unit,Jdet = calcNvecJdet(shapeFuncDeriv,elCoord,conf['intExt'])
+    J = np.matmul(shapeFuncDeriv,elCoord)
+    nxVec_unit,Jdet = calcNvecJdet(J,conf['intExt'])
  
     # Green's function (fundamental solution) G and its derivative dG
     # as well as the first derivative of the Laplace Kernel dG0 
@@ -209,8 +210,77 @@ def integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDe
     
     # integral free term determined indirectly through quasi static case (Kaltenbacher p. 91)
     c_el = dG0dnx*Jdet*weightGP
+        
+    return g_el,h_el,c_el
+
+def integrationKernelLossy(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv):
+    """
+    Evaluates the integration kernel functions (Green's fundamental solution and 
+    its normal derivative) for the BEM element matrices when losses are taken into account.
+    Note: The kernel is the same for the regular and singular integration routine.
     
-    return g_el,h_el,c_el               
+    [in]  conf              Dictionary including all model configuration parameters  
+    [in]  pCoord            Real space coordinates of current collocation/fieldpoint
+    [in]  elCoord           Real space coordinates of continous nodes on current element  
+    [in]  weightGP          2D gauss integration weights for chosen integration order
+    [in]  shapeFunc         Continuous shape function evaluated at gaussian points
+    [in]  intFunc           Discontinous interpolation function evaluated at gaussian points
+    [in]  shapeFuncDeriv    Derivative of continuous shape function evaluated at gaussian points
+    
+    [out] g_el_a            Single layer potential of gaussian points on current element for acoustic part
+    [out] h_el_a            Double layer potential f gaussian points on current element for acoustic part
+    [out] g_el_h            Single layer potential of gaussian points on current element for thermal part
+    [out] h_el_h            Double layer potential f gaussian points on current element for thermal part
+    [out] g_el_v            Single layer potential of gaussian points on current element for viscous part
+    [out] h_el_v            Double layer potential f gaussian points on current element for viscous part
+    [out] c_el              Integral free term of gaussian points on current element
+    """               
+    
+    GPcoord = np.matmul(shapeFunc,elCoord) # discontinous nodal coordinates of the mapped element in real space
+      
+    # Jacobian determinant for isoparametric mapping
+    # unit normal vector in gaussian points x
+    J = np.matmul(shapeFuncDeriv,elCoord)
+    nxVec_unit,Jdet = calcNvecJdet(J,conf['intExt'])
+ 
+    # Green's function (fundamental solution) G and its derivative dG
+    # as well as the first derivative of the Laplace Kernel dG0 
+    # w.r.t. the normal vector nx (do Rego Silva p. 10)
+    rVec = GPcoord[:,0,:]-pCoord # source point - receiver point (collocation or field point)
+    r = np.linalg.norm(rVec,axis=1) # |x-y| 
+    drdnx = np.einsum("ij,ij->i",rVec/r[:,None],nxVec_unit)
+    
+    ### Acoustic part
+    ik_ar = 1j*conf['k_a']*r
+    G_a = 1./(4.*np.pi*r)*np.exp(ik_ar)
+    dG_adnx = G_a*(ik_ar-1.)/r*drdnx
+    
+    ### Thermal part
+    ik_hr = 1j*conf['k_h']*r
+    G_h = 1./(4.*np.pi*r)*np.exp(ik_hr)
+    dG_hdnx = G_h*(ik_hr-1.)/r*drdnx
+
+    ### Viscous part
+    ik_vr = 1j*conf['k_v']*r
+    G_v = 1./(4.*np.pi*r)*np.exp(ik_vr)
+    dG_vdnx = G_v*(ik_hr-1.)/r*drdnx
+    
+    ### for integral free term (independant of the consideration of losses)
+    G0 = 1./(4.*np.pi*r)
+    dG0dnx = -G0*drdnx/r
+    
+    # element matrices
+    g_el_a = G_a[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+    h_el_a = dG_adnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+    g_el_h = G_h[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+    h_el_h = dG_hdnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+    g_el_v = G_v[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+    h_el_v = dG_vdnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+    
+    # integral free term determined indirectly through quasi static case (Kaltenbacher p. 91)
+    c_el = dG0dnx*Jdet*weightGP
+        
+    return g_el_a,h_el_a,g_el_h,h_el_h,g_el_v,h_el_v,c_el
 
 def regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict):
     """
@@ -223,6 +293,7 @@ def regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict):
     [in]  el                Index of current element  
     [in]  GP_dict           Dictionary containing all local 2D coordinates and 2D integration weights
     [in]  shapeInt_dict     Dictionary containing all evaluated shape function, interpolation function and shape function derivates 
+    
     [out] g_el              Element single layer potential
     [out] h_el              Element double layer potential
     [out] c_el              Element integral free term
@@ -242,6 +313,41 @@ def regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict):
     
     return np.sum(g_el,axis=0),np.sum(h_el,axis=0),-np.sum(c_el) # summation over all gaussian points
 
+def regularIntegrationLossy(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict):
+    """
+    Regular numerical integration, using adaptive gauss legendre quadrature,
+    and final assembly of BEM element matrices when losses are considered.
+    
+    [in]  contMesh          Dictionary containing the continous geometrical mesh properties
+    [in]  conf              Dictionary including all model configuration parameters  
+    [in]  pCoord            Real space coordinates of current collocation/fieldpoint
+    [in]  el                Index of current element  
+    [in]  GP_dict           Dictionary containing all local 2D coordinates and 2D integration weights
+    [in]  shapeInt_dict     Dictionary containing all evaluated shape function, interpolation function and shape function derivates 
+    
+    [out] g_el_a            Element single layer potential for acoustic part
+    [out] h_el_a            Element double layer potential for acoustic part
+    [out] g_el_h            Element single layer potential for thermal part
+    [out] h_el_h            Element double layer potential for thermal part
+    [out] g_el_v            Element single layer potential for viscous part
+    [out] h_el_v            Element double layer potential for viscous part
+    [out] c_el              Element integral free term
+    """
+    
+    elindices = contMesh['elements'][el,:] # cont node ids of the current element
+    elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+    
+    # get 2D polynomial transformed local coordinates, weights and total number of gaussian points (number depending on colloc source point distance)
+    weightGP,numGP_1D = getAdaptiveGaussianPoints(elCoord,pCoord,GP_dict)
+  
+    # get shape functions, interpolation functions and shape functions derivatives depending on adaptive GP number      
+    shapeFunc,intFunc,shapeFuncDeriv = shapeInt_dict[numGP_1D].values()
+    
+    # element matrices and integral free term
+    g_el_a,h_el_a,g_el_h,h_el_h,g_el_v,h_el_v,c_el = integrationKernelLossy(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
+    
+    return np.sum(g_el_a,axis=0),np.sum(h_el_a,axis=0),np.sum(g_el_h,axis=0),np.sum(h_el_h,axis=0),np.sum(g_el_v,axis=0),np.sum(h_el_v,axis=0),-np.sum(c_el) # summation over all gaussian points
+
 def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
     """
     Weakly singular numerical integration, using a polar transformation on triangles and 
@@ -253,6 +359,7 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
     [in]  el                Index of current element  
     [in]  DOF               The element's degree of free which represents the singularity
     [in]  singGP_dict       Dictionary containing the local 2D coordinates and 2D integration weights according to chosen singular integration order
+    
     [out] g_el              Element single layer potential
     [out] h_el              Element double layer potential
     [out] c_el              Element integral free term
@@ -290,7 +397,7 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
             
             # interpolation function 
             intFunc = get_Ndisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaTri)
-            
+                       
             g_el_Tri,h_el_Tri,c_el_Tri = integrationKernel(conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv) 
 
             # element matrices
@@ -302,8 +409,81 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
 
     return np.sum(g_el,axis=0),np.sum(h_el,axis=0),-np.sum(c_el) # summation over all gaussian points
 
+def singularIntegrationLossy(contMesh,conf,cpCoord,el,DOF,singGP_dict):
+    """
+    Weakly singular numerical integration, using a polar transformation on triangles and 
+    gauss legendre quadrature, and final assembly of BEM element matrices. 
+    
+    [in]  contMesh          Dictionary containing the continous geometrical mesh properties
+    [in]  conf              Dictionary including all model configuration parameters  
+    [in]  cpCoord           Real space coordinates of current collocation point
+    [in]  el                Index of current element  
+    [in]  DOF               The element's degree of free which represents the singularity
+    [in]  singGP_dict       Dictionary containing the local 2D coordinates and 2D integration weights according to chosen singular integration order
+    
+    [out] g_el_a            Element single layer potential for acoustic part
+    [out] h_el_a            Element double layer potential for acoustic part
+    [out] g_el_h            Element single layer potential for thermal part
+    [out] h_el_h            Element double layer potential for thermal part
+    [out] g_el_v            Element single layer potential for viscous part
+    [out] h_el_v            Element double layer potential for viscous part
+    [out] c_el              Element integral free term
+    """
+
+    etaCP_sing = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'])[DOF,:] # isoparametric space coord of singular collocation point
+    if conf['elementShape'] == 'triangular':
+        etaCP_sing = mappingTriToQuad(etaCP_sing) # overwrite eta by mapping local triangle coords of CP onto quad to ensure funct. of polarTrafoTriangle
+      
+    elindices = contMesh['elements'][el,:] # cont node ids of the current element
+    elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+      
+    etaGP,weightGP,numGP_2D = singGP_dict.values() # get 2D local coordinates, weights and total number of gaussian points for fix singNumGP 
+    
+    # initialize
+    g_el_a = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
+    h_el_a = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
+    g_el_h = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
+    h_el_h = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
+    g_el_v = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
+    h_el_v = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
+    c_el = np.zeros((numGP_2D,),dtype=float)
+    numTri = 4 # number triangles on (quadrilaterial) element
+
+    for tri in range(numTri): # triangle loop
+            
+            etaTri,JdetTri = polarTrafoTriangle(etaCP_sing,etaGP,tri) # polar transformation on triangle elements  
+        
+            # since gauss points coordinates get polar transformed for each triangle shape/int functions cannot be precaluculated so easily like in regularIntegration()
+            # shape function derivative 
+            if conf['elementShape'] == 'triangular':
+                shapeFuncDeriv = get_dN_mappedTriToQuad(contMesh['elementType'], etaTri) # shape function derivative for jacobian        
+                etaTri = mappingQuadToTri(etaTri) # overwrite eta with local quad gauss point coordinates mapped onto triangle element
+            else:              
+                shapeFuncDeriv = get_dN(contMesh['elementType'], etaTri)
+            
+            # shape function
+            shapeFunc = get_N(contMesh['elementType'], etaTri)
+            
+            # interpolation function 
+            intFunc = get_Ndisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaTri)
+            
+            g_el_a_Tri,h_el_a_Tri,g_el_h_Tri,h_el_h_Tri,g_el_v_Tri,h_el_v_Tri,c_el_Tri = integrationKernelLossy(conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
+
+            # element matrices for acoustic, thermal and viscous part
+            g_el_a += g_el_a_Tri*JdetTri[:,None]
+            h_el_a += h_el_a_Tri*JdetTri[:,None]
+            g_el_h += g_el_h_Tri*JdetTri[:,None]
+            h_el_h += h_el_h_Tri*JdetTri[:,None]
+            g_el_v += g_el_v_Tri*JdetTri[:,None]
+            h_el_v += h_el_v_Tri*JdetTri[:,None]
+
+            # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
+            c_el += c_el_Tri*JdetTri
+
+    return np.sum(g_el_a,axis=0),np.sum(h_el_a,axis=0),np.sum(g_el_h,axis=0),np.sum(h_el_h,axis=0),np.sum(g_el_v,axis=0),np.sum(h_el_v,axis=0),-np.sum(c_el) # summation over all gaussian points
+
 @njit
-def singularityCheck(elindices,cp):
+def singularityCheck(elindices,cp,counter):
     """
     Checks if the current collocation point is part of the current element 
     (if its node index is equal to one of the DOFs of the element) 
@@ -311,8 +491,11 @@ def singularityCheck(elindices,cp):
     
     [in]   elindices    Discontinous node indices of the current element
     [in]   cp           Node index of current collocation point
+    [in]   counter      Counter used for determination of singularity
+    
     [out]  isSingular   Boolean value to determine whether singularity was found or not
     [out]  DOF          The element's degree of free which represents the singularity
+    [out]  counter      Updated counter if collocation point is on element
     """
       
     isSingular = False
@@ -322,8 +505,9 @@ def singularityCheck(elindices,cp):
         if cp == elindices[node]:
             isSingular = True
             DOF = node
-        
-    return isSingular,DOF
+            counter += 1
+            
+    return isSingular,DOF,counter
 
 def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing):
     """
@@ -356,15 +540,20 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
     for pte in range(numCollocFieldPoints): # collocation/field point loop
         
         singularityFound = False # for each collocation point there is only one singularity -> perform singularityCheck only until sing found
+        pCoord = pointsCoord[pte,:] # collocation/field point coordinates
+        counter = 0 # used for the determination of singularity
         
-        for el in range(discMesh['numElements']): # element loop
-        
-            pCoord = pointsCoord[pte,:] # collocation/field point coordinates
-            
+        for el in range(discMesh['numElements']): # element loop 
+
             # singularity check
-            if performSing and singularityFound == False: isSingular,DOF = singularityCheck(discMesh['elements'][el,:],pte) # for field point analysis only regular integration
-            else: isSingular = False
-                    
+            # this function is performed until a singularity is found  
+            if performSing and singularityFound == False: 
+                isSingular,DOF,counter = singularityCheck(discMesh['elements'][el,:],pte,counter) # for field point analysis only regular integration 
+                if counter == discMesh['numNodPerEl']:
+                    singularityFound = True # Number of singularity per element = number of nodes per element
+            else:
+                isSingular = False
+               
             # ... choose then the relevant integration technique (tbd: near singularity treatment)
             if isSingular:
                 # singular integration via polar coordinate transformation with fix GP number
@@ -388,3 +577,81 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
     print("Performed regular integrations:", countReg)
     
     return G,H,c0
+
+def matrixAssemblyLossy(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing):
+    """
+    Assembly of the global acoustic, thermal and viscous system matrices of the collocation BEM. 
+    
+    [in]  conf                  Dictionary including all model configuration parameters 
+    [in]  discMesh              Dictionary containing the discontinous physical mesh properties
+    [in]  contMesh              Dictionary containing the continous geometrical mesh properties
+    [in]  numCollocFieldPoints  Total number of collocation points (boundary solution) or fieldpoints (fieldpoint solution)
+    [in]  pointsCoord           Real space coordinates of all collocation/fieldpoints
+    [in]  performSing           Boolean value to determine wether singular integration is needed or not (e.g. for points exclusively in the field)
+
+    [out] G                     Single layer potential
+    [out] H                     Double layer potential
+    [out] c0                    Integral free term
+    """
+        
+    GP_dict = getAllGaussianPoints() # 2D local coordinates, weights and total number of gaussian points
+    shapeInt_dict = getAllShapeIntFunctions(conf,contMesh['elementType'],GP_dict) # shape functions, interpolation functions and shape functions derivatives
+    singNumGP_1D = 36 # 1D integration order for singular integration
+    
+    ## INITIALIZE ##
+    print("Start assembly G, H matrices ...") 
+    G_a = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential for acoustic part
+    H_a = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential for acoustic part
+    G_h = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential for thermal part
+    H_h = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential for thermal part
+    G_v = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential for viscous part
+    H_v = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential for viscous part
+    c0 = np.zeros((1,numCollocFieldPoints),dtype=float) # integral free term (one for every cp)
+    countSing = 0 # counter to check total number of regular/singular integrations
+    countReg = 0
+
+    ## MATRIX ASSEMBLY ##
+    for pte in range(numCollocFieldPoints): # collocation/field point loop
+        
+        singularityFound = False # for each collocation point there is only one singularity -> perform singularityCheck only until sing found
+        pCoord = pointsCoord[pte,:] # collocation/field point coordinates   
+        counter = 0 # used for the determination of singularity
+        
+        for el in range(discMesh['numElements']): # element loop
+                   
+            # singularity check
+            # this function is performed until a singularity is found  
+            if performSing and singularityFound == False: 
+                isSingular,DOF,counter = singularityCheck(discMesh['elements'][el,:],pte,counter) # for field point analysis only regular integration 
+                if counter == discMesh['numNodPerEl']:
+                    singularityFound = True # Number of singularity per element = number of nodes per element
+            else:
+                isSingular = False
+                    
+            # ... choose then the relevant integration technique (tbd: near singularity treatment)
+            if isSingular:
+                # singular integration via polar coordinate transformation with fix GP number
+                g_el_a,h_el_a,g_el_h,h_el_h,g_el_v,h_el_v,c_el = singularIntegrationLossy(contMesh,conf,pCoord,el,DOF,GP_dict[singNumGP_1D])
+                countSing += 1
+            else:
+                # regular Gauss integration with adaptive GP number
+                g_el_a,h_el_a,g_el_h,h_el_h,g_el_v,h_el_v,c_el = regularIntegrationLossy(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict)
+                countReg += 1
+            
+            # fill matrices with element vectors
+            G_a[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = g_el_a
+            H_a[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = h_el_a
+            G_h[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = g_el_h
+            H_h[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = h_el_h
+            G_v[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = g_el_v
+            H_v[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = h_el_v
+            c0[0,pte] += c_el # sum up integral free term for every cp over all elements (=1/0/0.5 inside domain/outside domain/on boundary)
+            
+        if conf['intExt'] == -1: c0[0,pte] += 1 # complementary for exterior problems
+        outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
+        print(outputMsgC0) # output message to check singularity
+    
+    print("Performed singular integrations:", countSing)   
+    print("Performed regular integrations:", countReg)
+    
+    return G_a,H_a,G_h,H_h,G_v,H_v,c0
