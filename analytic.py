@@ -8,7 +8,7 @@ Created on Tue Apr 14 17:03:20 2020
 import numpy as np
 from scipy import special as sp
 
-def planeWave1Dduct(conf,evalx):
+def planeWave1Dduct(conf,evalx,lossy):
     """
     Evaluate the analytic solution of the duct problem at several positions x
     (Kaltenbacher S. 81)
@@ -18,7 +18,10 @@ def planeWave1Dduct(conf,evalx):
     A = np.zeros((len(evalx),1),dtype=complex)
     B = np.zeros((len(evalx),1),dtype=complex)
     Y0 = 0
-    Yl = conf['rho']*conf['c']*conf['YBC']
+    if lossy:
+        Yl = 0
+    else:
+        Yl = conf['YBC'] 
     v0 = conf['vBC']
     vl = 0
 
@@ -102,9 +105,96 @@ def pulsatingSphereRadiation(conf,theta,radii,numAnPts,nMax):
     
     return p_analytic
 
+def sph_hankel(z):
+    #returns spherical hankel function 1st kind 1st order and its derivative
+    h1=np.exp(1j*z)/z*(1/(1j*z)-1)
+    dh1=np.exp(1j*z)/z*(-1j+2/z+2*1j/(z**2))
+    
+    return h1,dh1
 
+def exp_sph_hankel(z,zn):
+    #returns spherical hankel function 1st kind 1st order and its derivative
+    #multiplied with exp(j*zn) in order to scale for large imaginary arguments
+    exp_h1=np.exp(1j*(z-zn))/z*(1/(1j*z)-1)
+    exp_dh1=np.exp(1j*(z-zn))/z*(-1j+2/z+2*1j/(z**2))
+    
+    return exp_h1,exp_dh1
 
+def SphereFirstOrder(FPcood,conf,numAnPts,radii,theta,lossy):
+    ##Peter Møller Juhl & Vicente Cutanda Henriquez 03-2012
+    ##Follow Matlab
+    rtp1 = radii[0]*np.ones((numAnPts,1),dtype=float)
+    rtp2 = radii
+    #if rtp1 < radii:
+        #print('There are points defined inside the sphere')
+    #calculation including losses (uses exp(-jwt) convention)
+    kv=(conf['k_v'].real)+1j*abs((conf['k_v'].imag))
+    Ka=kv*radii[0]
+    ka=conf['k']*radii[0]
+    
+    #Note that here ka is wavenumber times radius - not acoustic wavenumber
 
+    #Setup and solve (6.9.14-15)
+    h1_ka, dh1_ka = sph_hankel(ka)
+    h1_Ka, dh1_Ka = exp_sph_hankel(Ka,Ka)
+    a11=3*1j*conf['k']*dh1_ka
+    a12=-6*1j/radii[0]*h1_Ka
+    a21=3*1j/radii[0]*h1_ka
+    a22=-3*1j/radii[0]*(Ka*dh1_Ka+h1_Ka)
+    #AB = np.zeros((2,1,n),dtype=complex)
+    #for kk in range(n):
+     #   A = [[a11[kk],a12[kk]], 
+     #        [a21[kk],a22[kk]]]
+      #  B = [[conf['vBC']],[conf['vBC']]]
+      #  AB[:,:,kk] =np.linalg.solve(A,B)
+    A = [[a11,a12], 
+         [a21,a22]]
+    B = [conf['vBC'],conf['vBC']]
+    AB = np.linalg.solve(A,B)
+    A1 =AB[0]
+    exp_beta_B1 =AB[1]
+    #A1=ones(size(rtp,1),1)*A1;
+    #exp_beta_B1=ones(size(rtp,1),1)*exp_beta_B1;
+    #calculation including losses (uses exp(jwt) convention)
+    if lossy:
+        #Find pressure potential (6.9.2)
+        K_k = np.ones((numAnPts,1),dtype=float)*conf['k']
+        kr=rtp1*conf['k']
+        h1_kr,dh1_kr =sph_hankel(kr)
+        phi=1j*3*A1*h1_kr*(1/rtp2)
+        p=1j*conf['rho']*conf['c']*K_k*phi #(6.7.17)
+        p=p[0,:]
+        #Find radial velocity (6.9.11) with n=1
+        Kr=rtp1*kv
+        Kr2 = np.ones((numAnPts,1),dtype=float)*Ka
+        exp_h1_Kr,exp_dh1_Kr =exp_sph_hankel(Kr,Kr2)
+        v_r=1j*3*K_k*(A1*dh1_kr-2*exp_beta_B1/kr*exp_h1_Kr)*1/rtp2
+        v_rA=1j*3*K_k*(A1*dh1_kr)*1/rtp2
+        v_rV=1j*3*K_k*(-2*exp_beta_B1/kr*exp_h1_Kr)*1/rtp2
+    
+        #Find theta component of velocity (6.9.13) with n=1
+        #v_theta=1j*3/(rtp1*(A1*h1_kr-exp_beta_B1*(Kr*exp_dh1_Kr+exp_h1_Kr))*(-np.sin(rtp2)))
+        #v_thetaA=1j*3/(rtp1*(A1*h1_kr)*(np.sin(rtp2)))
+        #v_thetaV=1j*3/(rtp1*(-exp_beta_B1*(Kr*exp_dh1_Kr+exp_h1_Kr))*(np.sin(rtp2)))
+        
+        #Change to exp(jwt) convention
+        p=np.conj(p)
+        v_r=np.conj(v_r)
+        #v_theta=np.conj(v_theta)
+        v_rA=np.conj(v_rA)
+        #v_thetaA=np.conj(v_thetaA)
+        v_rV=np.conj(v_rV)
+        #v_thetaV=np.conj(v_thetaV)
+        
+    else:
+        #calculation without losses(uses exp(jwt) convention)
+        A1= conf['rho']*conf['c']*conf['vBC']*conf['k']*radii*np.exp(-1j*conf['k']*radii)/np.sqrt(1+conf['k']**2*radii**2)
+        p=(A1*(1 + 1/(1j*rtp1*conf['k']) ))*(np.exp(-1j*rtp1*conf['k'])/(rtp1*conf['k']))*(np.cos(rtp2)) #(jwt convention)
+        v_r=-A1/(conf['rho']*conf['c'])*(1-2/(rtp1*conf['k'])**2+2/(1j*rtp1*conf['k']))*(np.exp(-1j*(rtp1*conf['k']))/(rtp1*conf['k']))*np.cos(rtp2) 
+        v_theta=(1j*A1)/(conf['rho']*conf['c'])*(1+1/(1j*rtp1*conf['k']))*(np.exp(-1j*rtp1*conf['k'])/((rtp1^2)*conf['k']))*(np.sin(rtp2))
+     
+
+    return p, v_r, v_rA, v_rV
 
 
 
