@@ -10,6 +10,7 @@ from numba import njit
 from scipy.special import roots_legendre
 from shapeIntFunc import get_N, get_dN, get_Ndisc, getAllShapeIntFunctions, calcNvecJdet, get_dN_mappedTriToQuad
 from localCoordinates import evalContLocCoord, evalDiscLocCoord, mappingQuadToTri, mappingTriToQuad, polarTrafoTriangle
+from auxiliaryFunctions import getElementType
 #from matplotlib import pyplot
 
 ######## (ADAPTIVE) (MAPPED) GAUSS POINTS AND WEIGHTS #########################
@@ -88,27 +89,170 @@ def numberOfGaussPoints(D):
     elif 3.6<D and D<=7:
         numGP_1D = 10
     elif 1.2<D and D<=3.6:
-        numGP_1D = 12
+        numGP_1D = 12 
     elif .4<D and D<=1.2:
-        numGP_1D = 24
+        numGP_1D = 24 
     elif D<=.4: #.05<D and 
         numGP_1D = 36
         
     return numGP_1D
 
-def polynomTrafoGaussPoints(etaGP,elementType,idxRmin,D):
+def getAdaptiveGaussianPoints(elCoord,pCoord,GP_dict):
+    """
+    Adaptively determines the required number of gaussian points for accurate regular integration
+    and calculates their 2D local coordinates and integration weights.
+    04.21.2021 : Updated with Telles transformation
+    
+    (Note: Normally a polynomial transformation of the coordinates in case of near singularity, 
+    should be performed here, but, since Telles transformation doesn't work propperly yet, 
+    transformation excluded. Fix required!)
+    
+    [in]  elCoord     Real space coordinates of continous nodes on current element    
+    [in]  pCoord      Real space coordinates of current collocation/fieldpoint
+    [in]  GP_dict     Dictionary containing local coordinates and integration weights for all possible gauss integration orders
+    
+    [out] weight      2D gauss integration weights for chosen integration order
+    [out] numGP_1D    Chosen 1D number of gaussian points
+    [out] Telles      Boolean used in order to perform or not a Telles' transformation
+    [out] relDist     Parameter D used for the determination of the number of points
+    [out] idxRmin     Node index of nearest node on element. 
+    """
+
+    relDist,idxRmin = evalDecisionCriterion(elCoord,pCoord)
+    Telles = False
+    
+    if relDist < 3.6:
+        Telles = True
+        
+    numGP_1D = numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance   
+    weight = GP_dict[numGP_1D]['weight']# get 2D local coordinates, weights and total number of gaussian points for adaptive numGP
+
+    return weight,numGP_1D,Telles,relDist,idxRmin
+
+######## TELLES TRANSFORMATION (NEAR-SINGULAR INTEGRALS) ######################
+
+@njit
+def CompGrad(elementShape,grad):
+    """
+    Determine the point after the computation of the gradient according to the element shape.
+    Optimized with njit.
+    See for getting an idea about the determination of the gradient : https://math.stackexchange.com/questions/3226936/projected-gradient-descent
+    
+    [in]  elementShape    Shape of the element
+    [in]  grad            Gradient previously computed
+    
+    [out] x1              Nearest position on the element with respect to the singularity
+    """
+    
+    # Main idea : minimize (etaX-grad[0,0])^2 and (etaY-grad[0,1])^2
+    # with the constraints : 
+    #       - etaX and etaY are between -1 and +1 for quadrilaterals 
+    #       - etaX and etaY are between 0 and +1 for triangles
+    # Important to consider these constraints in order to stay on the considered element !)
+
+    if elementShape == 'quadrilateral':
+        if grad[0,0]<1 and grad[0,0]>-1:
+            x1loc = grad[0,0]
+        elif grad[0,0]>=1:
+            x1loc = 1
+        else:
+            x1loc = -1
+        
+        if grad[0,1]<1 and grad[0,1]>-1:
+            x2loc = grad[0,1]
+        elif grad[0,1]>=1:
+            x2loc = 1
+        else:
+            x2loc = -1
+    else:
+        if grad[0,0]<1 and grad[0,0]>0:
+            x1loc = grad[0,0]
+        elif grad[0,0]>=1:
+            x1loc = 1
+        else:
+            x1loc = 0
+        
+        if grad[0,1]<1 and grad[0,1]>0:
+            x2loc = grad[0,1]
+        elif grad[0,1]>=1:
+            x2loc = 1
+        else:
+            x2loc = 0
+        
+    x1 = np.array([[x1loc,x2loc]])
+    
+    return x1
+    
+
+def ProjectedGradient(conf,eta0,alpha,elementType,elCoord,xs): 
+    """
+    Projected Gradient Descent based method used in order to find the nearest point on a given element
+    of a given point xs. 
+    
+    [in]  conf            Dictionary including all model configuration parameters 
+    [in]  eta0            Beginning point on the element to begin the Projected Gradient Descent method
+    [in]  alpha           Step of the method     
+    [in]  elementType     Type of element
+    [in]  elCoord         Coordinates of the continuous element
+    [in]  xs              (Global) Coordinates of a given singularity
+    
+    [out] x1              Nearest position on the element with respect to the singularity
+    """
+    
+    # Computation of the shape functions and their derivatives at the beginning point 
+    # + global coordinates of this point
+    shapeFunc = get_N(elementType,eta0)  
+    shapeFuncDeriv = get_dN(elementType,eta0)[0,:,:]
+    xglob = np.matmul(shapeFunc[0,:,:],elCoord)
+
+    # Computation of the initial gradient
+    dNelCoord = np.matmul(shapeFuncDeriv,elCoord)*2*(xglob-xs)
+    grad = eta0 - alpha*np.sum(dNelCoord,axis=1)
+    
+    # Local coordinates of the new point after one descent
+    x1 = CompGrad(conf['elementShape'],grad)    
+    x2 = np.zeros((1,2))
+    d =  np.linalg.norm(eta0 - x1)
+    
+    # Find the optimal position (i.e. the nearest position). 
+    # d represents the distance between two consecutive computed points.
+    while d>10**(-8):
+        x2[0,0] = x1[0,0]
+        x2[0,1] = x1[0,1]
+        
+        shapeFunc = get_N(elementType,x1)
+        shapeFuncDeriv = get_dN(elementType,x1)[0,:,:]
+        xglob = np.matmul(shapeFunc[0,:,:],elCoord)        
+        
+        dNelCoord = np.matmul(shapeFuncDeriv,elCoord)*2*(xglob-xs)
+        grad = x1 - alpha*np.sum(dNelCoord,axis=1)
+        
+        x1 = CompGrad(conf['elementShape'],grad)
+              
+        d=np.linalg.norm(x2-x1)
+
+    return x1
+
+def polynomTrafoGaussPoints(conf,etaGP,D,elementType,idxRmin,pCoord,elCoord):
     """
     3rd grade polynomial transformation of local 2D gauss point coordinates to 
     condense gaussian points on element close to singularity.
     Taken from Telles1987
+    04.21.2021 : Updated with the Projected Gradient Descent method. Method can be used for lossy problems (depending on geometries).
+    
+    
     Note: Doesn't work propperly yet, so doesn't get called. Otherwise functions 
     stored in shapeInt_dict need to be updated according to new gauss point coordinates
     >> precalculation in regular integration meaningless.
-    
-    [in]  etaGP           2D local gauss point coordinates
-    [in]  elementType     Element type of continous geometry
-    [in]  idxRmin         Node index of nearest node on element      
-    [in]  D               Dimensionless minimum distance between collocation point and nearest node on element
+  
+    [in]  conf            Dictionary including all model configuration parameters. 
+    [in]  etaGP           2D local gauss point coordinates.
+    [in]  D               Dimensionless minimum distance between collocation point and nearest node on element.
+    [in]  elementType     Element type of continous geometry.
+    [in]  idxRmin         Node index of nearest node on element.    
+    [in]  pCoord          Current collocation point which represents the singularity here.
+    [in]  elCoord         Global coordinates of the current element
+
     [out] etaGP_trans     Mapped 2D local gauss point coordinates
     [out] Jdet_trans      Jacobian determinant of coordinate transformation  
    """
@@ -122,7 +266,12 @@ def polynomTrafoGaussPoints(etaGP,elementType,idxRmin,D):
     elif .05<D and D <= 1.3:
         R = 0.85 + 0.24*np.log(D)
     
-    etaS = evalContLocCoord(elementType)[idxRmin]
+    # Based on the previous code : instead of beginning at the center of the element (eta0 = 0,0)
+    # one possible (and maybe good) choice is to begin at the corner which is the nearest of the singularity
+    eta0 = np.array([evalContLocCoord(elementType)[idxRmin]])
+    etaS = ProjectedGradient(conf,eta0,0.4,elementType,elCoord,pCoord)
+    
+    # Telles transformation
     P = 1/(3*(1+2*R)**2)*(4*R*(1-R)+4*(1-etaS**2))
     q = etaS/((1+2*R)**3)*(1-4*R**2-etaS**2)
     gamma = np.cbrt(-q+np.sqrt(q**2+P**3))+np.cbrt(-q-np.sqrt(q**2+P**3))+etaS/(1+2*R)
@@ -134,36 +283,15 @@ def polynomTrafoGaussPoints(etaGP,elementType,idxRmin,D):
     Jdet2D = 3*a*etaGP**2+2*b*etaGP+c
     Jdet_trans = Jdet2D[:,0]*Jdet2D[:,1]
     
-    # plot gaussian points before and after trafo
-    # if .05<D and D <= 1.3: # visualize GP grid for small D
-    #     figA, (axA) = pyplot.subplots(nrows=1, figsize=(9, 9))
-    #     axA.plot(etaGP[:,0],etaGP[:,1],'rx')
-    #     axA.plot(etaGP_trans[:,0],etaGP_trans[:,1],'bx')
-    #     axA.plot(etaS[0],etaS[1],'ko')
-    #     pyplot.show()
+     #plot gaussian points before and after trafo
+        #if .05<D and D <= 1.3: # visualize GP grid for small D
+            #figA, (axA) = pyplot.subplots(nrows=1, figsize=(9, 9))
+            #axA.plot(etaGP[:,0],etaGP[:,1],'rx')
+            #axA.plot(etaGP_trans[:,0],etaGP_trans[:,1],'bx')
+            #axA.plot(etaS[0,0],etaS[0,1],'ko')
+            #pyplot.show()
     
     return etaGP_trans,Jdet_trans
-
-def getAdaptiveGaussianPoints(elCoord,pCoord,GP_dict):
-    """
-    Adaptively determines the required number of gaussian points for accurate regular integration
-    and calculates their 2D local coordinates and integration weights.
-    Note: Normally a polynomial transformation of the coordinates in case of near singularity, 
-    should be performed here, but, since Telles transformation doesn't work propperly yet, 
-    transformation excluded. Fix required!
-    
-    [in]  elCoord     Real space coordinates of continous nodes on current element    
-    [in]  pCoord      Real space coordinates of current collocation/fieldpoint
-    [in]  GP_dict     Dictionary containing local coordinates and integration weights for all possible gauss integration orders
-    [out] weight      2D gauss integration weights for chosen integration order
-    [out] numGP_1D    Chosen 1D number of gaussian points
-    """
-
-    relDist,idxRmin = evalDecisionCriterion(elCoord,pCoord)
-    numGP_1D = numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance   
-    weight = GP_dict[numGP_1D]['weight']# get 2D local coordinates, weights and total number of gaussian points for adaptive numGP
-
-    return weight,numGP_1D
 
 ############ REGULAR AND SINGULAR NUMERICAL INTEGRATION (GAUSS) ###############
 
@@ -180,6 +308,7 @@ def integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDe
     [in]  shapeFunc         Continuous shape function evaluated at gaussian points
     [in]  intFunc           Discontinous interpolation function evaluated at gaussian points
     [in]  shapeFuncDeriv    Derivative of continuous shape function evaluated at gaussian points
+    
     [out] g_el              Single layer potential of gaussian points on current element
     [out] h_el              Double layer potential f gaussian points on current element
     [out] c_el              Integral free term of gaussian points on current element
@@ -213,7 +342,7 @@ def integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDe
         
     return g_el,h_el,c_el
 
-def integrationKernelLossy(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv):
+def integrationKernelLossy(conf,pCoord,elCoord,weightGP,D,Telles,isSingular,shapeFunc,intFunc,shapeFuncDeriv):
     """
     Evaluates the integration kernel functions (Green's fundamental solution and 
     its normal derivative) for the BEM element matrices when losses are taken into account.
@@ -247,7 +376,7 @@ def integrationKernelLossy(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeF
     # as well as the first derivative of the Laplace Kernel dG0 
     # w.r.t. the normal vector nx (do Rego Silva p. 10)
     rVec = GPcoord[:,0,:]-pCoord # source point - receiver point (collocation or field point)
-    r = np.linalg.norm(rVec,axis=1) # |x-y| 
+    r = np.linalg.norm(rVec,axis=1) # |x-y|
     drdnx = np.einsum("ij,ij->i",rVec/r[:,None],nxVec_unit)
     
     ### Acoustic part
@@ -255,16 +384,34 @@ def integrationKernelLossy(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeF
     G_a = 1./(4.*np.pi*r)*np.exp(ik_ar)
     dG_adnx = G_a*(ik_ar-1.)/r*drdnx
     
-    ### Thermal part
-    ik_hr = 1j*conf['k_h']*r
-    G_h = 1./(4.*np.pi*r)*np.exp(ik_hr)
-    dG_hdnx = G_h*(ik_hr-1.)/r*drdnx
-
-    ### Viscous part
-    ik_vr = 1j*conf['k_v']*r
-    G_v = 1./(4.*np.pi*r)*np.exp(ik_vr)
-    dG_vdnx = G_v*(ik_hr-1.)/r*drdnx
+    # Main idea : the effects of losses are local which means that the resulting matrices are sparse
+    # it's not necessary to compute integrals which are equal to 0
+    # For simple geometries, we first consider the effects of losses only on the element, i.e. when we have a singularity.
+    # When we're outside the element where the collocation point is we consider that regarding the huge complex thermal and
+    # viscous wavenumbers the integrals are equal to 0.
+    if (Telles and D<0.04) or isSingular:    
+        ### Thermal part
+        ik_hr = 1j*conf['k_h']*r
+        G_h = 1./(4.*np.pi*r)*np.exp(ik_hr)
+        dG_hdnx = G_h*(ik_hr-1.)/r*drdnx
     
+        ### Viscous part
+        ik_vr = 1j*conf['k_v']*r
+        G_v = 1./(4.*np.pi*r)*np.exp(ik_vr)
+        dG_vdnx = G_v*(ik_vr-1.)/r*drdnx
+        
+        # element matrices
+        g_el_h = G_h[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+        h_el_h = dG_hdnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+        g_el_v = G_v[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+        h_el_v = dG_vdnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+        
+    else:
+        g_el_h = 0.
+        h_el_h = 0.
+        g_el_v = 0.
+        h_el_v = 0.
+         
     ### for integral free term (independant of the consideration of losses)
     G0 = 1./(4.*np.pi*r)
     dG0dnx = -G0*drdnx/r
@@ -272,11 +419,7 @@ def integrationKernelLossy(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeF
     # element matrices
     g_el_a = G_a[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
     h_el_a = dG_adnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
-    g_el_h = G_h[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
-    h_el_h = dG_hdnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
-    g_el_v = G_v[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
-    h_el_v = dG_vdnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
-    
+
     # integral free term determined indirectly through quasi static case (Kaltenbacher p. 91)
     c_el = dG0dnx*Jdet*weightGP
         
@@ -301,11 +444,12 @@ def regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict):
     
     elindices = contMesh['elements'][el,:] # cont node ids of the current element
     elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+
     
     # get 2D polynomial transformed local coordinates, weights and total number of gaussian points (number depending on colloc source point distance)
-    weightGP,numGP_1D = getAdaptiveGaussianPoints(elCoord,pCoord,GP_dict)
-  
-    # get shape functions, interpolation functions and shape functions derivatives depending on adaptive GP number      
+    weightGP,numGP_1D,Telles,D,idxRmin = getAdaptiveGaussianPoints(elCoord,pCoord,GP_dict)
+    
+    # get shape functions, interpolation functions and shape functions derivatives depending on adaptive GP number
     shapeFunc,intFunc,shapeFuncDeriv = shapeInt_dict[numGP_1D].values()
     
     # element matrices and integral free term
@@ -313,15 +457,16 @@ def regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict):
     
     return np.sum(g_el,axis=0),np.sum(h_el,axis=0),-np.sum(c_el) # summation over all gaussian points
 
-def regularIntegrationLossy(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict):
+def regularIntegrationLossy(contMesh,conf,pCoord,el,isSingular,GP_dict,shapeInt_dict):
     """
-    Regular numerical integration, using adaptive gauss legendre quadrature,
+    (Near-Singular and) Regular numerical integration, using adaptive gauss legendre quadrature or Telles transformation,
     and final assembly of BEM element matrices when losses are considered.
     
     [in]  contMesh          Dictionary containing the continous geometrical mesh properties
     [in]  conf              Dictionary including all model configuration parameters  
     [in]  pCoord            Real space coordinates of current collocation/fieldpoint
     [in]  el                Index of current element  
+    [in]  isSingular        Boolean for the consideration or not of the singularity (necessary for integralKernelLossy)
     [in]  GP_dict           Dictionary containing all local 2D coordinates and 2D integration weights
     [in]  shapeInt_dict     Dictionary containing all evaluated shape function, interpolation function and shape function derivates 
     
@@ -336,15 +481,39 @@ def regularIntegrationLossy(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict):
     
     elindices = contMesh['elements'][el,:] # cont node ids of the current element
     elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+    elementType = getElementType(conf['elementShape'],conf['numPhysNodes'])
     
     # get 2D polynomial transformed local coordinates, weights and total number of gaussian points (number depending on colloc source point distance)
-    weightGP,numGP_1D = getAdaptiveGaussianPoints(elCoord,pCoord,GP_dict)
-  
-    # get shape functions, interpolation functions and shape functions derivatives depending on adaptive GP number      
-    shapeFunc,intFunc,shapeFuncDeriv = shapeInt_dict[numGP_1D].values()
+    weightGP,numGP_1D,Telles,D,idxRmin = getAdaptiveGaussianPoints(elCoord,pCoord,GP_dict)
     
+    Telles = False # Can be used in order to not consider Telles and to keep the original integration routine
+    # Could be useful when losses are considered and when the geometry presents particularities (very small gaps...)
+    
+    if Telles:
+        # Get Telles transformed points
+        etaGP = GP_dict[numGP_1D]['etaGP']
+        etaGP_trans, Jdet_trans = polynomTrafoGaussPoints(conf,etaGP,D,elementType,idxRmin,pCoord,elCoord)
+        
+        # Computed shape functions, their derivatives and interpolation functions at Telles transformed points
+        shapeFuncDeriv = get_dN(elementType, etaGP_trans)            
+        shapeFunc = get_N(elementType, etaGP_trans)
+        intFunc = get_Ndisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaGP_trans)
+    else:   
+        # get shape functions, interpolation functions and shape functions derivatives depending on adaptive GP number      
+        shapeFunc,intFunc,shapeFuncDeriv = shapeInt_dict[numGP_1D].values()
+   
     # element matrices and integral free term
-    g_el_a,h_el_a,g_el_h,h_el_h,g_el_v,h_el_v,c_el = integrationKernelLossy(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
+    g_el_a,h_el_a,g_el_h,h_el_h,g_el_v,h_el_v,c_el = integrationKernelLossy(conf,pCoord,elCoord,weightGP,D,Telles,isSingular,shapeFunc,intFunc,shapeFuncDeriv)
+    
+    # one more determinant if Telles is used     
+    if Telles:
+        g_el_a = g_el_a*Jdet_trans[:,None]
+        h_el_a = h_el_a*Jdet_trans[:,None]
+        g_el_h = g_el_h*Jdet_trans[:,None]
+        h_el_h = h_el_h*Jdet_trans[:,None]
+        g_el_v = g_el_v*Jdet_trans[:,None]
+        h_el_v = h_el_v*Jdet_trans[:,None]
+        c_el = c_el*Jdet_trans
     
     return np.sum(g_el_a,axis=0),np.sum(h_el_a,axis=0),np.sum(g_el_h,axis=0),np.sum(h_el_h,axis=0),np.sum(g_el_v,axis=0),np.sum(h_el_v,axis=0),-np.sum(c_el) # summation over all gaussian points
 
@@ -409,7 +578,7 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
 
     return np.sum(g_el,axis=0),np.sum(h_el,axis=0),-np.sum(c_el) # summation over all gaussian points
 
-def singularIntegrationLossy(contMesh,conf,cpCoord,el,DOF,singGP_dict):
+def singularIntegrationLossy(contMesh,conf,cpCoord,el,DOF,isSingular,singGP_dict):
     """
     Weakly singular numerical integration, using a polar transformation on triangles and 
     gauss legendre quadrature, and final assembly of BEM element matrices. 
@@ -419,6 +588,7 @@ def singularIntegrationLossy(contMesh,conf,cpCoord,el,DOF,singGP_dict):
     [in]  cpCoord           Real space coordinates of current collocation point
     [in]  el                Index of current element  
     [in]  DOF               The element's degree of free which represents the singularity
+    [in]  isSingular        Boolean for the consideration or not of the singularity (necessary for integralKernelLossy)
     [in]  singGP_dict       Dictionary containing the local 2D coordinates and 2D integration weights according to chosen singular integration order
     
     [out] g_el_a            Element single layer potential for acoustic part
@@ -449,6 +619,7 @@ def singularIntegrationLossy(contMesh,conf,cpCoord,el,DOF,singGP_dict):
     c_el = np.zeros((numGP_2D,),dtype=float)
     numTri = 4 # number triangles on (quadrilaterial) element
 
+
     for tri in range(numTri): # triangle loop
             
             etaTri,JdetTri = polarTrafoTriangle(etaCP_sing,etaGP,tri) # polar transformation on triangle elements  
@@ -467,7 +638,7 @@ def singularIntegrationLossy(contMesh,conf,cpCoord,el,DOF,singGP_dict):
             # interpolation function 
             intFunc = get_Ndisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaTri)
             
-            g_el_a_Tri,h_el_a_Tri,g_el_h_Tri,h_el_h_Tri,g_el_v_Tri,h_el_v_Tri,c_el_Tri = integrationKernelLossy(conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
+            g_el_a_Tri,h_el_a_Tri,g_el_h_Tri,h_el_h_Tri,g_el_v_Tri,h_el_v_Tri,c_el_Tri = integrationKernelLossy(conf,cpCoord,elCoord,weightGP,0,False,isSingular,shapeFunc,intFunc,shapeFuncDeriv)
 
             # element matrices for acoustic, thermal and viscous part
             g_el_a += g_el_a_Tri*JdetTri[:,None]
@@ -631,11 +802,11 @@ def matrixAssemblyLossy(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,
             # ... choose then the relevant integration technique (tbd: near singularity treatment)
             if isSingular:
                 # singular integration via polar coordinate transformation with fix GP number
-                g_el_a,h_el_a,g_el_h,h_el_h,g_el_v,h_el_v,c_el = singularIntegrationLossy(contMesh,conf,pCoord,el,DOF,GP_dict[singNumGP_1D])
+                g_el_a,h_el_a,g_el_h,h_el_h,g_el_v,h_el_v,c_el = singularIntegrationLossy(contMesh,conf,pCoord,el,DOF,isSingular,GP_dict[singNumGP_1D])
                 countSing += 1
             else:
                 # regular Gauss integration with adaptive GP number
-                g_el_a,h_el_a,g_el_h,h_el_h,g_el_v,h_el_v,c_el = regularIntegrationLossy(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict)
+                g_el_a,h_el_a,g_el_h,h_el_h,g_el_v,h_el_v,c_el = regularIntegrationLossy(contMesh,conf,pCoord,el,isSingular,GP_dict,shapeInt_dict)
                 countReg += 1
             
             # fill matrices with element vectors
