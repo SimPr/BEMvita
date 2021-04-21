@@ -26,7 +26,7 @@ def BEM3D():
     from auxiliaryFunctions import transformIntoSameOrigin, createSphericalFieldPointLine, getTaggedBoundaryIndices, getCartesianBoundaryIndices, samplePolarCoords
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
-    from analytic import pulsatingSphereRadiation, pulsatingSphereSurf_abs
+    from analytic import pulsatingSphereRadiation, pulsatingSphereSurf_abs, SphereFirstOrder
     from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, coordPlotFP, valuePlotFP, triSurf3DPlotFP,plot2ComplexMatrices
     from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
     from errorMeasures import boundaryError
@@ -44,7 +44,7 @@ def BEM3D():
     plotMesh = False
     plotResults, constPlane = True, 2 # constant coordinate for 2D plots of 3D model
     IntSing = False #Singular intergation 
-    plotMatrices,absOn = True, False
+    plotMatrices,absOn = False, False
   
     # load frequency independend configuration data
     conf = configSphere()
@@ -263,6 +263,8 @@ def BEM3D():
 ##### PROCESSING: ANALYTIC VALIDATION #########################################
     
     if evaluateAnalytic:  
+        
+        numFP, FPcoord = createSphericalFieldPointLine(conf,constPlane,0.05*conf['radius'])
     
         # get unique coordinate and according index for analytic validation
         theta,radii,numAnPts = samplePolarCoords(conf,0.05*conf['radius'])
@@ -277,11 +279,13 @@ def BEM3D():
        
             # load frequency dependend material and model properties
             freqDependConfig(conf,f)
-            
-            # calculate analytic acoustic sound pressure
-            p_analytic = pulsatingSphereRadiation(conf,theta,radii,numAnPts,4)
-            #p_analytic = pulsatingSphereSurf_abs(conf)
-            
+            if answer == "n": 
+                # calculate analytic acoustic sound pressure
+                p_analytic = pulsatingSphereRadiation(conf,theta,radii,numAnPts,4)
+                #p_analytic, v_r, v_theta, v_rA, v_thetaA, v_rV, v_thetaV = SphereFirstOrder(elCoord,conf,numAnPts,radii,theta,False)
+                #p_analytic = pulsatingSphereSurf_abs(conf)
+            elif answer == "y":
+                p_analytic, v_r, v_rA, v_rV = SphereFirstOrder(FPcoord,conf,numAnPts,radii,theta,True)
             # save results
             try: p_analytic_array[:,f] = p_analytic[:,0]
             except IndexError: p_analytic_array[:,f] = p_analytic
@@ -294,7 +298,7 @@ def BEM3D():
    
     if evaluateError:
         
-        eps, epsRel = boundaryError(p_analytic_array,p_fp_array,2)
+        eps, epsRel = boundaryError(p_analytic_array,p_array,2)
         #eps, epsRel = boundaryError(p_analytic_array,p_array[evalIdx,:],2)
         #eps, epsRel = boundaryError(p_analytic_array,np.mean(np.absolute(p_array), axis=0)[None,:],2)
         
