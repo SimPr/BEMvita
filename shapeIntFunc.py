@@ -475,8 +475,8 @@ def calcTvec(J):
 
     tVec1 = J[:,0,:] # tangential vectors in etaX direction
     tVec2 = J[:,1,:] # tangential vectors in etaY direction
-    tVec1_norm = np.linalg.norm(tVec1,axis=1)
-    tVec2_norm = np.linalg.norm(tVec2,axis=1)
+    tVec1_norm = np.sqrt(np.einsum('ij,ij->i',tVec1,tVec1)) #np.linalg.norm(tVec1,axis=1)
+    tVec2_norm = np.sqrt(np.einsum('ij,ij->i',tVec2,tVec2)) #np.linalg.norm(tVec2,axis=1)
     tVec1_unit = tVec1/tVec1_norm[:,None]
     tVec2_unit = tVec2/tVec2_norm[:,None]
     

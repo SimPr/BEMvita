@@ -74,7 +74,7 @@ def readMesh(file,intExt):
         
         nVecCont_unit, __ = calcNvecJdet(J,intExt)
         
-        tVec1Cont_unit,tVec2Cont_unit = calcTvec(J)
+        tVec1Cont_unit, tVec2Cont_unit = calcTvec(J)
 
         # assemble
         elnodalnormals[:, :, el] = nVecCont_unit
