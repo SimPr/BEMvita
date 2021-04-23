@@ -9,6 +9,7 @@ Created on Fri Apr 16 17:14:30 2021
 import numpy as np
 from shapeIntFunc import get_dN, get_dNdisc, get_dNdisc_globCoord, get_dNdisc_tang
 from localCoordinates import evalDiscLocCoord
+from numba import njit
 
 def DT1_DT2_matrices(conf,contMesh,discMesh):
     """
@@ -80,6 +81,7 @@ def get_globalvectors(discMesh):
     
     return nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z
 
+@njit
 def unity_vector(n):
     """
     Create the unity vector (i.e. all of its components are equal to 1)
@@ -93,6 +95,7 @@ def unity_vector(n):
     
     return unity
 
+@njit
 def corresponding_matrix(vec):
     """
     Create the diagonal matrix corresponding to the given vector
@@ -106,6 +109,7 @@ def corresponding_matrix(vec):
     
     return D_vec
 
+@njit
 def transGlobtoLoc(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,vecx,vecy,vecz):
     """
     Transform a vector from the global to the local coordinate systems
@@ -134,6 +138,7 @@ def transGlobtoLoc(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,vecx,vecy,vecz):
     
     return vecn,vect1,vect2
 
+@njit
 def transLoctoGlob(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,vecn,vect1,vect2):
     """
     Transform a vector from the local to the global coordinate systems
