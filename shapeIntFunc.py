@@ -416,6 +416,23 @@ def JacobianMatrix(shapeFuncDeriv,elCoord):
     return J
 
 @njit
+def norm_jit(vec):
+    """
+    Calculate the norm of arrays. Necessary in order to use njit.
+    Adapted from : https://github.com/numba/numba/issues/2558
+
+    [in]    vec             Vector
+    
+    [out]   res             Norm of the vector
+
+    """
+    res = np.zeros(vec.shape[0])
+    for i in range(vec.shape[0]):
+        nrm = np.linalg.norm(vec[i, :])
+        res[i] = nrm
+    return res
+
+@njit
 def JacobianMatrix3D(J,numPhysNodes):
     """
     Calculate the 3D Jacobian matrix.
@@ -440,7 +457,7 @@ def JacobianMatrix3D(J,numPhysNodes):
         
     return J_3D
 
-   
+@njit
 def calcNvecJdet(J,intExt):
     """
     Calculate the unit normal vectors and the Jacobi determinant
@@ -457,11 +474,16 @@ def calcNvecJdet(J,intExt):
     tVec1 = J[:,0,:] # tangential vectors
     tVec2 = J[:,1,:]
     nVec = np.cross(tVec1,tVec2) # normal vector
-    Jdet = np.sqrt(np.einsum('ij,ij->i',nVec,nVec)) # jacobian determinante -> Faster implementation. See : https://stackoverflow.com/questions/20168596/linalg-norm-not-taking-axis-argument
-    nVec_unit = nVec/Jdet[:,None]*intExt # unit normal vector
+    Jdet = norm_jit(nVec) #3rd implementation adapted to njit
+    nVec_unit = nVec/np.expand_dims(Jdet,1)*intExt # unit normal vector Jdet[:,None]
     
+    # Recap of some methods used
+    # Jdet = np.linalg.norm(nVec.T,axis=0) 1st implementation
+    # Jdet = np.sqrt(np.einsum('ij,ij->i',nVec,nVec)) # 2nd implementaiton jacobian determinante -> Faster implementation. See : https://stackoverflow.com/questions/20168596/linalg-norm-not-taking-axis-argument
+
     return nVec_unit,Jdet
 
+@njit
 def calcTvec(J):
     """
     Calculate the unit tangential vectors for the isoparametric mapping.
@@ -475,10 +497,10 @@ def calcTvec(J):
 
     tVec1 = J[:,0,:] # tangential vectors in etaX direction
     tVec2 = J[:,1,:] # tangential vectors in etaY direction
-    tVec1_norm = np.sqrt(np.einsum('ij,ij->i',tVec1,tVec1)) #np.linalg.norm(tVec1,axis=1)
-    tVec2_norm = np.sqrt(np.einsum('ij,ij->i',tVec2,tVec2)) #np.linalg.norm(tVec2,axis=1)
-    tVec1_unit = tVec1/tVec1_norm[:,None]
-    tVec2_unit = tVec2/tVec2_norm[:,None]
+    tVec1_norm = norm_jit(tVec1) # np.sqrt(np.einsum('ij,ij->i',tVec1,tVec1)) #np.linalg.norm(tVec1,axis=1)
+    tVec2_norm = norm_jit(tVec2) # np.sqrt(np.einsum('ij,ij->i',tVec2,tVec2)) #np.linalg.norm(tVec2,axis=1)
+    tVec1_unit = tVec1/np.expand_dims(tVec1_norm,1)
+    tVec2_unit = tVec2/np.expand_dims(tVec2_norm,1)
     
     return tVec1_unit,tVec2_unit
 
