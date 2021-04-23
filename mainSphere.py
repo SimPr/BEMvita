@@ -58,7 +58,6 @@ def BEM3D():
     # get indices for boundary conditions
     veloIdx,admIdx = getCartesianBoundaryIndices(conf['locationVeloBC'],conf['locationAdmBC'],discMesh['nodes'])
     #veloIdx,admIdx = getTaggedBoundaryIndices(conf['tagNameVeloBC'],conf['tagNameAdmBC'],discMesh)
-    
 ##### PROCESSING: BOUNDARY SOLUTION ###########################################
     #with loss or without loss
     answer = input("with loss y or n: ")
@@ -94,7 +93,7 @@ def BEM3D():
             b = np.matmul(G,vs) # multiplication (otherwise elementwise)
             A = H - np.matmul(G,Y)
             p = np.linalg.solve(A,b)
-        
+            print(p)
             # save results
             p_array[:,f] = p[:,0]
         
@@ -145,7 +144,7 @@ def BEM3D():
             vs_t1 = vs*T1[:,[2]]
             vs_t2 = vs*T2[:,[2]]
             vs_n = vs*N[:,[2]]
-            Y = np.diag(Y[0]) # diagonal matrix for admittance
+            Y = np.diag(Y) # diagonal matrix for admittance
             
             ###Matrix assembly 
             # A constant multiplication
@@ -184,12 +183,13 @@ def BEM3D():
             A = np.row_stack((A1,A2,A3,A4))
             B = np.row_stack((vs_n,np.zeros((discMesh['numNodes'],1),dtype=float),vs_t1,vs_t2))
             p = np.linalg.solve(A,B)
-        
+            
+            print(p)
             # save results
-            p_array[:,f] = p[discMesh['numNodes'],0]
-            v_vx = p[discMesh['numNodes']+1:2*discMesh['numNodes'],0]
-            v_vy = p[2*discMesh['numNodes']+1:3*discMesh['numNodes'],0]
-            v_vz = p[3*discMesh['numNodes']+1:4*discMesh['numNodes'],0]
+            p_array[:,f] = p[0:discMesh['numNodes'],0]
+            v_vx = p[discMesh['numNodes']:2*discMesh['numNodes'],0]
+            v_vy = p[2*discMesh['numNodes']:3*discMesh['numNodes'],0]
+            v_vz = p[3*discMesh['numNodes']:4*discMesh['numNodes'],0]
 
        
 ##### PROCESSING: FIELD POINT EVALUATION ###################################### 
@@ -222,7 +222,7 @@ def BEM3D():
         
             # load frequency dependend material and model properties
             freqDependConfig(conf,f)
-            if answer == "n":         
+            if answer == 'n':         
                 # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
                 g,h,c0,DT1,DT2 = matrixAssembly(conf['k'],conf,discMesh,contMesh,numFP,FPcoord,False,False)
                     
@@ -237,19 +237,44 @@ def BEM3D():
                 except IndexError: p_fp_array[:,f] = p_fp
             
                 print("Calculation of acoustic pressure at field points for "+ str(conf['freqList'][f])+" Hz successful!")
-            elif answer == "y":
+            elif answer == 'y':
                 # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
-                B_a,A_a,c0_a,DT1,DT2 = matrixAssembly(conf['k_a'],conf,discMesh,contMesh,numFP,FPcoord,False,False)
-                #A_h,B_h,c0_h,DT1,DT2 = matrixAssembly(conf['k_h'],conf,discMesh,contMesh,numFP,FPcoord,False,False) 
-                #A_v,B_v,c0_v,DT1,DT2 = matrixAssembly(conf['k_v'],conf,discMesh,contMesh,numFP,FPcoord,False,True)
+                B_aFP,A_aFP,c0_aFP,DT1,DT2 = matrixAssembly(conf['k_a'],conf,discMesh,contMesh,numFP,FPcoord,False,False)
+                #B_vFP,A_vFP,c0_vFP,DT1,DT2 = matrixAssembly(conf['k_v'],conf,discMesh,contMesh,numFP,FPcoord,False,False)
+                #B_hFP,A_hFP,c0_hFP,DT1,DT2 = matrixAssembly(conf['k_h'],conf,discMesh,contMesh,numFP,FPcoord,False,False)
+        
+                #For fieldpoint evaluation
+                BAv = np.linalg.inv(B_v)*A_v
+                BAa = np.linalg.inv(B_a)*A_a
+                BAh = np.linalg.inv(B_h)*A_h
+                dvxdn = BAv*v_vx
+                dvydn = BAv*v_vy
+                dvzdn = BAv*v_vz
+                
+                #Thermal pressure and acoustic velocity on the boundary
+                pas = p_array[:,f][:,None]
+                phs =(-pas)*c2
+                va=(BAa)*pas
+                vh=(BAh)*phs
+                
+                #Local components of the viscous velocity on the boundary
+                v_n = N[:,[0]]*v_vx + N[:,[1]]*v_vy + N[:,[2]]*v_vz
+                v_t1= T1[:,[0]]*v_vx + T1[:,[1]]*v_vy + T1[:,[2]]*v_vz
+                v_t2= T2[:,[0]]*v_vx + T2[:,[1]]*v_vy + T2[:,[2]]*v_vz
+                vt_sum = np.sqrt(v_t1**2 + v_t2**2)
                 
                 # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
-                #print(np.shape(np.matmul(A_a,Y)))
-                #print(np.shape(np.matmul(B_a,p_array[:,f][:,None])))
-                #print(np.shape(np.matmul(A_a,vs)))
-                p_fp = np.matmul(B_a,vs)+np.matmul(A_a,p_array[:,f][:,None])
-                if np.all(np.abs(c0_a) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
-                    p_fp = p_fp/c0_a.T 
+                p_fp = np.matmul(A_aFP,pas)+ np.matmul(B_aFP,vs)
+                #p_hfp = np.matmul(A,phs)- np.matmul(B,vh)
+                #vxFP =A*v_vx- np.matmul(B,dvxdn)
+                #vyFP =A*v_vy- np.matmul(B,dvydn)
+                #vzFP =A*v_vz- np.matmul(B,dvzdn)
+                if np.all(np.abs(c0_aFP) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
+                    p_fp = p_fp/c0_aFP.T 
+                    #p_hfp = p_hfp/c0.T 
+                    #vxFP = vxFP/c0.T
+                    #vyFP = vyFP/c0.T
+                    #vzFP = vzFP/c0.T
                 else: print("Due to some points in complementary domain no division by c0!")
             
                 # save results
@@ -285,7 +310,7 @@ def BEM3D():
                 #p_analytic, v_r, v_theta, v_rA, v_thetaA, v_rV, v_thetaV = SphereFirstOrder(elCoord,conf,numAnPts,radii,theta,False)
                 #p_analytic = pulsatingSphereSurf_abs(conf)
             elif answer == "y":
-                p_analytic, v_r, v_rA, v_rV = SphereFirstOrder(FPcoord,conf,numAnPts,radii,theta,True)
+                p_analytic, v_r = SphereFirstOrder(FPcoord,conf,numAnPts,radii,theta,True)
             # save results
             try: p_analytic_array[:,f] = p_analytic[:,0]
             except IndexError: p_analytic_array[:,f] = p_analytic
@@ -298,7 +323,7 @@ def BEM3D():
    
     if evaluateError:
         
-        eps, epsRel = boundaryError(p_analytic_array,p_array,2)
+        eps, epsRel = boundaryError(p_analytic_array,p_fp_array,2)
         #eps, epsRel = boundaryError(p_analytic_array,p_array[evalIdx,:],2)
         #eps, epsRel = boundaryError(p_analytic_array,np.mean(np.absolute(p_array), axis=0)[None,:],2)
         
