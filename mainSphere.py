@@ -29,7 +29,7 @@ def BEM3D():
 ##### PREPROCESSING ###########################################################
     
     # main options (rest in configurationData.py)
-    Lossy = False
+    Lossy = True
     integrateSingular = True
     evaluateFieldPoints, fpGeometry = False , '....stl' # optionally use additional mesh file as field points
     exportResults, saveResults, exportName = False, True, 'testSphere'
@@ -38,7 +38,6 @@ def BEM3D():
     plotMesh = True
     plotResults = False
     plotSurface = True
-    plotSurface2 = False
   
     # package / function imports
     from configFunctions import materialProp, freqDependConfig, configSphere
@@ -123,16 +122,16 @@ def BEM3D():
             tau_h = conf['tau_h']
             
             # tangential matrices
-            DT1,DT2 = DT1_DT2_matrices(conf, contMesh, discMesh)
+            DT1, DT2 = DT1_DT2_matrices(conf, contMesh, discMesh)
                         
             # equation about the divergence
-            div_pa = np.zeros(np.shape(G_a)) # the acoustic pressure is not present in the divergence equation
+            div_pa = np.zeros(np.shape(G_a),dtype = complex) # the acoustic pressure is not present in the divergence equation
             div_vx = (nx*unity).T*G_vinvH_v + (t1x*unity).T*DT1 + (t2x*unity).T*DT2
             div_vy = (ny*unity).T*G_vinvH_v + (t1y*unity).T*DT1 + (t2y*unity).T*DT2
             div_vz = (nz*unity).T*G_vinvH_v + (t1z*unity).T*DT1 + (t2z*unity).T*DT2
 
             div_eq = np.hstack((div_pa,div_vx,div_vy,div_vz))
-            
+
             # no slip condition in t1 direction
             vboundt1_pa = (phi_a - tau_a/tau_h*phi_h)*DT1
             vboundt1_vx = Diag_t1x
@@ -140,7 +139,7 @@ def BEM3D():
             vboundt1_vz = Diag_t1z
             
             vboundt1 = np.hstack((vboundt1_pa,vboundt1_vx,vboundt1_vy,vboundt1_vz))
-            
+
             # no slip condition in t2 direction
             vboundt2_pa = (phi_a - tau_a/tau_h*phi_h)*DT2
             vboundt2_vx = Diag_t2x
@@ -159,13 +158,14 @@ def BEM3D():
             
             # Final matrix
             A = np.vstack((div_eq,vboundt1,vboundt2,vboundn))
-            
+        
             # Boundary Condition
             vz = 10**(-2)*np.ones(np.shape(G_a)[0]) # sphere oscillating as a whole along z axis
-            vecn, vect1, vect2 = transGlobtoLoc(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,0,0,vz) # corresponding vectors in local system
-            div_bound = np.zeros(np.shape(G_a)[0])
+            vecn_bound, vect1_bound, vect2_bound = transGlobtoLoc(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,0,0,vz) # corresponding vectors in local system
+            div_bound = np.zeros(np.shape(G_a)[0], dtype = float)
+
+            b = np.vstack((div_bound[:,None],vect1_bound[:,None],vect2_bound[:,None],vecn_bound[:,None]))
             
-            b = np.vstack((div_bound[:,None],vect1[:,None],vect2[:,None],vecn[:,None]))
             sol = np.linalg.solve(A,b)
 
         else:
@@ -205,7 +205,7 @@ def BEM3D():
         
         # computation of theta with the help of cartesian coordinates
         theta = np.arccos(nodes[:,2]/np.sqrt(nodes[:,0]**2+nodes[:,1]**2+nodes[:,2]**2))*180/np.pi
-        
+
         # extract acoustic pressure and global viscous velocity
         p_a = np.squeeze(sol[0:size,:],axis=1)
         v_x = np.squeeze(sol[size:size*2,:],axis=1)
@@ -214,7 +214,7 @@ def BEM3D():
         
         # computation of the local viscous vectors
         vecn, vect1, vect2 = transGlobtoLoc(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,v_x,v_y,v_z)
-       
+
         # plot of acoustic pressure
         plt.figure(0)
         plt.scatter(theta,np.real(p_a))
@@ -223,33 +223,18 @@ def BEM3D():
         
         # plot of tangential viscous velocity
         plt.figure(1)
-        plt.scatter(theta,np.linalg.norm(vect1[:,None]+vect2[:,None],axis=1))
+        plt.scatter(theta,np.real(vect1))
         plt.xlabel('Angle, deg.')
         plt.ylabel('Tangential viscous velocity, m/s')
-        
+
+    
         # plot of normal viscous velocity
         plt.figure(2)
         plt.scatter(theta,np.linalg.norm(vecn[:,None],axis=1))
         plt.xlabel('Angle, deg.')
         plt.ylabel('Normal viscous velocity, m/s')
+        
 
-        
-    # if plotSurface2:
-    #     p_a = np.squeeze(sol[0:216,:],axis=1)
-    #     theta = np.arange(0,180,10)
-    #     numFP = len(theta)
-    #     p_fp_array = np.zeros((numFP,1),dtype=complex)
-    #     x = 1*np.cos(theta)
-    #     y = 1*np.sin(theta)
-    #     z = np.zeros((np.shape(theta)[0],))
-    #     FPcoord = np.hstack((x[:,None],y[:,None],z[:,None]))
-    #     freqDependConfig(conf,f,Lossy)
-    #     g_a,h_a,g_h,h_h,g_v,h_v,c0 = matrixAssemblyLossy(conf,discMesh,contMesh,numFP,FPcoord,True)
-    #     p_fp = np.matmul(np.matmul(g_a,np.matmul(G_ainv,H_a))-h_a,p_a[:,None]) #np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p_array[:,f][:,None])
-    #     p_fp = p_fp/c0.T 
-    #     p_fp_array[:,0] = p_fp[:,0]
-        
-    #     return theta,p_fp[:,0],p_fp_array
         
     if evaluateFieldPoints: 
            
@@ -259,7 +244,7 @@ def BEM3D():
         #numFP, FPcoord = 4,np.array([0+0.01,0+0.01,0+0.01,1-0.01,0+0.01,0+0.01,2-0.01,0+0.01,0+0.01,3.4-0.01,0+0.01,0+0.01]).reshape(-1,3)
         
         # sampled spherical line/grid
-        #numFP, FPcoord = createSphericalFieldPoints(conf,0.05*conf['radius'])
+        numFP, FPcoord = createSphericalFieldPoints(conf,0.05*conf['radius'])
         
         # use nodes of continous mesh or it prior calculated center nodes as field points
         #numFP, FPcoord = contMesh['numNodes'], contMesh['nodes'] # use continous element nodes as fieldpoints to visualize boundary solution
@@ -318,8 +303,8 @@ def BEM3D():
             freqDependConfig(conf,f,Lossy)
             
             # calculate analytic acoustic sound pressure
-            #p_analytic = pulsatingSphereRadiation(conf,theta,radii,numAnPts,4)
-            p_analytic = pulsatingSphereSurf_abs(conf)
+            p_analytic = pulsatingSphereRadiation(conf,theta,radii,numAnPts,4)
+            #p_analytic = pulsatingSphereSurf_abs(conf)
             
             # save results
             try: p_analytic_array[:,f] = p_analytic[:,0]
@@ -333,8 +318,8 @@ def BEM3D():
    
     if evaluateError:
         
-        #eps, epsRel = discreteErrorNorm(p_analytic_array,p_fp_array,conf['errorNorm']) # compare fieldpoint and analytic solution (e.g. sphere radiation on line)
-        eps, epsRel = discreteErrorNorm(p_analytic_array,p_array[0,:],conf['errorNorm']) # compare boundary and analytic solution (e.g. unique coords on duct side)
+        eps, epsRel = discreteErrorNorm(p_analytic_array,p_fp_array,conf['errorNorm']) # compare fieldpoint and analytic solution (e.g. sphere radiation on line)
+        #eps, epsRel = discreteErrorNorm(p_analytic_array,p_array[0,:],conf['errorNorm']) # compare boundary and analytic solution (e.g. unique coords on duct side)
         #eps, epsRel = discreteErrorNorm(p_analytic_array,np.mean(np.absolute(p_array), axis=0)[None,:],conf['errorNorm']) # compare mean value of boundary solution to analytical solution (e.g. surface pressure on sphere)
         
         print("Absolute and relative L2 error: "+ str(eps)+", "+str(epsRel)) 
@@ -346,7 +331,7 @@ def BEM3D():
     if plotMesh:
     
         contMeshPlot(contMesh,conf['elementShape'],True,False,False,True,70,0.25) # inputs: nodeNumOn,centerPteNumOn,NormOn
-        discMeshPlot(contMesh,discMesh,conf['elementShape'],False,True,True,70,0.5) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
+        discMeshPlot(contMesh,discMesh,conf['elementShape'],False,True,True,True,70,0.5) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
 
     if plotResults:
     
@@ -355,8 +340,8 @@ def BEM3D():
         #p_fp_array = -np.conjugate(p_fp_array)
         
         # plotting calls   
-        coordPlotFP(conf,FPcoord.T,conf['constCoord'])
-        #valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'])
+        #coordPlotFP(conf,FPcoord.T,conf['constCoord'])
+        valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'])
         #triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.real,conf['constCoord'],-45)
         #singleValueFreqPlot(conf['freqList'][:,None],np.mean(np.absolute(p_array), axis=0)[:,None],p_analytic_array.T)
         
@@ -384,7 +369,7 @@ def BEM3D():
 if __name__ == "__main__": # root process to call from terminal with arguments 
     import sys
     #import cProfile
-    BEM3D()
+   # BEM3D()
     #testcase = sys.argv[1] # if testcase should be given to BEM3D() as argument
     #BEM3D(testcase)
     #cProfile.run("BEM3D()",filename='BEMpyStats.prof') # to profile speed of code (visualize with conda snakeviz or pip tuna)

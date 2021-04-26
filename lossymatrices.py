@@ -41,12 +41,12 @@ def DT1_DT2_matrices(conf,contMesh,discMesh):
         elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
         
         # get tangential vectors for the considered element
-        intFuncDeriv_glob,J3D = get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc,intFuncDeriv)
-        intFuncDeriv_tang = get_dNdisc_tang(intFuncDeriv_glob,J3D,etaDisc,numPhysNodes)
+        intFuncDeriv_glob,J3D = get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,intFuncDeriv)
+        intFuncDeriv_tang = get_dNdisc_tang(intFuncDeriv_glob,J3D,numPhysNodes)
         
         # store them in the global matrices
-        DT1_matrix[numPhysNodes*el:numPhysNodes*(el+1),numPhysNodes*el:numPhysNodes*(el+1)] = intFuncDeriv_tang [:,0,:]
-        DT2_matrix[numPhysNodes*el:numPhysNodes*(el+1),numPhysNodes*el:numPhysNodes*(el+1)] = intFuncDeriv_tang [:,1,:]
+        DT1_matrix[numPhysNodes*el:numPhysNodes*(el+1),numPhysNodes*el:numPhysNodes*(el+1)] = intFuncDeriv_tang[:,0,:]
+        DT2_matrix[numPhysNodes*el:numPhysNodes*(el+1),numPhysNodes*el:numPhysNodes*(el+1)] = intFuncDeriv_tang[:,1,:]
     
     return DT1_matrix,DT2_matrix
 

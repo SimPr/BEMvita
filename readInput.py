@@ -136,7 +136,7 @@ def discMeshConversion(contMesh,conf):
         elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
         
         elements[el,:] = range(numNodPerEl*el,numNodPerEl*(el+1)) # new sortet node ids for disc mesh
-        nodeTags[elements[el,:].astype(int)] = contMesh['elementTags'][el] # tag according to physical group element belongs to
+#        nodeTags[elements[el,:].astype(int)] = contMesh['elementTags'][el] # tag according to physical group element belongs to
         
         # Get mapped local coordinate system in discontinous nodes
         discCoord = np.matmul(shapeFunc,elCoord) # discontinous nodal coordinates of the mapped element 4x1x9 x 9x3 = 4x1x3

@@ -389,28 +389,29 @@ def integrationKernelLossy(conf,pCoord,elCoord,weightGP,D,Telles,isSingular,shap
     # For simple geometries, we first consider the effects of losses only on the element, i.e. when we have a singularity.
     # When we're outside the element where the collocation point is we consider that regarding the huge complex thermal and
     # viscous wavenumbers the integrals are equal to 0.
-    if (Telles and D<0.04) or isSingular:    
-        ### Thermal part
-        ik_hr = 1j*conf['k_h']*r
-        G_h = 1./(4.*np.pi*r)*np.exp(ik_hr)
-        dG_hdnx = G_h*(ik_hr-1.)/r*drdnx
+    #if (D<0.04) or isSingular:    
+        
+    ### Thermal part
+    ik_hr = 1j*conf['k_h']*r
+    G_h = 1./(4.*np.pi*r)*np.exp(ik_hr)
+    dG_hdnx = G_h*(ik_hr-1.)/r*drdnx
+
+    ### Viscous part
+    ik_vr = 1j*conf['k_v']*r
+    G_v = 1./(4.*np.pi*r)*np.exp(ik_vr)
+    dG_vdnx = G_v*(ik_vr-1.)/r*drdnx
     
-        ### Viscous part
-        ik_vr = 1j*conf['k_v']*r
-        G_v = 1./(4.*np.pi*r)*np.exp(ik_vr)
-        dG_vdnx = G_v*(ik_vr-1.)/r*drdnx
+    # element matrices
+    g_el_h = G_h[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+    h_el_h = dG_hdnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+    g_el_v = G_v[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+    h_el_v = dG_vdnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
         
-        # element matrices
-        g_el_h = G_h[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
-        h_el_h = dG_hdnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
-        g_el_v = G_v[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
-        h_el_v = dG_vdnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
-        
-    else:
-        g_el_h = 0.
-        h_el_h = 0.
-        g_el_v = 0.
-        h_el_v = 0.
+    # else:
+    #     g_el_h = 0.
+    #     h_el_h = 0.
+    #     g_el_v = 0.
+    #     h_el_v = 0.
          
     ### for integral free term (independant of the consideration of losses)
     G0 = 1./(4.*np.pi*r)
