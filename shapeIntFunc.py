@@ -301,7 +301,7 @@ def get_dNdisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
     return dNdisc.T
 
 
-def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc,intFuncDeriv):
+def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,intFuncDeriv):
     """
     get the derivatives of the interpolation functions with respect to the global coordinates
     for a given element.
@@ -309,7 +309,6 @@ def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc,intFuncDeriv):
     [in]    conf               Configuration dictionary including properties for discontinous physics approximation
     [in]    shapeFuncDeriv     Derivative of shape functions evaluated here at the discontinuous nodes
     [in]    elCoord            Global nodal coordinates of the continuous element
-    [in]    etaDisc            Coordinates of the discontinuous nodes
     [in]    intFuncDeriv       Derivatives of the interpolation functions evaluated at the discontinuous nodes
     
     [out]   intFuncDeriv_glob  Derivative of the interpolation functions wrt global coordinates
@@ -320,7 +319,7 @@ def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc,intFuncDeriv):
        
     # jacobian matrices in 2D and 3D and inverse
     J = JacobianMatrix(shapeFuncDeriv,elCoord)
-    J3D = JacobianMatrix3D(J,conf['numPhysNodes'])
+    J3D = JacobianMatrix3D(J,conf['numPhysNodes'],conf['intExt'])
     J3D_inv = np.linalg.inv(J3D)
     
     # derivative of interpolation functions w.r.t. global coordinates at discontinuous nodes
@@ -328,35 +327,40 @@ def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,etaDisc,intFuncDeriv):
         
     return intFuncDeriv_glob,J3D
 
-@njit
-def get_dNdisc_tang(intFuncDeriv_glob,J3D,etaDisc,numPhysNodes):
+#@njit
+def get_dNdisc_tang(intFuncDeriv_glob,J3D,numPhysNodes):
     """
     get the tangential derivatives of the interpolation functions
     for a given element.
     
     [in]    intFuncDeriv_glob  Derivative of interpolation functions with respect to global coordinates
     [in]    J3D                3D jacobian matrix
-    [in]    etaDisc            Discontinuous coordiantes
     [in]    numPhysNodes       Number of discontinuous nodes inside one element
     
     [out]   intFuncDeriv_tang  Derivative of the interpolation functions wrt global coordinates
     """
     
-    intFuncDeriv_tang = np.zeros((numPhysNodes,2,numPhysNodes),np.float64)
+    intFuncDeriv_tang = np.zeros((numPhysNodes,2,numPhysNodes),dtype=float)
     
     # store tangential vector in both directions
     J3D_t1 = J3D[:,0,:]
     J3D_t2 = J3D[:,1,:]
+    
+    # norm the tangential vector
+    norm_t1 = np.linalg.norm(J3D_t1,axis=1)
+    J3D_t1_norm = J3D_t1/norm_t1[:,None]
+    norm_t2 = np.linalg.norm(J3D_t2,axis=1)
+    J3D_t2_norm = J3D_t2/norm_t2[:,None]
 
     # get the tangential vectors    
-    J_t1 = np.sum(np.expand_dims(J3D_t1,2)*intFuncDeriv_glob,axis=1)
-    J_t2 = np.sum(np.expand_dims(J3D_t2,2)*intFuncDeriv_glob,axis=1)
+    J_t1 = np.matmul(J3D_t1_norm[:,None],intFuncDeriv_glob)
+    J_t2 = np.matmul(J3D_t2_norm[:,None],intFuncDeriv_glob)
     
 #   J_t1 = np.sum(J3D_t1[:,:,None]*dNdisc_globCoord,axis=1) add an axis with None non compatible with numba
 #   J_t2 = np.sum(J3D_t2[:,:,None]*dNdisc_globCoord,axis=1)
     
-    intFuncDeriv_tang[:,0,:] = J_t1
-    intFuncDeriv_tang[:,1,:] = J_t2
+    intFuncDeriv_tang[:,0,:] = J_t1[:,0,:]
+    intFuncDeriv_tang[:,1,:] = J_t2[:,0,:]
     
     return intFuncDeriv_tang
 
@@ -433,7 +437,7 @@ def norm_jit(vec):
     return res
 
 @njit
-def JacobianMatrix3D(J,numPhysNodes):
+def JacobianMatrix3D(J,numPhysNodes,intExt):
     """
     Calculate the 3D Jacobian matrix.
     Optimization with njit possible.
@@ -441,6 +445,7 @@ def JacobianMatrix3D(J,numPhysNodes):
     
     [in]     J                2D Jacobian matrix
     [in]     numPhysNodes     Number of discontinuous nodes used
+    [in]     intExt           Direction of normal vector, depending on interior/exterior analysis type
     
     [out]    J_3D             3D Jacobian matrix
     """
@@ -453,11 +458,11 @@ def JacobianMatrix3D(J,numPhysNodes):
     nVec = np.expand_dims(nVec,1) # np.expand_dims works with numba. Necessary here in order to match with the dimension of J.
     
     for pt in range(len(J)):
-        J_3D[pt,:,:] = np.vstack((J[pt,:,:],nVec[pt,:]))
+        J_3D[pt,:,:] = np.vstack((J[pt,:,:],nVec[pt,:]*intExt))
         
     return J_3D
 
-@njit
+#@njit
 def calcNvecJdet(J,intExt):
     """
     Calculate the unit normal vectors and the Jacobi determinant
@@ -474,7 +479,7 @@ def calcNvecJdet(J,intExt):
     tVec1 = J[:,0,:] # tangential vectors
     tVec2 = J[:,1,:]
     nVec = np.cross(tVec1,tVec2) # normal vector
-    Jdet = norm_jit(nVec) #3rd implementation adapted to njit
+    Jdet = np.sqrt(np.einsum('ij,ij->i',nVec,nVec)) #norm_jit(nVec) #3rd implementation adapted to njit
     nVec_unit = nVec/np.expand_dims(Jdet,1)*intExt # unit normal vector Jdet[:,None]
     
     # Recap of some methods used
@@ -483,7 +488,7 @@ def calcNvecJdet(J,intExt):
 
     return nVec_unit,Jdet
 
-@njit
+#@njit
 def calcTvec(J):
     """
     Calculate the unit tangential vectors for the isoparametric mapping.
@@ -497,8 +502,8 @@ def calcTvec(J):
 
     tVec1 = J[:,0,:] # tangential vectors in etaX direction
     tVec2 = J[:,1,:] # tangential vectors in etaY direction
-    tVec1_norm = norm_jit(tVec1) # np.sqrt(np.einsum('ij,ij->i',tVec1,tVec1)) #np.linalg.norm(tVec1,axis=1)
-    tVec2_norm = norm_jit(tVec2) # np.sqrt(np.einsum('ij,ij->i',tVec2,tVec2)) #np.linalg.norm(tVec2,axis=1)
+    tVec1_norm = np.sqrt(np.einsum('ij,ij->i',tVec1,tVec1)) #norm_jit(tVec1) #  #np.linalg.norm(tVec1,axis=1)
+    tVec2_norm = np.sqrt(np.einsum('ij,ij->i',tVec2,tVec2)) #norm_jit(tVec2) #  #np.linalg.norm(tVec2,axis=1)
     tVec1_unit = tVec1/np.expand_dims(tVec1_norm,1)
     tVec2_unit = tVec2/np.expand_dims(tVec2_norm,1)
     
