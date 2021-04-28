@@ -20,8 +20,8 @@ def planeWave1Dduct(conf,evalx,lossy):
     Y0 = 0
     if lossy:
         Yl = 0
-    else:
-        Yl = conf['YBC'] 
+    else: 
+        Yl = conf['rho']*conf['c']*conf['YBC']
     v0 = conf['vBC']
     vl = 0
 
@@ -123,24 +123,24 @@ def exp_sph_hankel(z,zn):
 def SphereFirstOrder(FPcood,conf,numAnPts,radii,theta,lossy):
     ##Peter Møller Juhl & Vicente Cutanda Henriquez 03-2012
     ##Follow Matlab
-    rtp1 = radii[0]*np.ones((numAnPts,1),dtype=float)
-    rtp2 = np.arccos(1/radii)
+    rtp1 = conf['radius']*np.ones((numAnPts,1),dtype=float)
+    rtp2 = np.arccos(conf['radius']/radii)
     #if rtp1 < radii:
         #print('There are points defined inside the sphere')
     #calculation including losses (uses exp(-jwt) convention)
     kv=(conf['k_v'].real)+1j*abs((conf['k_v'].imag))
-    Ka=kv*radii[0]
-    ka=conf['k']*radii[0]
+    Ka=kv*conf['radius']
+    ka=conf['k']*conf['radius']
+   
     
     #Note that here ka is wavenumber times radius - not acoustic wavenumber
-
     #Setup and solve (6.9.14-15)
     h1_ka, dh1_ka = sph_hankel(ka)
     h1_Ka, dh1_Ka = exp_sph_hankel(Ka,Ka)
     a11=3*1j*conf['k']*dh1_ka
-    a12=-6*1j/radii[0]*h1_Ka
-    a21=3*1j/radii[0]*h1_ka
-    a22=-3*1j/radii[0]*(Ka*dh1_Ka+h1_Ka)
+    a12=-6*1j/conf['radius']*h1_Ka
+    a21=3*1j/conf['radius']*h1_ka
+    a22=-3*1j/conf['radius']*(Ka*dh1_Ka+h1_Ka)
     #AB = np.zeros((2,1,n),dtype=complex)
     #for kk in range(n):
      #   A = [[a11[kk],a12[kk]], 
@@ -149,26 +149,27 @@ def SphereFirstOrder(FPcood,conf,numAnPts,radii,theta,lossy):
       #  AB[:,:,kk] =np.linalg.solve(A,B)
     A = [[a11,a12], 
          [a21,a22]]
-    B = [-conf['vBC'],-conf['vBC']] # for exterior problem v points in neg. normal direction
+    
+    B = [conf['vBC']*conf['intExt'],conf['vBC']*conf['intExt']] # for exterior problem v points in neg. normal direction
     AB = np.linalg.solve(A,B)
-    A1 =AB[0]
-    exp_beta_B1 =AB[1]
+    A1 =np.ones((numAnPts,1),dtype=complex)*AB[0]
+    exp_beta_B1 =np.ones((numAnPts,1),dtype=complex)*AB[1]
     #A1=ones(size(rtp,1),1)*A1;
     #exp_beta_B1=ones(size(rtp,1),1)*exp_beta_B1;
     #calculation including losses (uses exp(jwt) convention)
     if lossy:
         #Find pressure potential (6.9.2)
-        K_k = np.ones((numAnPts,1),dtype=float)*conf['k']
+        K_k = np.ones((numAnPts,1),dtype=complex)*conf['k']
         kr=rtp1*conf['k']
         h1_kr,dh1_kr =sph_hankel(kr)
-        phi=1j*3*A1*h1_kr*np.cos(rtp2)
+        phi=1j*3*A1*h1_kr*np.cos(rtp2)*np.exp(-1j*conf['k']*(radii-conf['radius']))
         p=1j*conf['rho']*conf['c']*K_k*phi #(6.7.17)
         p=p[0,:]
         #Find radial velocity (6.9.11) with n=1
         Kr=rtp1*kv
-        Kr2 = np.ones((numAnPts,1),dtype=float)*Ka
+        Kr2 = np.ones((numAnPts,1),dtype=complex)*Ka
         exp_h1_Kr,exp_dh1_Kr =exp_sph_hankel(Kr,Kr2)
-        v_r=1j*3*K_k*(A1*dh1_kr-2*exp_beta_B1/kr*exp_h1_Kr)*np.cos(rtp2)
+        v_r=1j*3*K_k*(A1*dh1_kr-2*exp_beta_B1/kr*exp_h1_Kr)*np.cos(rtp2)*radii[0]
         #v_rA=1j*3*K_k*(A1*dh1_kr)/rtp2
         #v_rV=1j*3*K_k*(-2*exp_beta_B1/kr*exp_h1_Kr)/rtp2
     
