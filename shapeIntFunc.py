@@ -325,16 +325,16 @@ def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,intFuncDeriv):
     # derivative of interpolation functions w.r.t. global coordinates at discontinuous nodes
     intFuncDeriv_glob = np.matmul(J3D_inv,intFuncDeriv)
         
-    return intFuncDeriv_glob,J3D
+    return intFuncDeriv_glob,J
 
 #@njit
-def get_dNdisc_tang(intFuncDeriv_glob,J3D,numPhysNodes):
+def get_dNdisc_tang(intFuncDeriv_glob,J,numPhysNodes):
     """
     get the tangential derivatives of the interpolation functions
     for a given element.
     
     [in]    intFuncDeriv_glob  Derivative of interpolation functions with respect to global coordinates
-    [in]    J3D                3D jacobian matrix
+    [in]    J                  Jacobian matrix (2D)
     [in]    numPhysNodes       Number of discontinuous nodes inside one element
     
     [out]   intFuncDeriv_tang  Derivative of the interpolation functions wrt global coordinates
@@ -342,23 +342,14 @@ def get_dNdisc_tang(intFuncDeriv_glob,J3D,numPhysNodes):
     
     intFuncDeriv_tang = np.zeros((numPhysNodes,2,numPhysNodes),dtype=float)
     
-    # store tangential vector in both directions
-    J3D_t1 = J3D[:,0,:]
-    J3D_t2 = J3D[:,1,:]
-    
-    # norm the tangential vector
-    norm_t1 = np.linalg.norm(J3D_t1,axis=1)
-    J3D_t1_norm = J3D_t1/norm_t1[:,None]
-    norm_t2 = np.linalg.norm(J3D_t2,axis=1)
-    J3D_t2_norm = J3D_t2/norm_t2[:,None]
+    # get normed tangential vectors
+    tVec1_unit,tVec2_unit = calcTvec(J)
 
     # get the tangential vectors    
-    J_t1 = np.matmul(J3D_t1_norm[:,None],intFuncDeriv_glob)
-    J_t2 = np.matmul(J3D_t2_norm[:,None],intFuncDeriv_glob)
-    
-#   J_t1 = np.sum(J3D_t1[:,:,None]*dNdisc_globCoord,axis=1) add an axis with None non compatible with numba
-#   J_t2 = np.sum(J3D_t2[:,:,None]*dNdisc_globCoord,axis=1)
-    
+    J_t1 = np.matmul(tVec1_unit[:,None],intFuncDeriv_glob)
+    J_t2 = np.matmul(tVec2_unit[:,None],intFuncDeriv_glob)
+
+    # store in matrices    
     intFuncDeriv_tang[:,0,:] = J_t1[:,0,:]
     intFuncDeriv_tang[:,1,:] = J_t2[:,0,:]
     
@@ -462,7 +453,6 @@ def JacobianMatrix3D(J,numPhysNodes,intExt):
         
     return J_3D
 
-#@njit
 def calcNvecJdet(J,intExt):
     """
     Calculate the unit normal vectors and the Jacobi determinant
@@ -488,7 +478,6 @@ def calcNvecJdet(J,intExt):
 
     return nVec_unit,Jdet
 
-#@njit
 def calcTvec(J):
     """
     Calculate the unit tangential vectors for the isoparametric mapping.
