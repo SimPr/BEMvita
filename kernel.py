@@ -11,6 +11,10 @@ from scipy.special import roots_legendre
 from shapeIntFunc import get_N, get_dN, get_Ndisc, getAllShapeIntFunctions, calcNvecJdet, get_dN_mappedTriToQuad
 from localCoordinates import evalContLocCoord, evalDiscLocCoord, mappingQuadToTri, mappingTriToQuad, polarTrafoTriangle
 from auxiliaryFunctions import getElementType
+from scipy import sparse
+from scipy.sparse import dok_matrix
+
+
 #from matplotlib import pyplot
 
 ######## (ADAPTIVE) (MAPPED) GAUSS POINTS AND WEIGHTS #########################
@@ -389,29 +393,29 @@ def integrationKernelLossy(conf,pCoord,elCoord,weightGP,D,Telles,isSingular,shap
     # For simple geometries, we first consider the effects of losses only on the element, i.e. when we have a singularity.
     # When we're outside the element where the collocation point is we consider that regarding the huge complex thermal and
     # viscous wavenumbers the integrals are equal to 0.
-    #if (D<0.04) or isSingular:    
-        
-    ### Thermal part
-    ik_hr = 1j*conf['k_h']*r
-    G_h = 1./(4.*np.pi*r)*np.exp(ik_hr)
-    dG_hdnx = G_h*(ik_hr-1.)/r*drdnx
-
-    ### Viscous part
-    ik_vr = 1j*conf['k_v']*r
-    G_v = 1./(4.*np.pi*r)*np.exp(ik_vr)
-    dG_vdnx = G_v*(ik_vr-1.)/r*drdnx
     
-    # element matrices
-    g_el_h = G_h[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
-    h_el_h = dG_hdnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
-    g_el_v = G_v[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
-    h_el_v = dG_vdnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+    if (D<0.0004) or isSingular:
+        ### Thermal part
+        ik_hr = 1j*conf['k_h']*r
+        G_h = 1./(4.*np.pi*r)*np.exp(ik_hr)
+        dG_hdnx = G_h*(ik_hr-1.)/r*drdnx
+    
+        ### Viscous part
+        ik_vr = 1j*conf['k_v']*r
+        G_v = 1./(4.*np.pi*r)*np.exp(ik_vr)
+        dG_vdnx = G_v*(ik_vr-1.)/r*drdnx
         
-    # else:
-    #     g_el_h = 0.
-    #     h_el_h = 0.
-    #     g_el_v = 0.
-    #     h_el_v = 0.
+        # element matrices
+        g_el_h = G_h[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+        h_el_h = dG_hdnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+        g_el_v = G_v[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+        h_el_v = dG_vdnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+        
+    else:
+            g_el_h = 0.
+            h_el_h = 0.
+            g_el_v = 0.
+            h_el_v = 0.
          
     ### for integral free term (independant of the consideration of losses)
     G0 = 1./(4.*np.pi*r)
@@ -772,12 +776,12 @@ def matrixAssemblyLossy(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,
     
     ## INITIALIZE ##
     print("Start assembly G, H matrices ...") 
-    G_a = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential for acoustic part
-    H_a = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential for acoustic part
-    G_h = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential for thermal part
-    H_h = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential for thermal part
-    G_v = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential for viscous part
-    H_v = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential for viscous part
+    G_a = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=np.complex64) # single layer potential for acoustic part
+    H_a = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=np.complex64) # double layer potential for acoustic part
+    G_h = dok_matrix((numCollocFieldPoints,discMesh['numNodes']), dtype=np.complex64) #np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential for thermal part
+    H_h = dok_matrix((numCollocFieldPoints,discMesh['numNodes']), dtype=np.complex64) #np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential for thermal part
+    G_v = dok_matrix((numCollocFieldPoints,discMesh['numNodes']), dtype=np.complex64)  #np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential for viscous part
+    H_v = dok_matrix((numCollocFieldPoints,discMesh['numNodes']), dtype=np.complex64) #np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential for viscous part
     c0 = np.zeros((1,numCollocFieldPoints),dtype=float) # integral free term (one for every cp)
     countSing = 0 # counter to check total number of regular/singular integrations
     countReg = 0
@@ -822,7 +826,10 @@ def matrixAssemblyLossy(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,
         if conf['intExt'] == -1: c0[0,pte] += 1 # complementary for exterior problems
         outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
         print(outputMsgC0) # output message to check singularity
-    
+        
+    G_v = sparse.csc_matrix(G_v)
+    G_h = sparse.csc_matrix(G_h)
+        
     print("Performed singular integrations:", countSing)   
     print("Performed regular integrations:", countReg)
     

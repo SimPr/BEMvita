@@ -25,17 +25,17 @@ in main():
 """
 
 def BEM3D():
-       
+     
 ##### PREPROCESSING ###########################################################
     
     # main options (rest in configurationData.py)
     Lossy = True
     integrateSingular = True
     evaluateFieldPoints, fpGeometry = False , '....stl' # optionally use additional mesh file as field points
-    exportResults, saveResults, exportName = False, True, 'testSphere'
+    exportResults, saveResults, exportName = False, False, 'testSphere'
     evaluateAnalytic = False
     evaluateError, plotError = False, False
-    plotMesh = True
+    plotMesh = False
     plotResults = False
     plotSurface = True
   
@@ -52,7 +52,12 @@ def BEM3D():
     
     import numpy as np
     import matplotlib.pyplot as plt
+    import scipy.sparse.linalg
     from scipy.io import savemat
+    from scipy import sparse
+    from scipy.sparse import diags, dok_matrix
+    from scipy.linalg import lstsq
+
     #import timeit
     # To check the time. See : https://stackoverflow.com/questions/5622976/how-do-you-calculate-program-run-time-in-python
     #start = timeit.default_timer()
@@ -90,23 +95,43 @@ def BEM3D():
         freqDependConfig(conf,f,Lossy)
         
         if Lossy:
+
             # initialize, calculate and assemble global system lossy matrices
-            G_a,H_a,G_h,H_h,G_v,H_v,c0 = matrixAssemblyLossy(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)
+            G_a,H_a,G_h,H_h,G_v,H_v,c0 = matrixAssemblyLossy(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)                        
             H_a += np.diag(c0[0]) # add the integral free term
-            H_h += np.diag(c0[0]) # add the integral free term
-            H_v += np.diag(c0[0]) # add the integral free term
+            H_h += diags(c0[0],0) # add the integral free term
+            H_v += diags(c0[0],0) # add the integral free term
+                        
+            # size parameter
+            s = np.shape(G_a)
             
-            # inverse of matrices
-            G_ainv = np.linalg.inv(G_a)
-            G_hinv = np.linalg.inv(G_h)
-            G_vinv = np.linalg.inv(G_v)
-                    
-            # Vectors
-            nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z = get_globalvectors(discMesh) # global coordinates in global coordinates of each nodal vector
-            unity = unity_vector(np.shape(nx)[0]) # vector unity. Size : n*1 
+            # lossy coefficients
+            phi_a = conf['phi_a']
+            phi_h = conf['phi_h']
+            tau_a = conf['tau_a']
+            tau_h = conf['tau_h']
             
-            # useful matrices and coefficients
-            G_vinvH_v = np.matmul(G_vinv,H_v)
+            # initialize matrix for equations
+            A = dok_matrix((4*s[0],4*s[1]),dtype=np.complex64)
+            
+            # velocity for oscillating sphere boundary condition
+            v0 = 10**(-2)
+            
+            # inverse of matrix
+            # try to avoid to compute inverse of matrix directly, this is too expensive (when matrices are huge)
+            # here the product G_v^(-1)*H_v,G_a^(-1)*H_a and G_h^(-1)*H_h needs to be computed. 
+            # Instead the solution of G*X=H is computed with dedicated iterative solvers
+            G_vinvH_v = scipy.sparse.linalg.spsolve(G_v,H_v)
+            G_hinvH_h = scipy.sparse.linalg.spsolve(G_h,H_h)
+            G_ainvH_a = lstsq(G_a,H_a)[0]
+            
+            # delete useless matrices
+            del G_a,H_a,G_h,H_h,G_v,H_v
+                                      
+            # vectors
+            nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z = get_globalvectors(discMesh) # global coordinates of each nodal vector
+
+            # corresponding diagonal matrices of previously computed vectors
             Diag_nx = corresponding_matrix(nx)
             Diag_ny = corresponding_matrix(ny)
             Diag_nz = corresponding_matrix(nz)
@@ -116,57 +141,77 @@ def BEM3D():
             Diag_t2x = corresponding_matrix(t2x)
             Diag_t2y = corresponding_matrix(t2y)
             Diag_t2z = corresponding_matrix(t2z)
-            phi_a = conf['phi_a']
-            phi_h = conf['phi_h']
-            tau_a = conf['tau_a']
-            tau_h = conf['tau_h']
             
             # tangential matrices
             DT1, DT2 = DT1_DT2_matrices(conf, contMesh, discMesh)
+
+            ### assembly of matrix for equation
+            for j in range(s[0]):
+                # divergence equation for unknown v_vx
+                A[j,1*s[0]:2*s[0]] = G_vinvH_v[j,:]*nx[j] + DT1[j,:]*t1x[j] + DT2[j,:]*t2x[j]
+                # divergence equation for unknown v_vy
+                A[j,2*s[0]:3*s[0]] = G_vinvH_v[j,:]*ny[j] + DT1[j,:]*t1y[j] + DT2[j,:]*t2y[j]
+                # divergence equation for unknown v_vz
+                A[j,3*s[0]:4*s[0]] = G_vinvH_v[j,:]*nz[j] + DT1[j,:]*t1z[j] + DT2[j,:]*t2z[j]
+                # no slip condition for unknown p_a
+                A[3*s[0]+j,0:s[0]] = phi_a*G_ainvH_a[j,:] - phi_h*tau_a/tau_h*G_hinvH_h[j,:]
+                
+            # delete useless matrix
+            del G_vinvH_v,G_hinvH_h,G_ainvH_a
+
+            # no slip condition in t1 direction for unknown p_a
+            for j,h in zip(*DT1.nonzero()):
+                    A[s[0]+j,h] = (phi_a - tau_a/tau_h*phi_h)*DT1[j,h]
+            
+            # delete useless matrix
+            del DT1
+            
+            # no slip condition in t2 direction for unknown p_a
+            for j,h in zip(*DT2.nonzero()):
+                    A[2*s[0]+j,h] = (phi_a - tau_a/tau_h*phi_h)*DT2[j,h]
+
+            # delete useless matrix
+            del DT2
+    
+            for j,h in zip(*Diag_t1x.nonzero()):
+                        # no slip condition in t1 direction for unknown v_vx                           
+                        A[s[0]+j,1*s[0]+h] = Diag_t1x[j,h]
+                        # no slip condition in t1 direction for unknown v_vy
+                        A[s[0]+j,2*s[0]+h] = Diag_t1y[j,h]
+                        # no slip condition in t1 direction for unknown v_vz
+                        A[s[0]+j,3*s[0]+h] = Diag_t1z[j,h]
                         
-            # equation about the divergence
-            div_pa = np.zeros(np.shape(G_a),dtype = complex) # the acoustic pressure is not present in the divergence equation
-            div_vx = (nx*unity).T*G_vinvH_v + (t1x*unity).T*DT1 + (t2x*unity).T*DT2
-            div_vy = (ny*unity).T*G_vinvH_v + (t1y*unity).T*DT1 + (t2y*unity).T*DT2
-            div_vz = (nz*unity).T*G_vinvH_v + (t1z*unity).T*DT1 + (t2z*unity).T*DT2
-
-            div_eq = np.hstack((div_pa,div_vx,div_vy,div_vz))
-
-            # no slip condition in t1 direction
-            vboundt1_pa = (phi_a - tau_a/tau_h*phi_h)*DT1
-            vboundt1_vx = Diag_t1x
-            vboundt1_vy = Diag_t1y
-            vboundt1_vz = Diag_t1z
+                        # no slip condition in t2 direction for unknown v_vx
+                        A[2*s[0]+j,1*s[0]+h] = Diag_t2x[j,h]
+                        # no slip condition in t2 direction for unknown v_vy
+                        A[2*s[0]+j,2*s[0]+h] = Diag_t2y[j,h]
+                        # no slip condition in t2 direction for unknown v_vz
+                        A[2*s[0]+j,3*s[0]+h] = Diag_t2z[j,h]
+                        
+                        # no slip condition in n direction for unknown v_vx
+                        A[3*s[0]+j,1*s[0]+h] = Diag_nx[j,h]
+                        # no slip condition in n direction for unknown v_vy
+                        A[3*s[0]+j,2*s[0]+h] = Diag_ny[j,h]
+                        # no slip condition in n direction for unknown v_vz
+                        A[3*s[0]+j,3*s[0]+h] = Diag_nz[j,h]
             
-            vboundt1 = np.hstack((vboundt1_pa,vboundt1_vx,vboundt1_vy,vboundt1_vz))
+            # delete useless matrices
+            del Diag_t1x, Diag_t1y, Diag_t1z, Diag_t2x, Diag_t2y, Diag_t2z, Diag_nx, Diag_ny, Diag_nz
+                            
+            # convert format for scipy solver
+            A = sparse.csc_matrix(A)
+                    
+            # boundary condition for oscillating sphere
+            b = dok_matrix((4*s[0],1),dtype=np.complex64)
+            b[s[0]:2*s[0],0] = v0*t1z
+            b[2*s[0]:3*s[0],0] = v0*t2z
+            b[3*s[0]:4*s[0],0] = v0*nz
 
-            # no slip condition in t2 direction
-            vboundt2_pa = (phi_a - tau_a/tau_h*phi_h)*DT2
-            vboundt2_vx = Diag_t2x
-            vboundt2_vy = Diag_t2y
-            vboundt2_vz = Diag_t2z
-
-            vboundt2 = np.hstack((vboundt2_pa,vboundt2_vx,vboundt2_vy,vboundt2_vz))
+            # solve BEM lossy equations
+            sol = scipy.sparse.linalg.spsolve(A,b)
             
-            # No slip condition in n direction
-            vboundn_pa = phi_a * np.matmul(G_ainv,H_a) - phi_h*tau_a/tau_h*np.matmul(G_hinv,H_h)
-            vboundn_vx = Diag_nx
-            vboundn_vy = Diag_ny
-            vboundn_vz = Diag_nz
-            
-            vboundn = np.hstack((vboundn_pa,vboundn_vx,vboundn_vy,vboundn_vz))
-            
-            # Final matrix
-            A = np.vstack((div_eq,vboundt1,vboundt2,vboundn))
-        
-            # Boundary Condition
-            vz = 10**(-2)*np.ones(np.shape(G_a)[0]) # sphere oscillating as a whole along z axis
-            vecn_bound, vect1_bound, vect2_bound = transGlobtoLoc(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,0,0,vz) # corresponding vectors in local system
-            div_bound = np.zeros(np.shape(G_a)[0], dtype = float)
-
-            b = np.vstack((div_bound[:,None],vect1_bound[:,None],vect2_bound[:,None],vecn_bound[:,None]))
-            
-            sol = np.linalg.solve(A,b)
+            # delete useless matrices
+            del A,b
 
         else:
             # initialize Robin boundary condition and fill in vector entries
@@ -196,45 +241,68 @@ def BEM3D():
         #rowSum_H = np.sum(H,axis=1) # should be nearly 0 for f=0Hz
         #rowSum_E = np.sum(E,axis=1) # should be nearly 0 for f=0Hz
         
+        # FOR LOSSY PROBLEM: Other formulation by blocks
+        # for i in range(4):
+            #if i==0:
+                # A[0:s[0],1*s[0]:2*s[0]] = G_vinvH_v.multiply(nx[:,None]) + DT1.multiply(t1x[:,None]) + DT2.multiply(t2x[:,None])
+                # A[0:s[0],2*s[0]:3*s[0]] = G_vinvH_v.multiply(ny[:,None]) + DT1.multiply(t1y[:,None]) + DT2.multiply(t2y[:,None])
+                # A[0:s[0],3*s[0]:4*s[0]] = G_vinvH_v.multiply(nz[:,None]) + DT1.multiply(t1z[:,None]) + DT2.multiply(t2z[:,None])
+            #elif i==1:                                                       
+                #A[i*s[0]:(i+1)*s[0],0:s[0]] = (phi_a - tau_a/tau_h*phi_h)*DT1
+                # A[i*s[0]:(i+1)*s[0],1*s[0]:2*s[0]] = Diag_t1x
+                # A[i*s[0]:(i+1)*s[0],2*s[0]:3*s[0]] = Diag_t1y
+                # A[i*s[0]:(i+1)*s[0],3*s[0]:4*s[0]] = Diag_t1z   
+           #elif i==2:                                        
+                # A[i*s[0]:(i+1)*s[0],0:s[0]] = (phi_a - tau_a/tau_h*phi_h)*DT2
+                # A[i*s[0]:(i+1)*s[0],s[0]:2*s[0]] = Diag_t2x
+                # A[i*s[0]:(i+1)*s[0],2*s[0]:3*s[0]] = Diag_t2y
+                # A[i*s[0]:(i+1)*s[0],3*s[0]:4*s[0]] = Diag_t2z
+           #else:   
+            # A[3*s[0]:4*s[0],0:s[0]] = (phi_a - phi_h*tau_a/tau_h)*G_ainvH_a
+            # A[i*s[0]:(i+1)*s[0],s[0]:2*s[0]] = Diag_nx 
+            # A[i*s[0]:(i+1)*s[0],2*s[0]:3*s[0]] = Diag_ny
+            # A[i*s[0]:(i+1)*s[0],3*s[0]:4*s[0]] = Diag_nz
+        
 ##### PROCESSING: FIELD POINT EVALUATION ######################################
 
     if plotSurface:
         # parameter for the plot
-        size = np.shape(G_a)[0]
         nodes = discMesh['nodes']
+        size = np.shape(nodes)[0]
+        
         
         # computation of theta with the help of cartesian coordinates
         theta = np.arccos(nodes[:,2]/np.sqrt(nodes[:,0]**2+nodes[:,1]**2+nodes[:,2]**2))*180/np.pi
 
         # extract acoustic pressure and global viscous velocity
-        p_a = np.squeeze(sol[0:size,:],axis=1)
-        v_x = np.squeeze(sol[size:size*2,:],axis=1)
-        v_y = np.squeeze(sol[size*2:size*3,:],axis=1)
-        v_z = np.squeeze(sol[size*3:size*4,:],axis=1)
+        p_a = sol[0:size]
+        v_x = sol[size:size*2]
+        v_y = sol[size*2:size*3]
+        v_z = sol[size*3:size*4]
+        
         
         # computation of the local viscous vectors
         vecn, vect1, vect2 = transGlobtoLoc(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,v_x,v_y,v_z)
 
         # plot of acoustic pressure
         plt.figure(0)
-        plt.scatter(theta,np.real(p_a))
+        plt.scatter(theta,np.abs(p_a))
         plt.xlabel('Angle, deg.')
         plt.ylabel('Acoustic pressure, Pa')
         
         # plot of tangential viscous velocity
         plt.figure(1)
-        plt.scatter(theta,np.real(vect1))
+        plt.scatter(theta,np.abs(np.sqrt(vect1[:,None]**2+vect2[:,None]**2)))
         plt.xlabel('Angle, deg.')
         plt.ylabel('Tangential viscous velocity, m/s')
-
+        return vect1, vect2, theta
     
         # plot of normal viscous velocity
         plt.figure(2)
-        plt.scatter(theta,np.linalg.norm(vecn[:,None],axis=1))
+        plt.scatter(theta,np.abs(vecn[:,None]))
         plt.xlabel('Angle, deg.')
         plt.ylabel('Normal viscous velocity, m/s')
         
-
         
     if evaluateFieldPoints: 
            
@@ -331,7 +399,7 @@ def BEM3D():
     if plotMesh:
     
         contMeshPlot(contMesh,conf['elementShape'],True,False,False,True,70,0.25) # inputs: nodeNumOn,centerPteNumOn,NormOn
-        discMeshPlot(contMesh,discMesh,conf['elementShape'],False,True,True,True,70,0.5) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
+        discMeshPlot(contMesh,discMesh,conf['elementShape'],False,True,False,True,70,0.5) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
 
     if plotResults:
     
@@ -346,10 +414,9 @@ def BEM3D():
         #singleValueFreqPlot(conf['freqList'][:,None],np.mean(np.absolute(p_array), axis=0)[:,None],p_analytic_array.T)
         
 ##### POSTPROCESSING: EXPORT ##################################################
-    
-    wd_dict = {"G": G, "H": H, "Y": Y, "vs": vs, "conf": conf,"p": p_array,"p_analytic":p_analytic_array,"p_fp":p_fp_array,"eps":eps,"epsRel":epsRel}
-   
-    if saveResults:    
+      
+    if saveResults:   
+        wd_dict = {"G": G, "H": H, "Y": Y, "vs": vs, "conf": conf,"p": p_array,"p_analytic":p_analytic_array,"p_fp":p_fp_array,"eps":eps,"epsRel":epsRel}
         #np.save(exportName+".npy", wd_dict)
         savemat (exportName+".mat",wd_dict)
     
@@ -369,7 +436,7 @@ def BEM3D():
 if __name__ == "__main__": # root process to call from terminal with arguments 
     import sys
     #import cProfile
-   # BEM3D()
+    BEM3D()
     #testcase = sys.argv[1] # if testcase should be given to BEM3D() as argument
     #BEM3D(testcase)
     #cProfile.run("BEM3D()",filename='BEMpyStats.prof') # to profile speed of code (visualize with conda snakeviz or pip tuna)

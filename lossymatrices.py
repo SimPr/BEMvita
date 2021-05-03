@@ -10,6 +10,9 @@ import numpy as np
 from shapeIntFunc import get_dN, get_dNdisc, get_dNdisc_globCoord, get_dNdisc_tang
 from localCoordinates import evalDiscLocCoord
 from numba import njit
+from scipy.sparse import dok_matrix
+from scipy.sparse import diags
+from scipy import sparse
 
 def DT1_DT2_matrices(conf,contMesh,discMesh):
     """
@@ -23,12 +26,11 @@ def DT1_DT2_matrices(conf,contMesh,discMesh):
     [out]   DT2_matrix         Global tangential matrix in t2 direction
     """
     
-    DT1_matrix = np.zeros((discMesh['numNodes'],discMesh['numNodes']), dtype=float)
-    DT2_matrix = np.zeros((discMesh['numNodes'],discMesh['numNodes']), dtype=float)
+    DT1_matrix = dok_matrix((discMesh['numNodes'],discMesh['numNodes']), dtype=np.float64) #np.zeros((discMesh['numNodes'],discMesh['numNodes']), dtype=float)
+    DT2_matrix = dok_matrix((discMesh['numNodes'],discMesh['numNodes']), dtype=np.float64) #np.zeros((discMesh['numNodes'],discMesh['numNodes']), dtype=float)
     
     numPhysNodes = conf['numPhysNodes'] # Necessary because of dNdisc_tangential that uses @njit
     
-   
     # get the discontinuous coordinates and derivatives of shape and interpolation functions
     etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha']) # isoparametric space coord
     shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)        
@@ -95,17 +97,17 @@ def unity_vector(n):
     
     return unity
 
-@njit
+
 def corresponding_matrix(vec):
     """
-    Create the diagonal matrix corresponding to the given vector
+    Create the diagonal sparse matrix corresponding to the given vector
     
     [in]   n            vector
 
     [out]  D_vec        diagonal matrix
     """
 
-    D_vec = np.diag(vec)
+    D_vec = dok_matrix(diags(vec,0))
     
     return D_vec
 
