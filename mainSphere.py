@@ -41,15 +41,16 @@ def BEM3D():
   
     # package / function imports
     from configFunctions import materialProp, freqDependConfig, configSphere
-    from auxiliaryFunctions import shiftIntoSameOrigin, createSphericalFieldPoints, getTaggedBoundaryIndices, getCartesianBoundaryIndices, samplePolarCoords
+    from auxiliaryFunctions import shiftIntoSameOrigin, createSphericalFieldPoints, getTaggedBoundaryIndices, getCartesianBoundaryIndices, samplePolarCoords, delete_rows_csr
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly, matrixAssemblyLossy
-    from lossymatrices import DT1_DT2_matrices, get_globalvectors, corresponding_matrix, unity_vector, transGlobtoLoc
+    from lossymatrices import DT1_DT2_matrices, get_globalvectors, corresponding_matrix, transGlobtoLoc
     if evaluateAnalytic: from analytic import pulsatingSphereRadiation, pulsatingSphereSurf_abs
     if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, coordPlotFP, valuePlotFP, triSurf3DPlotFP
     if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
     if evaluateError: from errorMeasures import discreteErrorNorm
     
+    import os
     import numpy as np
     import matplotlib.pyplot as plt
     import scipy.sparse.linalg
@@ -81,7 +82,16 @@ def BEM3D():
     # get indices for boundary conditions
     try: veloIdx,admIdx = getCartesianBoundaryIndices(conf['locationVeloBC'],conf['locationAdmBC'],discMesh['nodes']) # depending on useCoordOrTagBC in configSphere() one or the other command will work
     except KeyError: veloIdx,admIdx = getTaggedBoundaryIndices(conf['tagNameVeloBC'],conf['tagNameAdmBC'],discMesh)
-    
+  
+    if Lossy:
+        # Create target Directory if don't exist
+        dirName = 'matrices'
+        if not os.path.exists(dirName):
+            os.mkdir(dirName)
+            print("The directory" , dirName ,  "is now created.")
+        else:    
+            print("The directory" , dirName ,  "already exists.")
+  
 ##### PROCESSING: BOUNDARY SOLUTION ###########################################
     
     # initialize solution array
@@ -95,7 +105,6 @@ def BEM3D():
         freqDependConfig(conf,f,Lossy)
         
         if Lossy:
-
             # initialize, calculate and assemble global system lossy matrices
             G_a,H_a,G_h,H_h,G_v,H_v,c0 = matrixAssemblyLossy(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)                        
             H_a += np.diag(c0[0]) # add the integral free term
@@ -112,7 +121,7 @@ def BEM3D():
             tau_h = conf['tau_h']
             
             # initialize matrix for equations
-            A = dok_matrix((4*s[0],4*s[1]),dtype=np.complex64)
+            A = np.memmap('./matrices/A.mymemmap', dtype='complex', mode='w+', shape=(4*s[0],4*s[1]))
             
             # velocity for oscillating sphere boundary condition
             v0 = 10**(-2)
@@ -148,14 +157,14 @@ def BEM3D():
             ### assembly of matrix for equation
             for j in range(s[0]):
                 # divergence equation for unknown v_vx
-                A[j,1*s[0]:2*s[0]] = G_vinvH_v[j,:]*nx[j] + DT1[j,:]*t1x[j] + DT2[j,:]*t2x[j]
+                A[j,1*s[0]:2*s[0]] = G_vinvH_v[j,:].toarray()*nx[j] + DT1[j,:].toarray()*t1x[j] + DT2[j,:].toarray()*t2x[j]
                 # divergence equation for unknown v_vy
-                A[j,2*s[0]:3*s[0]] = G_vinvH_v[j,:]*ny[j] + DT1[j,:]*t1y[j] + DT2[j,:]*t2y[j]
+                A[j,2*s[0]:3*s[0]] = G_vinvH_v[j,:].toarray()*ny[j] + DT1[j,:].toarray()*t1y[j] + DT2[j,:].toarray()*t2y[j]
                 # divergence equation for unknown v_vz
-                A[j,3*s[0]:4*s[0]] = G_vinvH_v[j,:]*nz[j] + DT1[j,:]*t1z[j] + DT2[j,:]*t2z[j]
+                A[j,3*s[0]:4*s[0]] = G_vinvH_v[j,:].toarray()*nz[j] + DT1[j,:].toarray()*t1z[j] + DT2[j,:].toarray()*t2z[j]
                 # no slip condition for unknown p_a
-                A[3*s[0]+j,0:s[0]] = phi_a*G_ainvH_a[j,:] - phi_h*tau_a/tau_h*G_hinvH_h[j,:]
-                
+                A[3*s[0]+j,0:s[0]] = phi_a*G_ainvH_a[j,:] - phi_h*tau_a/tau_h*G_hinvH_h[j,:].toarray()
+                                
             # delete useless matrix
             del G_vinvH_v,G_hinvH_h,G_ainvH_a
 
@@ -202,7 +211,7 @@ def BEM3D():
             A = sparse.csc_matrix(A)
                     
             # boundary condition for oscillating sphere
-            b = dok_matrix((4*s[0],1),dtype=np.complex64)
+            b = np.memmap('./matrices/b.mymemmap', dtype='complex', mode='w+', shape=(4*s[0],1))
             b[s[0]:2*s[0],0] = v0*t1z
             b[2*s[0]:3*s[0],0] = v0*t2z
             b[3*s[0]:4*s[0],0] = v0*nz
@@ -279,8 +288,7 @@ def BEM3D():
         v_x = sol[size:size*2]
         v_y = sol[size*2:size*3]
         v_z = sol[size*3:size*4]
-        
-        
+
         # computation of the local viscous vectors
         vecn, vect1, vect2 = transGlobtoLoc(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,v_x,v_y,v_z)
 
@@ -295,7 +303,6 @@ def BEM3D():
         plt.scatter(theta,np.abs(np.sqrt(vect1[:,None]**2+vect2[:,None]**2)))
         plt.xlabel('Angle, deg.')
         plt.ylabel('Tangential viscous velocity, m/s')
-        return vect1, vect2, theta
     
         # plot of normal viscous velocity
         plt.figure(2)
@@ -350,7 +357,7 @@ def BEM3D():
             
             print("Calculation of acoustic pressure at field points for "+ str(conf['freqList'][f])+" Hz successful!")
     
-    else: p_fp_array, FPcoord = 0,0 # define solution array anyways to avoid errors in plotting calls        
+    else: p_fp_array, FPcoord = np.array([[0]]),np.array([[0]]) # define solution array anyways to avoid errors in plotting calls        
 
 ##### PROCESSING: ANALYTIC VALIDATION #########################################
     
