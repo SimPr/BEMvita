@@ -10,9 +10,7 @@ import numpy as np
 from shapeIntFunc import get_dN, get_dNdisc, get_dNdisc_globCoord, get_dNdisc_tang
 from localCoordinates import evalDiscLocCoord
 from numba import njit
-from scipy.sparse import dok_matrix
-from scipy.sparse import diags
-from scipy import sparse
+from scipy.sparse import dok_matrix, diags
 
 def DT1_DT2_matrices(conf,contMesh,discMesh):
     """
@@ -25,13 +23,13 @@ def DT1_DT2_matrices(conf,contMesh,discMesh):
     [out]   DT1_matrix         Global tangential matrix in t1 direction
     [out]   DT2_matrix         Global tangential matrix in t2 direction
     """
-    
-    DT1_matrix = dok_matrix((discMesh['numNodes'],discMesh['numNodes']), dtype=np.float64) #np.zeros((discMesh['numNodes'],discMesh['numNodes']), dtype=float)
-    DT2_matrix = dok_matrix((discMesh['numNodes'],discMesh['numNodes']), dtype=np.float64) #np.zeros((discMesh['numNodes'],discMesh['numNodes']), dtype=float)
+    # sparse matrices as DT1 and DT2 are not fully populated
+    DT1_matrix = dok_matrix((discMesh['numNodes'],discMesh['numNodes']), dtype=np.float64)
+    DT2_matrix = dok_matrix((discMesh['numNodes'],discMesh['numNodes']), dtype=np.float64)
     
     numPhysNodes = conf['numPhysNodes'] # Necessary because of dNdisc_tangential that uses @njit
     
-    # get the discontinuous coordinates and derivatives of shape and interpolation functions
+    # get the discontinuous coordinates and derivatives of shape and interpolation functions at the discontinuous nodes
     etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha']) # isoparametric space coord
     shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)        
     intFuncDeriv = get_dNdisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaDisc)    
@@ -46,7 +44,7 @@ def DT1_DT2_matrices(conf,contMesh,discMesh):
         intFuncDeriv_glob,J = get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,intFuncDeriv)
         intFuncDeriv_tang = get_dNdisc_tang(intFuncDeriv_glob,J,numPhysNodes)
         
-        # store them in the global matrices
+        # store them in the DT1 and DT2 global matrices
         DT1_matrix[numPhysNodes*el:numPhysNodes*(el+1),numPhysNodes*el:numPhysNodes*(el+1)] = intFuncDeriv_tang[:,0,:]
         DT2_matrix[numPhysNodes*el:numPhysNodes*(el+1),numPhysNodes*el:numPhysNodes*(el+1)] = intFuncDeriv_tang[:,1,:]
     
@@ -83,28 +81,13 @@ def get_globalvectors(discMesh):
     
     return nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z
 
-@njit
-def unity_vector(n):
-    """
-    Create the unity vector (i.e. all of its components are equal to 1)
-    
-    [in]   n            number of rows
-
-    [out]  unity        unity vector
-    """
-    
-    unity = np.ones((n,1))
-    
-    return unity
-
-
 def corresponding_matrix(vec):
     """
-    Create the diagonal sparse matrix corresponding to the given vector
+    Create the sparse diagonal matrix corresponding to the given vector
     
     [in]   n            vector
 
-    [out]  D_vec        diagonal matrix
+    [out]  D_vec        sparse diagonal matrix
     """
 
     D_vec = dok_matrix(diags(vec,0))
