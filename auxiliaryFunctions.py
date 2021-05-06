@@ -7,19 +7,35 @@ Created on Wed Apr 15 12:02:50 2020
 """
 import numpy as np
 
-def getElementType(elementType,numPhysNodes):
+def getElementType(elementShape,numPhysNodes):
+    """
+    Determines the equivalent element type of the discontinous physical mesh (for use in 
+    vtkExport), according to its shape and number of physical nodes per element, 
+    following the meshio naming convention (https://github.com/nschloe/meshio/blob/master/meshio/_common.py)
     
-    if (elementType,numPhysNodes) == ('quadrilateral',1): equivElementType = 'vertex'
-    elif (elementType,numPhysNodes) == ('quadrilateral',4): equivElementType = 'quad'
-    elif (elementType,numPhysNodes) == ('quadrilateral',8): equivElementType = 'quad8'
-    elif (elementType,numPhysNodes) == ('quadrilateral',9): equivElementType = 'quad9'
-    elif (elementType,numPhysNodes) == ('triangular',1): equivElementType = 'vertex'
-    elif (elementType,numPhysNodes) == ('triangular',3): equivElementType = 'triangle'
-    elif (elementType,numPhysNodes) == ('triangular',6): equivElementType = 'triangle6'   
+    [in]   elementShape         Element shape of continous geometry
+    [in]   numPhysNodes         Number of discontinous nodes, i.e. collocation points per element
+    [out]  equivElementType     Equivalent element type of discontinous mesh
+    """
+    
+    if (elementShape,numPhysNodes) == ('quadrilateral',1): equivElementType = 'vertex'
+    elif (elementShape,numPhysNodes) == ('quadrilateral',4): equivElementType = 'quad'
+    elif (elementShape,numPhysNodes) == ('quadrilateral',8): equivElementType = 'quad8'
+    elif (elementShape,numPhysNodes) == ('quadrilateral',9): equivElementType = 'quad9'
+    elif (elementShape,numPhysNodes) == ('triangular',1): equivElementType = 'vertex'
+    elif (elementShape,numPhysNodes) == ('triangular',3): equivElementType = 'triangle'
+    elif (elementShape,numPhysNodes) == ('triangular',6): equivElementType = 'triangle6'   
     
     return equivElementType
 
 def evaluateModelDimensions(discCoord):
+    """
+    Evaluates the three dimensional model dimensions in x, y and z coordinate
+    direction according to its physical mesh.
+    
+    [in]   discCoord                Real space coordinates of discontinous physical nodes
+    [out]  xMinMax,yMinMax,zMinMax  List of minimum and maximum physical node positions in x,y,z direction                                 
+    """
     
     bounds = [[discCoord[:,i].min(),discCoord[:,i].max()] for i in range(3)]
     xMinMax,yMinMax,zMinMax = [*bounds]
@@ -27,6 +43,16 @@ def evaluateModelDimensions(discCoord):
     return xMinMax,yMinMax,zMinMax
 
 def getCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discCoord):
+    """
+    Determines the indices of the discontinous nodes, which are positioned at a certain
+    model boundary (for later application of Robin/Neumann boundary condition).
+    
+    [in]   locationVeloBC   Location for velocity boundary condition (w.r.t cartesian coordinate values) 
+    [in]   locationAdmBC    Location for admittance boundary condition (w.r.t cartesian coordinate values)
+    [in]   discCoord        Real space coordinates of discontinous physical nodes
+    [out]  veloIdx          Discontinous node indices for velocity boundary condition
+    [out]  admIdx           Discontinous node indices for admittance boundary condition               
+    """
     
     xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
     
@@ -47,6 +73,18 @@ def getCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discCoord):
     return veloIdx,admIdx
 
 def getTaggedBoundaryIndices(tagNameVeloBC,tagNameAdmBC,discMesh):
+    """
+    Determines the indices of the discontinous nodes which belong to a tagged group of elements
+    forming a model boundary (for later application of Robin/Neumann boundary condition).
+    Note: The element groups and tags need to be created in the geometrical mesh generation process, 
+    e.g. in gsmh.
+    
+    [in]   tagNameVeloBC   Tag of boundary element group for velocity boundary condition
+    [in]   tagNameAdmBC    Tag of boundary element group for admittance boundary condition
+    [in]   discMesh        Dictionary containing the discontinous physical mesh properties
+    [out]  veloIdx         Discontinous node indices for velocity boundary condition
+    [out]  admIdx          Discontinous node indices for admittance boundary condition               
+    """
     
     tagVeloBC = discMesh['groupTags'][tagNameVeloBC][0]
     tagAdmBC = discMesh['groupTags'][tagNameAdmBC][0]
@@ -58,6 +96,18 @@ def getTaggedBoundaryIndices(tagNameVeloBC,tagNameAdmBC,discMesh):
 
 
 def getUnique1DIndices (coordDir,evaluationSurf,discCoord):
+    """
+    Finds the discontinous nodes, positioned on a certain model surface,
+    which have unique coordinates in a certain 1D direction.
+    Note: Only tested for duct problem.
+    
+    [in]   coordDir         1D direction, in which nodes shall be unique
+    [in]   evaluationSurf   Surface on which nodes are positioned
+    [in]   discCoord        Real space coordinates of discontinous physical nodes
+    [out]  evalCoord        Unique 1D node coordinates
+    [out]  evalIdx          Indicies of the unique discontinous nodes      
+    [out]  numPts           Number of unique nodes
+    """
     
     
     IdxOnSurf,__ = getCartesianBoundaryIndices(evaluationSurf,'',discCoord)    
@@ -70,11 +120,18 @@ def getUnique1DIndices (coordDir,evaluationSurf,discCoord):
 
 def createCartesianFieldPointGrid(conf,discCoord):
     """
-    generate x,y grid of fieldpoints to analyze domain solution
-    z coordinate chosen at midpoint in z direction
-    resolution according to an minimum of 6 elements per wavelength
-    if this results in less than 2 field points per direction, resolution will be doubled
-    exterior domains will be 8 times the system dimensions
+    Generates a cartesian 2D grid of fieldpoints to analyze the interior or exterior domain solution 
+    in x and y coordinate direction. The z coordinate will be set constant as the mid value
+    between the minimum and maximum of the model's z dimensions. The grid resolution is set 
+    according to an minimum of 6 elements per wavelength. If this results in less than 2 
+    fieldpoints per direction, the resolution will be doubled. For exterior problems the grid
+    domain will be spanned over 8 times the model's x/y dimensions.
+    Note: Only tested for duct problem.
+    
+    [in]   conf             Dictionary including all model configuration parameters
+    [in]   discCoord        Real space coordinates of discontinous physical nodes
+    [out]  numFP            Number of fieldpoints in cartesian 2D grid
+    [out]  FPcoord          3D real space coordinates of fieldpoints in cartesian 2D grid
     """
     
     xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
@@ -114,9 +171,20 @@ def createCartesianFieldPointGrid(conf,discCoord):
         
     return numFP, FPcoord
 
-
-def createCartesianFieldPointLine(coordValues,coord,discCoord):
+def createCartesianFieldPointLine(conf,coordValues,coord,discCoord):
+    """
+    Generates a cartesian line of fieldpoints to analyze the interior solution. 
+    While the coordinates in one model dimension are prescribed, the remaining 
+    coordinates will be set constant as the mid value between the minimum and maximum.
+    Note: Only tested for duct problem.
     
+    [in]   conf             Dictionary including all model configuration parameters
+    [in]   coordValues      Prescribed 1D real space coordinate values
+    [in]   coord            Coordinate direction which is prescribed
+    [in]   discCoord        Real space coordinates of discontinous physical nodes
+    [out]  numFP            Number of fieldpoints on line
+    [out]  FPcoord          3D real space coordinates of fieldpoints on line
+    """    
     numFP = len(coordValues)
     xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
     
@@ -128,35 +196,64 @@ def createCartesianFieldPointLine(coordValues,coord,discCoord):
     FPcoord[:,coord] = coordValues 
     FPcoord[:,remainingIdx[0]] = midPoints[remainingIdx[0]]
     FPcoord[:,remainingIdx[1]] = midPoints[remainingIdx[1]]
-
+    
+    if conf['intExt'] == -1:
+        minMaxArray = [xMinMax,yMinMax,zMinMax]
+        coordMin = minMaxArray[coord][0]
+        FPcoord[:,coord] = coordMin-(FPcoord[:,coord]-coordMin)
+        
     return numFP, FPcoord
 
-
-def samplePolarCoords(conf,puffer):
+def samplePolarCoords(conf,buffer):
+    """
+    Generates a polar 2D grid of points to analytically/numerically analyze 
+    the interior or exterior domain solution. The grid will be sampled according
+    to the required number of points in radial and tangential direction. For exterior
+    problems a maximum radius to span the field point domain must be given.
+    If the number of tangential points is set to 1, the 2D grid collapses to a
+    1D line of points.
+    Note: Only tested for sphere problem.
     
-    # calculate angle spacing inside the sphere
+    [in]   conf         Dictionary including all model configuration parameters
+    [in]   buffer       Minimum distance between model boundary and nearest fieldpoint
+    [in]   theta        Anglular coordinates of the evaluation points
+    [in]   radii        Radial coordinates of the evaluation points
+    [in]   numPts       Number of evaluation points
+    """
+   
+    # calculate angle spacing
     dtheta = 360./conf['numTangentialPts']		
     theta = np.arange(0.,360.,dtheta)
     theta = theta*np.pi/180.	
     
     if conf['intExt'] == 1: # generate grid of FPs in interior domain
-        dRadius = (conf['radius']-puffer)/conf['numRadialPts']
-        radii = np.arange((conf['radius']-puffer),0.,-dRadius)
+        dRadius = (conf['radius']-buffer)/conf['numRadialPts']
+        radii = np.arange((conf['radius']-buffer),0.,-dRadius)
     else:
-        dRadius = (conf['maxRadius']-(conf['radius']+puffer))/conf['numRadialPts']
-        radii = np.arange(conf['radius']+puffer,conf['maxRadius'],dRadius)
-        
+        dRadius = (conf['maxRadius']-(conf['radius']+buffer))/conf['numRadialPts']
+        radii = np.arange(conf['radius']+buffer,conf['maxRadius'],dRadius)
+       
     numPts = conf['numRadialPts']*conf['numTangentialPts']
         
     return theta,radii,numPts
 
-
-def createSphericalFieldPointLine(conf,zeroPlane,puffer):
-    theta,radii,numFP = samplePolarCoords(conf,puffer)
+def createSphericalFieldPoints(conf,buffer):
+    """
+    Generates a 2D grid of fieldpoints to analyze the interior or exterior domain solution. 
+    While one coordinate will be set constant as the mid value between the minimum and maximum 
+    of the model's dimension, the other two coordinated will be sampled in a polar manner.
+    Note: Only tested for sphere problem.
+    
+    [in]   conf         Dictionary including all model configuration parameters
+    [in]   buffer       Minimum distance between model boundary and nearest fieldpoint
+    [out]  numFP        Number of fieldpoints in polar 2D grid
+    [out]  FPcoord      3D real space coordinates of fieldpoints in polar 2D grid
+    """
+    theta,radii,numFP = samplePolarCoords(conf,buffer)
     	
     FPcoord = np.zeros((3,numFP),dtype=float)
-    FPcoord[zeroPlane,:] = 0  
-    remainingIdx = np.where(np.array([0,1,2]) != zeroPlane)[0]
+    FPcoord[conf['constCoord'],:] = 0  
+    remainingIdx = np.where(np.array([0,1,2]) != conf['constCoord'])[0]
     
     # calculating coordinates of field points
     for i in range(conf['numTangentialPts']):
@@ -165,7 +262,16 @@ def createSphericalFieldPointLine(conf,zeroPlane,puffer):
 
     return numFP,FPcoord.T
 
-def transformIntoSameOrigin(fpMesh,contMesh):
+def shiftIntoSameOrigin(fpMesh,contMesh):
+    """
+    Shifts fieldpoint mesh into same coordinate origin as model geometry (otherwise
+    fieldpoints wount be positioned in interior or exterior domain).
+    Note: Only works, if coordinate systems are not rotated towards each other.
+    
+    [in]   fpMesh       Dictionary containing an additional continous mesh, whose nodes will be used as fieldpoints
+    [in]   contMesh     Dictionary containing the continous geometrical mesh properties
+    [out]  fpMesh       Updated feldpoint mesh with shifted real space coordinates
+    """
     
     xMinMax,yMinMax,zMinMax = evaluateModelDimensions(fpMesh['nodes'])
     midPointsFP = np.array([(xMinMax[1]+xMinMax[0])/2,(yMinMax[1]+yMinMax[0])/2,(zMinMax[1]+zMinMax[0])/2])
