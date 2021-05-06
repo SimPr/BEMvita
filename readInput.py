@@ -8,16 +8,22 @@ Created on Wed Apr  8 16:50:35 2020
 
 import numpy as np
 import os
-import meshio #install: conda install -c conda-forge meshio
+import meshio
 from localCoordinates import evalContLocCoord, evalDiscLocCoord
-from shapeIntFunc import Ni, dNi
+from shapeIntFunc import get_N, get_dN, calcNvecJdet
+from lossy import calcnormvec
 
 def readMesh(file,intExt):
     """
-    Read physical mesh from GMSH
-    characterize mesh properties
-    transfer to isoparametric space
-    calculate Jacobian and normalized normals
+    Imports the continous geometrical mesh from "./meshes" directory, reads and 
+    stores its relevant properties (like number of nodes and elements, nodal indices 
+    and coordinates, element types and number of nodes per element, mesh tags etc.) 
+    and finally calculates the normalized nodal normal vectors by transforming into 
+    the isoparametric space. Furthermore the element center points are evaluated 
+    for plotting purposes.
+    
+    [in]   file     filename of continous geometry mesh
+    [in]   intExt   direction of normal vector depending on analysis type (interior/exterior)
     """
     
     # read mesh file, extract necessary information
@@ -42,43 +48,30 @@ def readMesh(file,intExt):
     except AttributeError: # if no physical groups are assigned
         groupTags = {'allSurfs':1}
     
-    ## CENTERPOINTS AND ELEMENT NORMAL VECTORS
-
+    ## CENTERPOINTS AND NODAL NORMAL VECTORS ##
+    
+    # initalize normal vec and centerpoint matrices
     elcenterpoint = np.zeros((numElements,3),dtype=float)
-    for el in range(numElements):
-        # Find the position of the center of the element
-        elcenterpoint[el,:] = np.mean(nodes[elements[el,:],:], axis=0)   
-
-    ## NODAL NORMAL VECTORS ##
-    
-    # initalize normal vec matrizes
     elnodalnormals = np.zeros((numNodPerEl, 3, numElements),dtype=float) # elementwise nodal normals
-    elnodalt1 = np.zeros((numNodPerEl, 3, numElements),dtype=float) # elementwise nodal tangential 1
-    elnodalt2 = np.zeros((numNodPerEl, 3, numElements),dtype=float) # elementwise nodal tangential 2
     
+    # parameter space coordinates
+    etaCont = evalContLocCoord(elTypes[0])
+    
+    shapeFuncDeriv = get_dN(elTypes[0], etaCont)
+
     for el in range(numElements): # element loop
+    
+        # Find the position of the center of the element
+        elcenterpoint[el,:] = np.mean(nodes[elements[el,:],:], axis=0) 
         
         # extract nodal coordinates
         elindices = elements[el,:] # node ids of the current element
         elCoord = nodes[elindices, :] # nodal coordinates of the current element
+        
+        nVecCont_unit, __ = calcNvecJdet(shapeFuncDeriv,elCoord,intExt)
 
-        # parameter space coordinates
-        eta = evalContLocCoord(elTypes[0])
-
-        for nd in range(numNodPerEl): # for each node
-            shapeFuncDeriv = dNi(elTypes[0], eta[nd, :])
-            J = np.matmul(shapeFuncDeriv,elCoord)
-            # Wu - Boundary Element Acoustics, p. 53-54
-            tvec1 = J[0, :] # tangential vector in cont nodes
-            tvec2 = J[1, :]
-            nvec = np.cross(tvec1,tvec2) # normal vector in cont nodes
-            Jdet = np.linalg.norm(nvec)
-            nvec = nvec/Jdet * intExt # unit normal vector
-
-            # assemble
-            elnodalnormals[nd, :, el] = nvec
-            elnodalt1[nd, :, el] = tvec1
-            elnodalt2[nd, :, el] = tvec2
+        # assemble
+        elnodalnormals[:, :, el] = nVecCont_unit
         
     contMesh = {'nodes':nodes,
             'elements':elements,
@@ -87,24 +80,31 @@ def readMesh(file,intExt):
             'numNodes':numNodes,
             'numElements':numElements,
             'numNodPerEl':numNodPerEl,
-            'elType':elTypes[0],
+            'elementType':elTypes[0],
             'elcenterpoint':elcenterpoint, # only required for mesh plotting
-            'elnodalnvec':elnodalnormals,   
-            'elnodalt1' :elnodalt1,
-            'elnodalt2' :elnodalt2
+            'elnodalnvec':elnodalnormals       
            }
-    print(contMesh['elType'])
     
     return contMesh
 
 def discMeshConversion(contMesh,conf):
     """
-    map in isoparametric space
-    transfer continous Lagrangian elements into discontinous elements of same order (no shared nodes)
+    Transfers continous Lagrangian elements into discontinous elements by first mapping 
+    each geometrical element into the isoparametric space
+    and later evaluating the discontinous nodal positions for the physical approximation by collocation.
+    Furthermore the normalized normal vectors in the discontinous positions are calculated.
+    All relevant properties of the discontinous mesh (normal vectors, number of nodes and elements,
+    nodal indices and coordinates, number of physical nodes per element, mesh tags etc.) 
+    will be stored in a new dictionary.
+    Note: While the order for the geometrical and physical mesh can differ, the element shape
+    (triangular/quadrilateral) needs to be the same.
+    
+    [in]   contMesh     Dictionary containing the continous geometrical mesh properties
+    [in]   conf         Dictionary including all model configuration parameters
     """
 
     # initialize
-    eta = evalDiscLocCoord(conf['elementType'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha']) # isoparametric space coord
+    etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha']) # isoparametric space coord
     numNodPerEl = conf['numPhysNodes']
     numElements = contMesh['numElements'] # number elements (doesn't change for disc mesh)
     numNodes = numNodPerEl*numElements # number discontinous nodes
@@ -113,44 +113,43 @@ def discMeshConversion(contMesh,conf):
     nodeTags = np.zeros(numNodes, dtype=int)
     elements = np.zeros((numElements, numNodPerEl),dtype=float)
     nodalnvec = np.zeros((numNodes,3),dtype=float)
-    nodalt1vec = np.zeros((numNodes,3),dtype=float)
-    nodalt2vec = np.zeros((numNodes,3),dtype=float)
+    nodaltvec1 = np.zeros((numNodes,3),dtype=float)
+    nodaltvec2 = np.zeros((numNodes,3),dtype=float)
+    
+    shapeFunc = get_N(contMesh['elementType'], etaDisc) # linear lagrangian polynomial 
+    shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)
 
     for el in range(contMesh['numElements']): # element loop
 
         # extract nodal information on physical continous mesh
         elindices = contMesh['elements'][el,:] # cont node ids of the current element
         elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
-        nvecCont = contMesh['elnodalnvec'][:,:,el]# nodal normal vectors
-        t1vecCont = contMesh['elnodalt1'][:,:,el] # nodal tangential1 vectors
-        t2vecCont = contMesh['elnodalt2'][:,:,el] # nodal tangential2 vectors
+        
         elements[el,:] = range(numNodPerEl*el,numNodPerEl*(el+1)) # new sortet node ids for disc mesh
         nodeTags[elements[el,:].astype(int)] = contMesh['elementTags'][el] # tag according to physical group element belongs to
         
-        shapeFunc = Ni(contMesh['elType'], eta) # linear lagrangian polynomial 
+        # Get mapped local coordinate system in discontinous nodes
         discCoord = np.matmul(shapeFunc,elCoord) # discontinous nodal coordinates of the mapped element 4x1x9 x 9x3 = 4x1x3
+        
+        nVecDisc_unit,tVec1Disc_unit,tVec2Disc_unit = calcnormvec(shapeFuncDeriv,elCoord,conf['intExt'])
 
-        # Get mapped local coordinate system in discontinous nodes        
-        nvec = np.matmul(shapeFunc,nvecCont) # discontinous nodal normal vectors of the mapped element
-        tvec1 = np.matmul(shapeFunc,t1vecCont) #discontinous tangential1 vector of the mapped element
-        tvec2 = np.matmul(shapeFunc,t2vecCont) #discontinous tangential1 vector of the mapped element
         # fill matrices
         nodes[numNodPerEl*el:numNodPerEl*(el+1),:] = discCoord[:,0,:]
-        nodalnvec[numNodPerEl*el:numNodPerEl*(el+1),:] = nvec[:,0,:]
-        nodalt1vec[numNodPerEl*el:numNodPerEl*(el+1),:] = tvec1[:,0,:]
-        nodalt2vec[numNodPerEl*el:numNodPerEl*(el+1),:] = tvec2[:,0,:]
-                                         
+        nodalnvec[numNodPerEl*el:numNodPerEl*(el+1),:] = nVecDisc_unit
+        nodaltvec1[numNodPerEl*el:numNodPerEl*(el+1),:] = tVec1Disc_unit
+        nodaltvec2[numNodPerEl*el:numNodPerEl*(el+1),:] = tVec2Disc_unit
+                                                          
     discMesh = {'nodes':nodes,
         'nodeTags':nodeTags,
-        'groupTags':contMesh['groupTags'], # tag for physical groups do not change
+        'groupTags':contMesh['groupTags'], # tags for physical groups do not change
         'elements':elements,
         'numNodes':numNodes,
         'numElements':numElements,
         'numNodPerEl':numNodPerEl,
         'nodalnvec':nodalnvec,
-        'nodalt1vec':nodalt1vec,
-        'nodalt2vec':nodalt2vec
+        'nodaltvec1':nodaltvec1,
+        'nodaltvec2':nodaltvec2
+        
        }
-    print(discMesh['nodalnvec'],discMesh['nodalt1vec'],discMesh['nodalt2vec'] )
                                                                     
     return discMesh
