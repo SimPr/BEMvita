@@ -8,20 +8,24 @@ Created on Tue Apr 14 17:03:20 2020
 import numpy as np
 from scipy import special as sp
 
-def planeWave1Dduct(conf,evalx,lossy):
+def planeWave1Dduct(conf,evalx):
     """
-    Evaluate the analytic solution of the duct problem at several positions x
-    (Kaltenbacher S. 81)
-    somehow doesn't work for different values of Y then 1/rho*c
+    Evaluates the analytic solution of the complex acoustic pressure 
+    for quasi onedimensional wave propagation at given 1D coordinates 
+    inside a long narrow duct.
+    Taken from Marburg2017 pp. 80-84, DOI: 10.1007/978-3-319-59038-7_3
+    Note: Somehow doesn't work for different values of Y then 1/rho*c.
+    
+    [in]   conf            Dictionary including all model configuration parameters
+    [in]   evalx           1D positions for evaluation of the analytical solution
+    [out]  p_analytic      Analytical solution of complex acoustic pressure
     """
+
     p_analytic = np.zeros((len(evalx),1),dtype=complex)
     A = np.zeros((len(evalx),1),dtype=complex)
     B = np.zeros((len(evalx),1),dtype=complex)
     Y0 = 0
-    if lossy:
-        Yl = 0
-    else: 
-        Yl = conf['rho']*conf['c']*conf['YBC']
+    Yl = conf['rho']*conf['c']*conf['YBC']
     v0 = conf['vBC']
     vl = 0
 
@@ -34,8 +38,13 @@ def planeWave1Dduct(conf,evalx,lossy):
 
 def pulsatingSphereSurf_abs(conf):
     """
-    according to Marburg/Kaltenbacher 2018
-    gives same solution as pulsatingSphereRadiation for radii = R
+    Evaluates the analytic solution of the sound pressure magnitude
+    at the surface of a pulsating sphere.
+    Taken from Marburg2017 pp. 112-113, DOI: 10.1007/978-3-319-59038-7_3
+    Note: Gives same solution as pulsatingSphereRadiation for radii = R.
+    
+    [in]   conf                 Dictionary including all model configuration parameters
+    [out]  p_analytic_surf_abs  Analytical solution of absolute acoustic surface pressure
     """
     p_analytic_surf_abs = conf['rho']*conf['c']*conf['vBC']*conf['k']*conf['radius']/np.sqrt(1+conf['k']**2*conf['radius']**2)
     #print('Analytic solution for surface pressure: '+str(p_analytic_surf_abs)+' Pa')
@@ -44,7 +53,18 @@ def pulsatingSphereSurf_abs(conf):
 
 def pulsatingSphereScattering(conf,theta,radii,numAnPts,nMax,p0):
     """
-    according to Marburg/Kaltenbacher 2018
+    Evaluates the analytic solution of the complex acoustic pressure 
+    for a plane wave scattered by a sphere.
+    Taken from Marburg2017 p. 114, DOI: 10.1007/978-3-319-59038-7_3
+    Note: Not tested yet.
+    
+    [in]   conf         Dictionary including all model configuration parameters
+    [in]   theta        Anglular coordinates of the evaluation point (chosen such that the shadow/illuminated zones of the sphere are located at theta = 0/n)
+    [in]   radii        Radial coordinates of the evaluation point, representing the distances from the center of the sphere
+    [in]   numAnPts     Number of spacial positions for analytical evaluation
+    [in]   nMax         Maximum order for series expansion of hankel & bessel functions
+    [in]   p0           Sound pressure amplitude of the incident wave
+    [out]  p_analytic   Analytical solution of complex acoustic pressure
     """
     p_analytic = np.zeros((numAnPts,1),dtype=complex)
     R = radii[0]        
@@ -68,36 +88,20 @@ def pulsatingSphereScattering(conf,theta,radii,numAnPts,nMax,p0):
     
     return p_analytic
 
-
-def pulsatingSphereScattering2(conf,theta,radii,Ieps):
-    """
-    according to VCH (gives different results due to pos. harmonic ansatz)
-    """
-    R = radii[0] 
-    ka=conf['k']*R
-    kr=conf['k']*radii
-    n=0
-    ptot=np.zeros((len(radii),len(theta)))
-    accuracy=[]
-    rel_accuracy=Ieps*10
-    while rel_accuracy > Ieps:
-        apri=(n*sp.jv(n-0.5,ka)-(n+1)*sp.jv(n+1.5,ka))/(n*sp.hankel1(n-0.5,ka)-(n+1)*sp.hankel1(n+1.5,ka))
-        P=sp.lpmv(0,n,np.cos(theta))
-        factor=(-1j)**n*(2*n+1)*np.sqrt(np.pi/2/kr)
-        jn=sp.jv(n+0.5,kr)
-        hn=sp.hankel1(n+0.5,kr)
-        Iter=(factor*(jn-apri*hn))*P
-        ptot=ptot+Iter
-        rel_accuracy=np.min(np.max(np.abs(Iter/ptot)))
-        accuracy = [accuracy, rel_accuracy]
-        n=+1
-        
-    return ptot
-
 def pulsatingSphereRadiation(conf,theta,radii,numAnPts,nMax):
     """
-    according to Wu 2000, but with neg. harmonic ansatz
+    Evaluates the analytical solution of the complex acoustic pressure radiated by
+    a pulsating sphere.
+    Taken from Wu2000 (adapted to neg. harmonic ansatz), ISBN: 978-1-85312-570-6
+    
+    [in]   conf         Dictionary including all model configuration parameters
+    [in]   theta        Anglular coordinates of the evaluation point
+    [in]   radii        Radial coordinates of the evaluation point, representing the distances from the center of the sphere
+    [in]   numAnPts     Number of spacial positions for analytical evaluation
+    [in]   nMax         Maximum order for series expansion of hankel & bessel functions
+    [out]  p_analytic   Analytical solution of complex acoustic pressure
     """
+    
     p_analytic = np.zeros((numAnPts,1),dtype=complex)
     R = radii[0]    
     p = R**2/radii*(-1j)*conf['rho']*conf['omega']/(1-1j*conf['k']*R)*np.exp(1j*conf['k']*(radii-R))
@@ -105,90 +109,9 @@ def pulsatingSphereRadiation(conf,theta,radii,numAnPts,nMax):
     
     return p_analytic
 
-def sph_hankel(z):
-    #returns spherical hankel function 1st kind 1st order and its derivative
-    h1=np.exp(1j*z)/z*(1/(1j*z)-1)
-    dh1=np.exp(1j*z)/z*(-1j+2/z+2*1j/(z**2))
-    
-    return h1,dh1
 
-def exp_sph_hankel(z,zn):
-    #returns spherical hankel function 1st kind 1st order and its derivative
-    #multiplied with exp(j*zn) in order to scale for large imaginary arguments
-    exp_h1=np.exp(1j*(z-zn))/z*(1/(1j*z)-1)
-    exp_dh1=np.exp(1j*(z-zn))/z*(-1j+2/z+2*1j/(z**2))
-    
-    return exp_h1,exp_dh1
 
-def SphereFirstOrder(FPcood,conf,numAnPts,radii,theta,lossy):
-    ##Peter Møller Juhl & Vicente Cutanda Henriquez 03-2012
-    ##Follow Matlab
-    rtp1 = conf['radius']*np.ones((numAnPts,1),dtype=float)
-    rtp2 = np.arccos(conf['radius']/radii)
-    #if rtp1 < radii:
-        #print('There are points defined inside the sphere')
-    #calculation including losses (uses exp(-jwt) convention)
-    kv=(conf['k_v'].real)+1j*abs((conf['k_v'].imag))
-    Ka=kv*conf['radius']
-    ka=conf['k']*conf['radius']
-   
-    
-    #Note that here ka is wavenumber times radius - not acoustic wavenumber
-    #Setup and solve (6.9.14-15)
-    h1_ka, dh1_ka = sph_hankel(ka)
-    h1_Ka, dh1_Ka = exp_sph_hankel(Ka,Ka)
-    a11=3*1j*conf['k']*dh1_ka
-    a12=-6*1j/conf['radius']*h1_Ka
-    a21=3*1j/conf['radius']*h1_ka
-    a22=-3*1j/conf['radius']*(Ka*dh1_Ka+h1_Ka)
-    #AB = np.zeros((2,1,n),dtype=complex)
-    #for kk in range(n):
-     #   A = [[a11[kk],a12[kk]], 
-     #        [a21[kk],a22[kk]]]
-      #  B = [[conf['vBC']],[conf['vBC']]]
-      #  AB[:,:,kk] =np.linalg.solve(A,B)
-    A = [[a11,a12], 
-         [a21,a22]]
-    
-    B = [conf['vBC']*conf['intExt'],conf['vBC']*conf['intExt']] # for exterior problem v points in neg. normal direction
-    AB = np.linalg.solve(A,B)
-    A1 =np.ones((numAnPts,1),dtype=complex)*AB[0]
-    exp_beta_B1 =np.ones((numAnPts,1),dtype=complex)*AB[1]
-    #A1=ones(size(rtp,1),1)*A1;
-    #exp_beta_B1=ones(size(rtp,1),1)*exp_beta_B1;
-    #calculation including losses (uses exp(jwt) convention)
-    if lossy:
-        #Find pressure potential (6.9.2)
-        K_k = np.ones((numAnPts,1),dtype=complex)*conf['k']
-        kr=rtp1*conf['k']
-        h1_kr,dh1_kr =sph_hankel(kr)
-        phi=1j*3*A1*h1_kr*np.cos(rtp2)*np.exp(-1j*conf['k']*(radii-conf['radius']))
-        p=1j*conf['rho']*conf['c']*K_k*phi #(6.7.17)
-        p=p[0,:]
-        #Find radial velocity (6.9.11) with n=1
-        Kr=rtp1*kv
-        Kr2 = np.ones((numAnPts,1),dtype=complex)*Ka
-        exp_h1_Kr,exp_dh1_Kr =exp_sph_hankel(Kr,Kr2)
-        v_r=1j*3*K_k*(A1*dh1_kr-2*exp_beta_B1/kr*exp_h1_Kr)*np.cos(rtp2)*radii[0]
-        #v_rA=1j*3*K_k*(A1*dh1_kr)/rtp2
-        #v_rV=1j*3*K_k*(-2*exp_beta_B1/kr*exp_h1_Kr)/rtp2
-    
-        #Find theta component of velocity (6.9.13) with n=1
-        #v_theta=1j*3/(rtp1*(A1*h1_kr-exp_beta_B1*(Kr*exp_dh1_Kr+exp_h1_Kr))*(-np.sin(rtp2)))
-        #v_thetaA=1j*3/(rtp1*(A1*h1_kr)*(np.sin(rtp2)))
-        #v_thetaV=1j*3/(rtp1*(-exp_beta_B1*(Kr*exp_dh1_Kr+exp_h1_Kr))*(np.sin(rtp2)))
-        
-        #Change to exp(jwt) convention
-        p=np.conj(p)
-        v_r=np.conj(v_r)
-        #v_theta=np.conj(v_theta)
-        #v_rA=np.conj(v_rA)
-        #v_thetaA=np.conj(v_thetaA)
-        #v_rV=np.conj(v_rV)
-        #v_thetaV=np.conj(v_thetaV)
-     
 
-    return p, v_r#, v_rA, v_rV
 
 
 
