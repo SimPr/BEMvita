@@ -1,0 +1,410 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Created on Fri Mar 26 15:18:25 2021
+
+@author: Ketsara 
+"""
+from kernel import matrixAssembly
+from shapeIntFunc import get_dN
+from localCoordinates import evalDiscLocCoord
+import numpy as np
+from matplotlib import pyplot
+from scipy.io import savemat
+
+### Pre-processing ###   
+def calcnormvec(shapeFuncDeriv,elCoord,intExt):
+    """
+    Calculate the unit normal vector, the Jacobian matrix
+    and its determinant for the isoparametric mapping.
+    Taken from [Wu2000 p. 53].
+    
+    [in]     shapeFuncDeriv   First derivarive of the continuous shape functions evaluated at either the gaussian points x or the collocation points y 
+    [in]     elCoord          Real space coordinates of the continous nodes on the current element
+    [in]     intExt           Direction of normal vector, depending on interior/exterior analysis type
+    [out]    nVec_unit        Unit normal vector in gaussian or collocation points
+    [out]    tVec1_unit        Unit normal vector in gaussian or collocation points
+    [out]    tVec2_unit        Unit normal vector in gaussian or collocation points
+   
+    """
+    J = np.matmul(shapeFuncDeriv,elCoord) # jacobian matrix
+    tVec1 = J[:,0,:] # tangential vectors
+    tVec2 = J[:,1,:]
+    nVec = np.cross(tVec1,tVec2) # normal vector
+    Jdet = np.linalg.norm(nVec,axis=1) # jacobian determinante
+    nVec_unit = nVec/Jdet[:,None]*intExt # unit normal vector
+    tVec1_unit = tVec1/np.linalg.norm(tVec1,axis=1)[:,None]*intExt # unit normal vector
+    tVec2_unit = tVec2/np.linalg.norm(tVec2,axis=1)[:,None]*intExt # unit normal vector
+    
+    return nVec_unit,tVec1_unit,tVec2_unit
+
+def addConfig(conf):
+    """
+    Additional configuartion for lossy computation
+    [in]  conf   Dictionary including all testcase specific configuration parameters
+    [out]  conf   Dictionary including all testcase specific configuration parameters
+    """
+    
+    # material properties (air)
+    #T0 = 293.15 #[K] temperature
+    mu_air = 1.825*10**(-5) # [kg/m.s] viscosity 
+    eta_air = 0.6*mu_air# [kg/m*s]bulk viscosity
+    c_p = 1007.# [J/kg.K] specific heat at constant pressure 
+    #c_v = 0.718 # [KJ/kg.K] specific heat at constant volumn
+    gamma = 1.40 # ratio between specific heat constant 
+    lambha = 2.514*10**(-2)  # [W/m .K] thermal conductivity 
+    M_molar = 0.0289644 # [kg/mol] mass molar of air
+    R = 8.3144626 # [J/K/mol] gas constant
+    r = R/M_molar # [J/K/kg] mass-specific gas constant
+    omega = conf['omega']
+    c = 343.
+    rho = 1.204
+    k = conf['k']
+    
+    beta = rho*r #the increase in pressure per unit increase in temperature at constant density
+
+    
+    #characteristic length
+    l_v = (eta_air + 4/3*mu_air)/(rho*c) #viscous characteristic length 
+    l_h = lambha/(rho*c*c_p) #thermal characteristic length
+    
+    #acoustic, thermal and viscous wave number 
+    conf['k_a'] = (k**2/(1.-1j*k*(l_v+(gamma-1.)*l_h)-k**2*l_h*(gamma-1)*(l_h-l_v)))**(1/2) # acoustic wavenumber 
+    conf['k_h'] = (+1j*k/l_h*(1.+1j*k*(gamma-1.)*(l_h-l_v)))**(1/2) # thermal wavenumber            
+    conf['k_v'] = (+1j*rho*omega/mu_air)**(1/2) # viscous wavenumber
+    
+    
+    #Frequency-dependent constant relate pressure and temp. fluctuations
+    conf['tau_a'] = (gamma-1.)/(beta*gamma)*1./(1.+1j*1./k*l_h*conf['k_a']**2)
+    conf['tau_h'] = (gamma-1.)/(beta*gamma)*1./(1.+1j*1./k*l_h*conf['k_h']**2)
+    
+    #parameters phi
+    conf['phi_a'] = 1j/(rho*omega)*1./(1.+1j*1./k*l_v*conf['k_a']**2)
+    conf['phi_h'] = 1j/(rho*omega)*1./(1.+1j*1./k*l_v*conf['k_h']**2)
+    
+    return conf
+
+def dNiDisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
+    """
+    Evaluate discontinuous interpolation function derivative 
+    """
+    
+    etaX = eta[:,0]
+    etaY = eta[:,1]
+              
+    alphaFac1 = 1-alpha
+    alphaFac2 = 1-3*alpha
+    
+    lengthEqualizer = np.ones_like(etaX)
+    
+    # 2D
+    if polynomialOrder == 0:
+        dNDisc = np.array([[0*lengthEqualizer,0*lengthEqualizer,0*lengthEqualizer]]) # 1-node triangle or quadrangle
+    elif elementType == "triangular" and polynomialOrder == 1:
+        dNDisc = np.array([[-lengthEqualizer/alphaFac2,-lengthEqualizer/alphaFac2,0*lengthEqualizer],
+                             [lengthEqualizer/alphaFac2,0*lengthEqualizer,0*lengthEqualizer],
+                             [0*lengthEqualizer,lengthEqualizer/alphaFac2,0*lengthEqualizer]]) # 3-node triangle
+    elif elementType == "quadrilateral" and polynomialOrder == 1:
+        dNDisc = np.array([[(-1/(2*alphaFac1))*(1/2-etaY/(2*alphaFac1)),(-1/(2*alphaFac1))*(1/2-etaX/(2*alphaFac1)),0*lengthEqualizer],
+                          [(1/(2*alphaFac1))*(1/2-etaY/(2*alphaFac1)),(1/2+etaX/(2*alphaFac1))*(-1/(2*alphaFac1)),0*lengthEqualizer],
+                          [(1/(2*alphaFac1))*(1/2+etaY/(2*alphaFac1)),(1/2+etaX/(2*alphaFac1))*(1/(2*alphaFac1)),0*lengthEqualizer],
+                          [(-1/(2*alphaFac1))*(1/2+etaY/(2*alphaFac1)),(1/2-etaX/(2*alphaFac1))*(1/(2*alphaFac1)),0*lengthEqualizer]]) # 4-node quadrangle
+    elif elementType == "triangular" and polynomialOrder == 2:
+        dNDisc = np.array([[-4*(1-etaX-etaY-alpha)/(alphaFac2*(alphaFac2-1)),
+                            -4*(1-etaX-etaY-alpha)/(alphaFac2*(alphaFac2-1)),
+                            0*lengthEqualizer],
+                          [4*(etaX-alpha)/(alphaFac2*(alphaFac2-1)),0*lengthEqualizer,0*lengthEqualizer],
+                          [0*lengthEqualizer,4*(etaY-alpha)/(alphaFac2*(alphaFac2-1)),0*lengthEqualizer],
+                          [(-4*(etaX-alpha)/alphaFac2**2)*(4*(1-etaX-alpha-etaY/alphaFac2**2)),-4*(etaX-alpha/alphaFac2**2),0*lengthEqualizer],
+                          [4*(etaY-alpha)/alphaFac2**2,4*(etaX-alpha)/alphaFac2**2,0*lengthEqualizer],
+                          [-4*(etaY-alpha)/alphaFac2**2,(-4*(etaY-alpha)/alphaFac2**2)*(4*(1-etaX-alpha-etaY/alphaFac2**2)),0*lengthEqualizer]]) # 6-node second order triangle
+    # elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 8:
+    #     Ndisc = np.array([[]])  # 8-node second order quadrangle
+    elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 9:
+        dNDisc = np.array([[(2*etaX/(2*alphaFac1**2)-1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1)),
+                            (etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(2*etaY/(2*alphaFac1**2)-1/(2*alphaFac1)),
+                            0*lengthEqualizer],
+                          [(2*etaX/(2*alphaFac1**2)+1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1)),
+                            (etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(2*etaY/(2*alphaFac1**2)-1/(2*alphaFac1)),
+                            0*lengthEqualizer],
+                          [(2*etaX/(2*alphaFac1**2)+1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1)),
+                            (etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(2*etaY/(2*alphaFac1**2)+1/(2*alphaFac1)),
+                            0*lengthEqualizer],
+                          [(2*etaX/(2*alphaFac1**2)-1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1)),
+                            (etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(2*etaY/(2*alphaFac1**2)+1/(2*alphaFac1)),
+                            0*lengthEqualizer],
+                          [(2*etaX**2/alphaFac1**2)*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1)),
+                           (1-(etaX**2/alphaFac1**2))*(2*etaY/(2*alphaFac1**2)-1/(2*alphaFac1)),
+                            0*lengthEqualizer],
+                          [(2*etaX/(2*alphaFac1**2)+1/(2*alphaFac1))*(1-(etaY**2/alphaFac1**2)),
+                           (etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(-2*etaY/alphaFac1**2),
+                           0*lengthEqualizer],
+                          [(2*etaX**2/alphaFac1**2)*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1)),
+                           (1-(etaX**2/alphaFac1**2))*(2*etaY/(2*alphaFac1**2)-1/(2*alphaFac1)),
+                            0*lengthEqualizer],
+                          [(2*etaX/(2*alphaFac1**2)-1/(2*alphaFac1))*(1-(etaY**2/alphaFac1**2)),
+                           (etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(-2*etaY/alphaFac1**2),
+                           0*lengthEqualizer],
+                          [(-2*etaX/alphaFac1**2)*(1-(etaY**2/alphaFac1**2)),
+                           (1-(etaX**2/alphaFac1**2))*(2*etaY/alphaFac1**2),
+                           0*lengthEqualizer]]) # 9-node second order quadrangle
+    else: raise ValueError('Not supported element type!')
+    
+    return dNDisc.T
+
+### Processing ###
+
+def DTmatrix(conf,discMesh,contMesh):
+    """
+    DT Matrix 
+    [in]  conf    Dictionary including all testcase specific configuration parameters
+    [in]  discMesh     Dictionary of discontinupus Mesh
+    [in]  contMesh     Dictionary of Continuous Mesh
+    
+    
+    [out]  DT1,DT2   matrices implement tagnetial derivative / shape = numNodesxnumNodes
+    """
+     
+    #disc derivtaive of interpolation function 
+    eta = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'])
+    dNDisc = dNiDisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],eta) 
+    dNDdx = dNDisc[:,0,:]
+    dNDdy = dNDisc[:,1,:]
+    dNDdz = dNDisc[:,2,:]
+    #vectors for isomatric mapping
+    shapeFuncDeriv = get_dN(contMesh['elementType'],eta)
+
+    #assembly global DT matrix
+    DT1 = np.zeros((discMesh['numNodes'],discMesh['numNodes']),dtype=complex) 
+    DT2 = np.zeros((discMesh['numNodes'],discMesh['numNodes']),dtype=complex) 
+    J3D = np.zeros((3,3),dtype = complex)
+    J3D_inv = np.zeros((3,3),dtype = complex)
+    for el in range(contMesh['numElements']): # element loop
+    
+        # extract nodal information on physical continous mesh
+        elindices = contMesh['elements'][el,:] # cont node ids of the current element
+        elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+        
+        #get normal and tangential vectors for 3D matrix
+        nvec,tvec1,tvec2 = calcnormvec(shapeFuncDeriv,elCoord,conf['intExt'])
+        
+        for nnode in range(discMesh['numNodPerEl']):
+            #Calculate the invert 3D Jacobian matrix > J3D_inv = 3x3 for each node of the element
+            J3D = [[tvec1[nnode,0],tvec1[nnode,1],tvec1[nnode,2]],
+                       [tvec2[nnode,0],tvec2[nnode,1],tvec2[nnode,2]],
+                       [nvec[nnode,0],nvec[nnode,1],nvec[nnode,2]]]
+            J3D_inv = np.linalg.inv(J3D)
+    
+            #derivatives of the interpolation functions in global coordinates
+            DiscIntFunc_g = np.matmul(J3D_inv,np.row_stack((dNDdx[nnode,:],dNDdy[nnode,:],dNDdz[nnode,:])))
+        
+        # store them in the global matrices
+        DT1[discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1),discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = DiscIntFunc_g[0]
+        DT2[discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1),discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = DiscIntFunc_g[1]
+   
+  
+    return DT1,DT2
+
+def lossyassembly(conf,discMesh,contMesh,veloIdx,admIdx):
+    """
+    DT Matrix 
+    [in]  conf     Dictionary including all testcase specific configuration parameters
+    [out]  conf     Dictionary including all testcase specific configuration parameters
+    """
+    
+    # Acoustic matrix conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing
+    B_a,A_a,C0_a  = matrixAssembly(conf['k_a'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],False)
+    A_a += np.diag(C0_a[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
+    
+    # Thermal matrix
+    B_h,A_h,C0_h   = matrixAssembly(conf['k_h'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],False)
+    A_h += np.diag(C0_h[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
+              
+    # Viscous matrix
+    B_v,A_v,C0_v   = matrixAssembly(conf['k_v'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],False)
+    A_v += np.diag(C0_v[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
+     
+    #Normal, tangential1 tangential2 vector 
+    N,T1,T2 = discMesh['nodalnvec'],discMesh['nodaltvec1'],discMesh['nodaltvec2']
+         
+    #DT Matrix 
+    DT1, DT2 = DTmatrix(conf,discMesh,contMesh)
+      
+    ## initialize Nueman boundary condition 
+    #admittance Y =0
+    #p_i = np.zeros((discMesh['numNodes'],discMesh['numNodes']),dtype=float) # incident pressure 
+    Y = np.zeros((1,discMesh['numNodes']),dtype=float)
+    Y = np.diag(Y[0]) # diagonal matrix for admittance
+            
+    # Velocity vectors
+    vs = np.zeros((discMesh['numNodes'],1),dtype=float)
+    vs[veloIdx,0] = conf['vBC']*conf['intExt'] # column vector for velocity
+    vs_n = N[:,[2]]*vs
+    vs_t1= T1[:,[2]]*vs
+    vs_t2= T2[:,[2]]*vs
+          
+    ###Matrix assembly 
+    #constant multiplication
+    c1 = conf['tau_a']/conf['tau_h']
+    c2 = conf['phi_a']-(c1*conf['phi_h'])
+    BAv = np.matmul(np.linalg.inv(B_v),A_v) #shape: elements x elements
+    BAa = np.matmul(np.linalg.inv(B_a),A_a)
+    BAh = np.matmul(np.linalg.inv(B_h),A_h)
+       
+    #Row1 
+    A1_1 = (conf['phi_a']*BAa)-(conf['phi_h']*BAh*c1)
+    A1_2 = np.diag(N[:,0])
+    A1_3 = np.diag(N[:,1])
+    A1_4 = np.diag(N[:,2])
+    A1 = np.hstack((A1_1,A1_2,A1_3,A1_4)) ##shape: elements x 4elements
+            
+    #Row2 - null divergence 
+    A2_1 = np.zeros((discMesh['numNodes'],discMesh['numNodes']),dtype=float) 
+    
+    A2_2 = (N[:,[0]]*BAv)+(T1[:,[0]]*DT1)+(T2[:,[0]]*DT2)
+    A2_3 = (N[:,[1]]*BAv)+(T1[:,[1]]*DT1)+(T2[:,[1]]*DT2)
+    A2_4 = (N[:,[2]]*BAv)+(T1[:,[2]]*DT1)+(T2[:,[2]]*DT2)
+    A2 = np.hstack((A2_1,A2_2,A2_3,A2_4))
+      
+    #Row3
+    A3_1 = c2*DT1 #no slip
+    A3_2 = np.diag(T1[:,0])
+    A3_3 = np.diag(T1[:,1])
+    A3_4 = np.diag(T1[:,2])
+    A3 = np.hstack((A3_1,A3_2,A3_3,A3_4))
+          
+    #Row4
+    A4_1 = c2*DT2 #no slip
+    A4_2 = np.diag(T2[:,0])
+    A4_3 = np.diag(T2[:,1])
+    A4_4 = np.diag(T2[:,2])
+    A4 = np.hstack((A4_1,A4_2,A4_3,A4_4))  
+    
+    
+    A = np.row_stack((A1,A2,A3,A4))
+    b = np.row_stack((vs_n,np.zeros((discMesh['numNodes'],1),dtype=float),vs_t1,vs_t2))
+    
+    
+    return A,b,BAv,BAa,BAh
+
+### Post-processing ###
+##Analytical
+
+def sph_hankel(z):
+    #returns spherical hankel function 1st kind 1st order and its derivative
+    h1=np.exp(1j*z)/z*(1/(1j*z)-1)
+    dh1=np.exp(1j*z)/z*(-1j+2/z+2*1j/(z**2))
+    
+    return h1,dh1
+
+def exp_sph_hankel(z,zn):
+    #returns spherical hankel function 1st kind 1st order and its derivative
+    #multiplied with exp(j*zn) in order to scale for large imaginary arguments
+    exp_h1=np.exp(1j*(z-zn))/z*(1/(1j*z)-1)
+    exp_dh1=np.exp(1j*(z-zn))/z*(-1j+2/z+2*1j/(z**2))
+    
+    return exp_h1,exp_dh1
+
+def SphereFirstOrder(FPcood,conf,numAnPts,radii,theta):
+    ##Peter Møller Juhl & Vicente Cutanda Henriquez 03-2012
+    ##Follow Matlab
+    rtp1 = conf['radius']*np.ones((numAnPts,1),dtype=float)
+    rtp2 = np.arccos(conf['radius']/radii)
+    #if rtp1 < radii:
+        #print('There are points defined inside the sphere')
+    #calculation including losses (uses exp(-jwt) convention)
+    kv=(conf['k_v'].real)+1j*abs((conf['k_v'].imag))
+    Ka=kv*conf['radius']
+    ka=conf['k']*conf['radius']
+   
+    #Note that here ka is wavenumber times radius - not acoustic wavenumber
+    #Setup and solve (6.9.14-15)
+    h1_ka, dh1_ka = sph_hankel(ka)
+    h1_Ka, dh1_Ka = exp_sph_hankel(Ka,Ka)
+    a11=3*1j*conf['k']*dh1_ka
+    a12=-6*1j/conf['radius']*h1_Ka
+    a21=3*1j/conf['radius']*h1_ka
+    a22=-3*1j/conf['radius']*(Ka*dh1_Ka+h1_Ka)
+    A = [[a11,a12], 
+         [a21,a22]]
+    
+    B = [conf['vBC']*conf['intExt'],conf['vBC']*conf['intExt']] # for exterior problem v points in neg. normal direction
+    AB = np.linalg.solve(A,B)
+    A1 =np.ones((numAnPts,1),dtype=complex)*AB[0]
+    exp_beta_B1 =np.ones((numAnPts,1),dtype=complex)*AB[1]
+  
+    #calculation including losses (uses exp(jwt) convention)
+    
+    #Find pressure potential (6.9.2)
+    K_k = np.ones((numAnPts,1),dtype=complex)*conf['k']
+    kr=rtp1*conf['k']
+    h1_kr,dh1_kr =sph_hankel(kr)
+    phi=1j*3*A1*h1_kr*np.cos(rtp2)*np.exp(-1j*conf['k']*(radii-conf['radius']))
+    p=1j*conf['rho']*conf['c']*K_k*phi #(6.7.17)
+    p=p[[0],:]
+    #Find radial velocity (6.9.11) with n=1
+    Kr=rtp1*kv
+    Kr2 = np.ones((numAnPts,1),dtype=complex)*Ka
+    exp_h1_Kr,exp_dh1_Kr =exp_sph_hankel(Kr,Kr2)
+    v_r=1j*3*K_k*(A1*dh1_kr-2*exp_beta_B1/kr*exp_h1_Kr)*np.cos(rtp2)*radii[0]
+    #v_rA=1j*3*K_k*(A1*dh1_kr)/rtp2
+    #v_rV=1j*3*K_k*(-2*exp_beta_B1/kr*exp_h1_Kr)/rtp2
+    
+    #Find theta component of velocity (6.9.13) with n=1
+    #v_theta=1j*3/(rtp1*(A1*h1_kr-exp_beta_B1*(Kr*exp_dh1_Kr+exp_h1_Kr))*(-np.sin(rtp2)))
+    #v_thetaA=1j*3/(rtp1*(A1*h1_kr)*(np.sin(rtp2)))
+    #v_thetaV=1j*3/(rtp1*(-exp_beta_B1*(Kr*exp_dh1_Kr+exp_h1_Kr))*(np.sin(rtp2)))
+        
+    #Change to exp(jwt) convention
+    p = np.conj(p)
+    v_r = np.conj(v_r)
+    #v_theta=np.conj(v_theta)
+    #v_rA=np.conj(v_rA)
+    #v_thetaA=np.conj(v_thetaA)
+    #v_rV=np.conj(v_rV)
+        #v_thetaV=np.conj(v_thetaV)
+     
+
+    return p, v_r#, v_rA, v_rV
+
+def plotsurface(discMesh,p,conf):
+        
+        nodes = discMesh['nodes']
+        size = np.shape(nodes)[0]
+        
+        # computation of theta with the help of cartesian coordinates
+        theta = np.arccos(nodes[:,2]/conf['radius'])*180/np.pi
+        print(theta)
+        # extract acoustic pressure and global viscous velocity
+        p_a = p[0:size]
+        v_x = p[size:size*2]
+        v_y = p[size*2:size*3]
+        v_z = p[size*3:size*4]
+        
+        # computation of the local viscous vectors
+        N,T1,T2 = discMesh['nodalnvec'],discMesh['nodaltvec1'],discMesh['nodaltvec2']
+    
+        vecn = N[:,[0]]*v_x + N[:,[1]]*v_y + N[:,[2]]*v_z
+        vect1= T1[:,[0]]*v_x + T1[:,[1]]*v_y + T1[:,[2]]*v_z
+        vect2= T2[:,[0]]*v_x + T2[:,[1]]*v_y + T2[:,[2]]*v_z
+        vect_s = np.sqrt(np.abs(vect1)**2 + np.abs(vect2)**2)
+        # plot of acoustic pressure
+        pyplot.figure(0)
+        pyplot.scatter(theta,np.abs(p_a))
+        pyplot.xlabel('Angle, deg.')
+        pyplot.ylabel('Acoustic pressure, Pa')
+        
+        # plot of tangential viscous velocity
+        pyplot.figure(1)
+        pyplot.scatter(theta,vect_s)
+        pyplot.xlabel('Angle, deg.')
+        pyplot.ylabel('Tangential viscous velocity, m/s')
+    
+        # plot of normal viscous velocity
+        pyplot.figure(2)
+        pyplot.scatter(theta,np.abs(vecn[:,None]))
+        pyplot.xlabel('Angle, deg.')
+        pyplot.ylabel('Normal viscous velocity, m/s')
+        
+        return
+    
