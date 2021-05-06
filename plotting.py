@@ -25,15 +25,32 @@ def linePlotDuct(conf,evalx,idx,FPcoord,p_array,p_analytic_array,p_fp_array):
     """
     
     # 2D line plot for all frequencies 
-    pyplot.figure()
+    fig,ax = pyplot.subplots( figsize=(12, 7))
     figName = 'Acoustic pressure for ' + str(conf['freqList']) + 'Hz at boundary'
-    pyplot.plot(evalx,p_array[idx,:].real,'r',evalx,p_array[idx,:].imag,'b',evalx,np.absolute(p_array[idx,:]),'g')
-    if np.all(p_analytic_array): pyplot.plot(evalx,p_analytic_array.real,'ro',evalx,p_analytic_array.imag,'bo',evalx,np.absolute(p_analytic_array),'go')
-    if np.all(p_fp_array):  pyplot.plot(FPcoord[:,0],p_fp_array.real,'rx',FPcoord[:,0],p_fp_array.imag,'bx')
-    pyplot.xlabel('duct length x [m]')
-    pyplot.ylabel('acoustic pressure pa [Pa]')
-    pyplot.title(figName)     
-    pyplot.legend(['p_real','p_imag','p_abs'])                                          
+    handles,labels = list(),list()
+    if np.all(p_array): 
+        p1a = ax.plot(evalx,p_array[idx,:].real,'r')
+        p1b = ax.plot(evalx,p_array[idx,:].imag,'b')
+        p1c = ax.plot(evalx,np.absolute(p_array[idx,:]),'g')
+        handles += [p1a[0],p1b[0],p1c[0]]
+        labels += ['p_real','p_imag','p_abs']
+    if np.all(p_analytic_array): 
+        p2a = ax.plot(evalx,p_analytic_array.real,'ro')
+        p2b = ax.plot(evalx,p_analytic_array.imag,'bo')
+        p2c = ax.plot(evalx,np.absolute(p_analytic_array),'go')
+        handles += [p2a[0],p2b[0],p2c[0]]
+        labels += ['p_ana_real','p_ana_imag','p_ana_abs']
+    if np.all(p_fp_array):  
+        p3a = ax.plot(FPcoord[:,0],p_fp_array.real,'rx-')
+        p3b = ax.plot(FPcoord[:,0],p_fp_array.imag,'bx-')
+        p3c = ax.plot(FPcoord[:,0],np.absolute(p_fp_array),'gx-')
+        handles += [p3a[0],p3b[0],p3c[0]]
+        labels += ['p_fp_real','p_fp_imag','p_fp_abs']
+    ax.set_xlabel('x [m]')
+    ax.set_ylabel('acoustic pressure pa [Pa]')
+    ax.legend(handles, labels, loc='best')
+    ax.set_title(figName)   
+    pyplot.setp(ax.lines,linewidth=0.5,markersize=3)                                   
     pyplot.show()
 
     
@@ -120,7 +137,118 @@ def plot2ComplexMatrices(M1,M2,titleM1,titleM2,absOn):
     pyplot.show()
     pyplot.rcParams.update(pyplot.rcParamsDefault)
     
-
+def plot8ComplexMatrices(matrices,titles):
+    M1,M2,M3,M4,M5,M6,M7,M8 = [*matrices]
+    t1,t2,t3,t4,t5,t6,t7,t8 = [*titles]
+    
+    arg1 = np.real(M1)
+    arg2 = np.imag(M1)
+    arg3 = np.real(M2)
+    arg4 = np.imag(M2)
+    arg5 = np.real(M3)
+    arg6 = np.imag(M3)
+    arg7 = np.real(M4)
+    arg8 = np.imag(M4)
+    arg9 = np.real(M5)
+    arg10 = np.imag(M5)
+    arg11 = np.real(M6)
+    arg12 = np.imag(M6)
+    arg13 = np.real(M7)
+    arg14 = np.imag(M7)
+    arg15 = np.real(M8)
+    arg16 = np.imag(M8)
+    
+    fig, axs = pyplot.subplots(nrows=8,ncols = 2, figsize=(14, 48))
+    fs = 12
+    font = {'family' : 'normal',
+            'weight' : 'bold',
+            'size'   : fs}
+    
+    pyplot.rc('font', **font)
+    cmap = cm.coolwarm
+    cntr1 = axs[0,0].imshow(arg1,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr1, ax=axs[0,0])
+    axs[0,0].set_title(t1+' -> real')
+    cntr2 = axs[0,1].imshow(arg2,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr2, ax=axs[0,1])
+    axs[0,1].set_title(t1+' -> imag')
+    cntr3 = axs[1,0].imshow(arg3,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr3, ax=axs[1,0])
+    axs[1,0].set_title(t2+' -> real')
+    cntr4 = axs[1,1].imshow(arg4,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr4, ax=axs[1,1])
+    axs[1,1].set_title(t2+' -> imag')
+    cntr5 = axs[2,0].imshow(arg5,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr5, ax=axs[2,0])
+    axs[2,0].set_title(t3+' -> real')
+    cntr6 = axs[2,1].imshow(arg6,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr6, ax=axs[2,1])
+    axs[2,1].set_title(t3+' -> imag')
+    cntr7 = axs[3,0].imshow(arg7,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr7, ax=axs[3,0])
+    axs[3,0].set_title(t4+' -> real')
+    cntr8 = axs[3,1].imshow(arg8,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr8, ax=axs[3,1])
+    axs[3,1].set_title(t4+' -> imag')
+    cntr9 = axs[4,0].imshow(arg9,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr9, ax=axs[4,0])
+    axs[4,0].set_title(t5+' -> real')
+    cntr10 = axs[4,1].imshow(arg10,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr10, ax=axs[4,1])
+    axs[4,1].set_title(t5+' -> imag')
+    cntr11 = axs[5,0].imshow(arg11,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr11, ax=axs[5,0])
+    axs[5,0].set_title(t6+' -> real')
+    cntr12 = axs[5,1].imshow(arg12,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr12, ax=axs[5,1])
+    axs[5,1].set_title(t6+' -> real')
+    cntr13 = axs[6,0].imshow(arg13,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr13, ax=axs[6,0])
+    axs[6,0].set_title(t7+' -> imag')
+    cntr14 = axs[6,1].imshow(arg14,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr14, ax=axs[6,1])
+    axs[6,1].set_title(t7+' -> imag')
+    cntr15 = axs[7,0].imshow(arg15,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr15, ax=axs[7,0])
+    axs[7,0].set_title(t8+' -> real')
+    cntr16 = axs[7,1].imshow(arg16,
+                       cmap=cmap,
+                       aspect=1)
+    fig.colorbar(cntr16, ax=axs[7,1])
+    axs[7,1].set_title(t8+' -> imag')
+    #fig.tight_layout(h_pad=5)
+    pyplot.show()
+    pyplot.rcParams.update(pyplot.rcParamsDefault)    
     
 def gridPlotFPDuct(conf,FPcoord,fIdx,p_fp_array):
     """
@@ -488,15 +616,37 @@ def simpleBarChartWithBreaks(values,saveName):
     pyplot.savefig(saveName)
     
     
-def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,TangOn,view,scalingFactor):
+def coordsPlot2D(cpCoord,GPcoord):
+    
+    pyplot.scatter(cpCoord[0],cpCoord[1],c='r', marker='x',s=30)
+    pyplot.scatter(GPcoord[:,0,0],GPcoord[:,0,1], c='b', marker='o',s=15)
+    pyplot.xlabel('x [m]')
+    pyplot.ylabel('y [m]')
+    pyplot.title("Geometrical 2D Gauss and collocation point coordinates")
+    pyplot.legend(['CP','GPs'])
+    
+    
+def coordsPlot3D(cpCoord,GPcoord):
+    
+    fig = pyplot.figure()
+    ax = fig.add_subplot(111, projection='3d')
+    ax.scatter3D(cpCoord[0],cpCoord[1],cpCoord[2],c='r', marker='x',s=30)
+    ax.scatter3D(GPcoord[:,0,0],GPcoord[:,0,1],GPcoord[:,0,2], c='b', marker='o',s=8)
+    ax.set_xlabel('x [m]')
+    ax.set_ylabel('y [m]')
+    ax.set_zlabel('z [m]')
+    ax.set_title("Geometrical 3D Gauss and collocation point coordinates")
+    ax.legend(['CP','GPs'])
+    ax.view_init(30, 135)
+    
+    
+def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,view,scalingFactor):
     
     a_num_nodes = np.asarray(range(contMesh['numNodes']))+1
     a_nodes = contMesh['nodes']
     a_elements = contMesh['elements']
     a_el_centerpoints = contMesh['elcenterpoint']
     a_el_normalvectors = contMesh['elnodalnvec'][0,:,:].transpose()
-    a_t1 = contMesh['elnodaltvec1'][0,:,:].transpose()
-    a_t2 = contMesh['elnodaltvec2'][0,:,:].transpose()
                
     fig1 = pyplot.figure()
     ax = fig1.add_subplot(111, projection='3d')
@@ -567,17 +717,6 @@ def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,TangOn,view,sca
             ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
                       a_el_normalvectors[k,0], a_el_normalvectors[k,1], a_el_normalvectors[k,2],  \
                       length=scalingFactor, color='tab:red', linewidth=0.5)
-        if TangOn:
-            
-            if NormOn==False:
-                '''plot center nodes'''
-                ax.scatter3D(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2], c='tab:red', marker='o', depthshade=False, s=6)
-                
-            ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
-                      a_t1[k,0], a_t1[k,1], a_t1[k,2], length=scalingFactor, color='tab:red', linewidth=0.5)
-            ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
-                      a_t2[k,0], a_t2[k,1], a_t2[k,2], length=scalingFactor, color='tab:red', linewidth=0.5)
-
 
     ax.set_xlabel('x', labelpad=6)
     ax.set_ylabel('y', labelpad=6)
@@ -601,7 +740,7 @@ def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,TangOn,view,sca
 
 
 
-def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,TangOn,view,scalingFactor):
+def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,view,scalingFactor):
 
     '''
     most parts are similar or same as for the continuous plot which is why
@@ -610,12 +749,10 @@ def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,TangOn,
 
     b_nodes = discMesh['nodes']
     b_nodalnvec = discMesh['nodalnvec']
-    b_t1 = discMesh['nodaltvec1']
-    b_t2 = discMesh['nodaltvec2']
     font = {'weight': 'ultralight',
             'size': 8}
 
-    ax2 = contMeshPlot(contMesh,eltype,nodeNumOn,False,False,True,view,scalingFactor)
+    ax2 = contMeshPlot(contMesh,eltype,nodeNumOn,False,False,view,scalingFactor)
     
     ax2.scatter3D(b_nodes[:,0],b_nodes[:,1], b_nodes[:,2], c='k', marker='o', depthshade=False, s=4)
     
@@ -638,25 +775,15 @@ def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,TangOn,
             ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
                        b_nodalnvec[k,0], b_nodalnvec[k,1], b_nodalnvec[k,2],       \
                        length=scalingFactor/2, color='k', linewidth=0.5)
-        if TangOn:
-            
-            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
-                       b_t1[k,0], b_t1[k,1], b_t1[k,2],                     \
-                       length=scalingFactor/2, color='k', linewidth=0.5)
-            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
-                       b_t2[k,0], b_t2[k,1], b_t2[k,2],                     \
-                       length=scalingFactor/2, color='k', linewidth=0.5)
-         
+                
 
-def contMeshPlotDuct(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,TangOn,scalingFactor):
+def contMeshPlotDuct(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,scalingFactor):
     
     a_num_nodes = np.asarray(range(contMesh['numNodes']))+1
     a_nodes = contMesh['nodes']
     a_elements = contMesh['elements']
     a_el_centerpoints = contMesh['elcenterpoint']
     a_el_normalvectors = contMesh['elnodalnvec'][0,:,:].transpose()
-    a_t1=contMesh['elnodaltvec1'][0,:,:].transpose()
-    a_t2=contMesh['elnodaltvec2'][0,:,:].transpose()
                
     fig1 = pyplot.figure()
     ax = fig1.add_subplot(111, projection='3d')
@@ -752,17 +879,6 @@ def contMeshPlotDuct(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,TangOn,scal
             ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
                       a_el_normalvectors[k,0], a_el_normalvectors[k,1], a_el_normalvectors[k,2],  \
                       length=scalingFactor, color='tab:red', linewidth=0.5)
-        if TangOn:
-            
-            if NormOn==False:
-                '''plot center nodes'''
-                ax.scatter3D(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2], c='tab:red', marker='o', depthshade=False, s=6)
-                
-            ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
-                      a_t1[k,0], a_t1[k,1], a_t1[k,2], length=scalingFactor, color='tab:red', linewidth=0.5)
-            ax.quiver(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2],     \
-                      a_t2[k,0], a_t2[k,1], a_t2[k,2], length=scalingFactor, color='tab:red', linewidth=0.5)
-
 
     '''
     Set the corresponding limits of the individual axes. Highly problem specific as
@@ -825,7 +941,7 @@ def contMeshPlotDuct(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,TangOn,scal
 
 
 
-def discMeshPlotDuct(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,TangOn,scalingFactor):
+def discMeshPlotDuct(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,scalingFactor):
 
     '''
     most parts are similar or same as for the continuous plot which is why
@@ -834,12 +950,10 @@ def discMeshPlotDuct(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,Tan
 
     b_nodes = discMesh['nodes']
     b_nodalnvec = discMesh['nodalnvec']
-    b_t1 = discMesh['nodaltvec1']
-    b_t2 = discMesh['nodaltvec2']
     font = {'weight': 'ultralight',
             'size': 8}
 
-    ax2 = contMeshPlotDuct(contMesh,eltype,nodeNumOn,False,False,False,scalingFactor)
+    ax2 = contMeshPlotDuct(contMesh,eltype,nodeNumOn,False,False,scalingFactor)
     
     ax2.scatter3D(b_nodes[:,0],b_nodes[:,1], b_nodes[:,2], c='k', marker='o', depthshade=False, s=4)
     
@@ -888,14 +1002,4 @@ def discMeshPlotDuct(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,Tan
             ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
                        b_nodalnvec[k,0], b_nodalnvec[k,1], b_nodalnvec[k,2],       \
                        length=scalingFactor/2, color='k', linewidth=0.5)
-                
-        if TangOn:
-            
-            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
-                       b_t1[k,0], b_t1[k,1], b_t1[k,2],                     \
-                       length=scalingFactor/2, color='k', linewidth=0.5)
-            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
-                       b_t2[k,0], b_t2[k,1], b_t2[k,2],                     \
-                       length=scalingFactor/2, color='k', linewidth=0.5)
-                
                 
