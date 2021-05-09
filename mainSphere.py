@@ -114,20 +114,21 @@ def BEM3D():
             vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
             Y = np.zeros((1,discMesh['numNodes']),dtype=float)
             vs[veloIdx,0] = conf['vBC'] # column vector for velocity
-            Y = np.diag(Y[0]) # diagonal matrix for admittance
+            Y = np.diag(Y[0]) # diagonal matrix for admittance, lossy case Y = 0
             
             # Additional variable for lossy computation
             freqDependConfig(conf,f)
             conf = addConfig(conf)
-            DT1,DT2 = DTmatrix(conf,discMesh,contMesh)
+            DT1,DT2 = DTmatrix(conf,discMesh,contMesh) #DT > shape- numNodes x numNodes
             
             ###calculate and assemble global system matrices
-            A,b,BAv,BAa,BAh = lossyassembly(conf,discMesh,contMesh,veloIdx,admIdx)
-            p = np.linalg.solve(A,b)
+            A,b,BAv,BAa,BAh = lossyassembly(conf,discMesh,contMesh,veloIdx,admIdx) #Shape A,BA_ - 4*numNodes x 4*numNodes, b - 4*numNodes x numNodes
+            p = np.linalg.solve(A,b) #Shape p - 4*numNodes x 4*numNodes
             
             # save results
             nodes = discMesh['nodes']
-            size = np.shape(nodes)[0]
+            size = np.shape(nodes)[0] 
+            
             p_1 = p[0:size]
             p_array[:,f] = p_1.flatten()
             v_vx = p[size:size*2]
@@ -170,14 +171,21 @@ def BEM3D():
         
             # load frequency dependend material and model properties
             freqDependConfig(conf,f)
-                # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
-            g,h,c0 = matrixAssembly(conf['k'],conf,discMesh,contMesh,numFP,FPcoord,False)
+            if answer == 'y':
+                vs = BAa*p_array[:,f][:,None]
+                k = conf['k_a']
+            elif answer == 'n':
+                k = conf['k']
+            # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
+            g,h,c0 = matrixAssembly(k,conf,discMesh,contMesh,numFP,FPcoord,integrateSingular)
             g = conf['sk']*g
             
             # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
             p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p_array[:,f][:,None])
             if np.all(np.abs(c0) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
                 p_fp = p_fp/c0.T 
+            
+                
             else: print("Due to some points in complementary domain no division by c0!")
             
            

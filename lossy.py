@@ -30,12 +30,14 @@ def calcnormvec(shapeFuncDeriv,elCoord,intExt):
     J = np.matmul(shapeFuncDeriv,elCoord) # jacobian matrix
     tVec1 = J[:,0,:] # tangential vectors
     tVec2 = J[:,1,:]
+   
     nVec = np.cross(tVec1,tVec2) # normal vector
     Jdet = np.linalg.norm(nVec,axis=1) # jacobian determinante
     nVec_unit = nVec/Jdet[:,None]*intExt # unit normal vector
-    tVec1_unit = tVec1/np.linalg.norm(tVec1,axis=1)[:,None]*intExt # unit normal vector
-    tVec2_unit = tVec2/np.linalg.norm(tVec2,axis=1)[:,None]*intExt # unit normal vector
-    
+    tVec1_unit = tVec1/np.linalg.norm(tVec1,axis=1)[:,None] # unit normal vector
+    tVec2_unit = tVec2/np.linalg.norm(tVec2,axis=1)[:,None] # unit normal vector
+    #savemat('nVec.mat',{'nVec':nVec_unit})  
+   
     return nVec_unit,tVec1_unit,tVec2_unit
 
 def addConfig(conf):
@@ -121,32 +123,32 @@ def dNiDisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
     # elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 8:
     #     Ndisc = np.array([[]])  # 8-node second order quadrangle
     elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 9:
-        dNDisc = np.array([[(2*etaX/(2*alphaFac1**2)-1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1)),
-                            (etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(2*etaY/(2*alphaFac1**2)-1/(2*alphaFac1)),
+        dNDisc = np.array([[(etaX/alphaFac1**2-1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1)),
+                            (etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(etaY/alphaFac1**2-1/(2*alphaFac1)),
                             0*lengthEqualizer],
-                          [(2*etaX/(2*alphaFac1**2)+1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1)),
-                            (etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(2*etaY/(2*alphaFac1**2)-1/(2*alphaFac1)),
+                          [(etaX/alphaFac1**2+1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1)),
+                           (etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(etaY/alphaFac1**2-1/(2*alphaFac1)),
+                           0*lengthEqualizer],
+                          [(etaX/alphaFac1**2+1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1)),
+                           (etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(etaY/alphaFac1**2+1/(2*alphaFac1)),
+                           0*lengthEqualizer],
+                          [(etaX/alphaFac1**2-1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1)),
+                            (etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(etaY/alphaFac1**2+1/(2*alphaFac1)),
                             0*lengthEqualizer],
-                          [(2*etaX/(2*alphaFac1**2)+1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1)),
-                            (etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(2*etaY/(2*alphaFac1**2)+1/(2*alphaFac1)),
-                            0*lengthEqualizer],
-                          [(2*etaX/(2*alphaFac1**2)-1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1)),
-                            (etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(2*etaY/(2*alphaFac1**2)+1/(2*alphaFac1)),
-                            0*lengthEqualizer],
-                          [(2*etaX**2/alphaFac1**2)*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1)),
-                           (1-(etaX**2/alphaFac1**2))*(2*etaY/(2*alphaFac1**2)-1/(2*alphaFac1)),
-                            0*lengthEqualizer],
-                          [(2*etaX/(2*alphaFac1**2)+1/(2*alphaFac1))*(1-(etaY**2/alphaFac1**2)),
+                          [-2*etaX/alphaFac1**2*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1)),
+                           (1-etaX**2/alphaFac1**2)*(etaY/alphaFac1**2-1/(2*alphaFac1)),
+                           0*lengthEqualizer],
+                          [(etaX/alphaFac1**2+1/(2*alphaFac1))*(1-etaY**2/alphaFac1**2),
                            (etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(-2*etaY/alphaFac1**2),
                            0*lengthEqualizer],
-                          [(2*etaX**2/alphaFac1**2)*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1)),
-                           (1-(etaX**2/alphaFac1**2))*(2*etaY/(2*alphaFac1**2)-1/(2*alphaFac1)),
-                            0*lengthEqualizer],
-                          [(2*etaX/(2*alphaFac1**2)-1/(2*alphaFac1))*(1-(etaY**2/alphaFac1**2)),
+                          [-2*etaX/alphaFac1**2*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1)),
+                           (1-etaX**2/alphaFac1**2)*(etaY/alphaFac1**2+1/(2*alphaFac1)),
+                           0*lengthEqualizer],
+                          [(etaX/alphaFac1**2-1/(2*alphaFac1))*(1-etaY**2/alphaFac1**2),
                            (etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(-2*etaY/alphaFac1**2),
                            0*lengthEqualizer],
-                          [(-2*etaX/alphaFac1**2)*(1-(etaY**2/alphaFac1**2)),
-                           (1-(etaX**2/alphaFac1**2))*(2*etaY/alphaFac1**2),
+                          [-2*etaX/alphaFac1**2*(1-etaY**2/alphaFac1**2),
+                           (1-etaX**2/alphaFac1**2)*(-2*etaY/alphaFac1**2),
                            0*lengthEqualizer]]) # 9-node second order quadrangle
     else: raise ValueError('Not supported element type!')
     
@@ -167,10 +169,12 @@ def DTmatrix(conf,discMesh,contMesh):
      
     #disc derivtaive of interpolation function 
     eta = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'])
+    savemat('eta.mat',{'eta':eta})  
     dNDisc = dNiDisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],eta) 
     dNDdx = dNDisc[:,0,:]
     dNDdy = dNDisc[:,1,:]
     dNDdz = dNDisc[:,2,:]
+
     #vectors for isomatric mapping
     shapeFuncDeriv = get_dN(contMesh['elementType'],eta)
 
@@ -186,23 +190,28 @@ def DTmatrix(conf,discMesh,contMesh):
         elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
         
         #get normal and tangential vectors for 3D matrix
-        nvec,tvec1,tvec2 = calcnormvec(shapeFuncDeriv,elCoord,conf['intExt'])
-        
+        J = np.matmul(shapeFuncDeriv,elCoord)
+        tvec1 = J[:,0,:] # tangential vectors
+        tvec2 = J[:,1,:]
+        nvec = np.cross(tvec1,tvec2)*conf['intExt'] # normal vector
+        DiscIntFunc_g = np.zeros((conf['numPhysNodes'],3,conf['numPhysNodes']),dtype=float)
         for nnode in range(discMesh['numNodPerEl']):
             #Calculate the invert 3D Jacobian matrix > J3D_inv = 3x3 for each node of the element
             J3D = [[tvec1[nnode,0],tvec1[nnode,1],tvec1[nnode,2]],
                        [tvec2[nnode,0],tvec2[nnode,1],tvec2[nnode,2]],
                        [nvec[nnode,0],nvec[nnode,1],nvec[nnode,2]]]
             J3D_inv = np.linalg.inv(J3D)
-    
+            
             #derivatives of the interpolation functions in global coordinates
-            DiscIntFunc_g = np.matmul(J3D_inv,np.row_stack((dNDdx[nnode,:],dNDdy[nnode,:],dNDdz[nnode,:])))
-        
+            DiscIntFunc_g[nnode,:,:] = np.matmul(J3D_inv,np.row_stack((dNDdx[nnode,:],dNDdy[nnode,:],dNDdz[nnode,:])))
+        _,tvec1_unit,tvec2_unit = calcnormvec(shapeFuncDeriv,elCoord,conf['intExt'])
+        dt1 = np.matmul(tvec1_unit[:,None],DiscIntFunc_g)
+        dt2 = np.matmul(tvec2_unit[:,None],DiscIntFunc_g) 
         # store them in the global matrices
-        DT1[discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1),discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = DiscIntFunc_g[0]
-        DT2[discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1),discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = DiscIntFunc_g[1]
-   
-  
+        DT1[discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1),discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = dt1[:,0,:]
+        DT2[discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1),discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = dt2[:,0,:]
+        
+
     return DT1,DT2
 
 def lossyassembly(conf,discMesh,contMesh,veloIdx,admIdx):
@@ -213,36 +222,42 @@ def lossyassembly(conf,discMesh,contMesh,veloIdx,admIdx):
     """
     
     # Acoustic matrix conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing
-    B_a,A_a,C0_a  = matrixAssembly(conf['k_a'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],False)
+    B_a,A_a,C0_a  = matrixAssembly(conf['k_a'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],True)
     A_a += np.diag(C0_a[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
     
     # Thermal matrix
-    B_h,A_h,C0_h   = matrixAssembly(conf['k_h'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],False)
+    B_h,A_h,C0_h   = matrixAssembly(conf['k_h'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],True)
     A_h += np.diag(C0_h[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
               
     # Viscous matrix
-    B_v,A_v,C0_v   = matrixAssembly(conf['k_v'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],False)
+    B_v,A_v,C0_v   = matrixAssembly(conf['k_v'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],True)
     A_v += np.diag(C0_v[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
      
     #Normal, tangential1 tangential2 vector 
-    N,T1,T2 = discMesh['nodalnvec'],discMesh['nodaltvec1'],discMesh['nodaltvec2']
-         
+    N,T1,T2 = discMesh['nodalnvec'],discMesh['nodaltvec1'],discMesh['nodaltvec2']  
     #DT Matrix 
     DT1, DT2 = DTmatrix(conf,discMesh,contMesh)
-      
+    savemat('DT1.mat',{'DT1':DT1})
+    savemat('DT2.mat',{'DT2':DT2})
+    #savemat('DT1.mat',{'DT1':DT1})  
+    #savemat('DT2.mat',{'DT2':DT2})  
+    
     ## initialize Nueman boundary condition 
     #admittance Y =0
     #p_i = np.zeros((discMesh['numNodes'],discMesh['numNodes']),dtype=float) # incident pressure 
     Y = np.zeros((1,discMesh['numNodes']),dtype=float)
     Y = np.diag(Y[0]) # diagonal matrix for admittance
             
-    # Velocity vectors
+    # Velocity in local coordinates
     vs = np.zeros((discMesh['numNodes'],1),dtype=float)
-    vs[veloIdx,0] = conf['vBC']*conf['intExt'] # column vector for velocity
-    vs_n = N[:,[2]]*vs
-    vs_t1= T1[:,[2]]*vs
-    vs_t2= T2[:,[2]]*vs
-          
+    vs[veloIdx,0] = conf['vBC'] # column vector for velocity
+    #vs_n = N[:,[0]]*vs[:,[0]] + N[:,[1]]*vs[:,[1]] + N[:,[2]]*vs[:,[2]]
+    #vs_t1= T1[:,[0]]*vs[:,[0]] + T1[:,[1]]*vs[:,[1]] + T1[:,[2]]*vs[:,[2]]
+    #vs_t2= T2[:,[0]]*vs[:,[0]] + T2[:,[1]]*vs[:,[1]] + T2[:,[2]]*vs[:,[2]]
+    vs_n = N[:,[2]]*conf['vBC']#*conf['intExt']
+    vs_t1= T1[:,[2]]*conf['vBC']#*conf['intExt']
+    vs_t2= T2[:,[2]]*conf['vBC']#*conf['intExt']
+
     ###Matrix assembly 
     #constant multiplication
     c1 = conf['tau_a']/conf['tau_h']
@@ -374,12 +389,17 @@ def plotsurface(discMesh,p,conf):
         
         # computation of theta with the help of cartesian coordinates
         theta = np.arccos(nodes[:,2]/conf['radius'])*180/np.pi
-        print(theta)
+        #print(theta)
         # extract acoustic pressure and global viscous velocity
         p_a = p[0:size]
         v_x = p[size:size*2]
         v_y = p[size*2:size*3]
         v_z = p[size*3:size*4]
+        
+        savemat('p_a.mat',{'p_a':p_a})
+        savemat('v_x.mat',{'v_x':v_x})
+        savemat('v_y.mat',{'v_y':v_y})
+        savemat('v_z.mat',{'v_z':v_z})
         
         # computation of the local viscous vectors
         N,T1,T2 = discMesh['nodalnvec'],discMesh['nodaltvec1'],discMesh['nodaltvec2']
@@ -388,21 +408,22 @@ def plotsurface(discMesh,p,conf):
         vect1= T1[:,[0]]*v_x + T1[:,[1]]*v_y + T1[:,[2]]*v_z
         vect2= T2[:,[0]]*v_x + T2[:,[1]]*v_y + T2[:,[2]]*v_z
         vect_s = np.sqrt(np.abs(vect1)**2 + np.abs(vect2)**2)
+        
         # plot of acoustic pressure
         pyplot.figure(0)
-        pyplot.scatter(theta,np.abs(p_a))
+        pyplot.plot(theta,np.abs(p_a),'ro')
         pyplot.xlabel('Angle, deg.')
         pyplot.ylabel('Acoustic pressure, Pa')
         
         # plot of tangential viscous velocity
         pyplot.figure(1)
-        pyplot.scatter(theta,vect_s)
+        pyplot.plot(theta,np.abs(vect_s),'ro')
         pyplot.xlabel('Angle, deg.')
         pyplot.ylabel('Tangential viscous velocity, m/s')
     
         # plot of normal viscous velocity
         pyplot.figure(2)
-        pyplot.scatter(theta,np.abs(vecn[:,None]))
+        pyplot.plot(theta,np.abs(vecn[:]),'ro')
         pyplot.xlabel('Angle, deg.')
         pyplot.ylabel('Normal viscous velocity, m/s')
         
