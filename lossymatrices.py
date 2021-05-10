@@ -27,11 +27,11 @@ def DT1_DT2_matrices(conf,contMesh,discMesh):
     DT1_matrix = dok_matrix((discMesh['numNodes'],discMesh['numNodes']), dtype=np.float64)
     DT2_matrix = dok_matrix((discMesh['numNodes'],discMesh['numNodes']), dtype=np.float64)
     
-    numPhysNodes = conf['numPhysNodes'] # Necessary because of dNdisc_tangential that uses @njit
+    numPhysNodes = conf['numPhysNodes'] # Necessary because of get_dNdisc_tang that uses @njit
     
     # get the discontinuous coordinates and derivatives of shape and interpolation functions at the discontinuous nodes
     etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha']) # isoparametric space coord
-    shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)        
+    shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)   
     intFuncDeriv = get_dNdisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaDisc)    
 
     for el in range(contMesh['numElements']): # element loop
@@ -42,7 +42,7 @@ def DT1_DT2_matrices(conf,contMesh,discMesh):
         
         # get tangential vectors for the considered element
         intFuncDeriv_glob,J = get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,intFuncDeriv)
-        intFuncDeriv_tang = get_dNdisc_tang(intFuncDeriv_glob,J,numPhysNodes)
+        intFuncDeriv_tang = get_dNdisc_tang(conf,intFuncDeriv_glob,J,numPhysNodes)
         
         # store them in the DT1 and DT2 global matrices
         DT1_matrix[numPhysNodes*el:numPhysNodes*(el+1),numPhysNodes*el:numPhysNodes*(el+1)] = intFuncDeriv_tang[:,0,:]

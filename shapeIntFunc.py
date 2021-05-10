@@ -5,7 +5,7 @@ Created on Tue Sep 22 14:43:44 2020
 
 @author: simonep
 """
-from localCoordinates import mappingQuadToTri, evalDiscLocCoord
+from localCoordinates import mappingQuadToTri
 
 import numpy as np
 from numba import njit
@@ -299,8 +299,7 @@ def get_dNdisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
     else: raise ValueError('Not supported element type!')
         
     return dNdisc.T
-
-
+    
 def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,intFuncDeriv):
     """
     get the derivatives of the interpolation functions with respect to the global coordinates
@@ -320,19 +319,19 @@ def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,intFuncDeriv):
     # jacobian matrices in 2D and 3D and inverse
     J = JacobianMatrix(shapeFuncDeriv,elCoord)
     J3D = JacobianMatrix3D(J,conf['numPhysNodes'],conf['intExt'])
-    J3D_inv = np.linalg.inv(J3D)
+    J3D_inv = np.linalg.inv(J3D)    
     
     # derivative of interpolation functions w.r.t. global coordinates at discontinuous nodes
     intFuncDeriv_glob = np.matmul(J3D_inv,intFuncDeriv)
         
     return intFuncDeriv_glob,J
 
-#@njit
-def get_dNdisc_tang(intFuncDeriv_glob,J,numPhysNodes):
+def get_dNdisc_tang(conf,intFuncDeriv_glob,J,numPhysNodes):
     """
     get the tangential derivatives of the interpolation functions
     for a given element.
     
+    [in]    conf               Configuration dictionary including properties for discontinous physics approximation
     [in]    intFuncDeriv_glob  Derivative of interpolation functions with respect to global coordinates
     [in]    J                  Jacobian matrix (2D)
     [in]    numPhysNodes       Number of discontinuous nodes inside one element
@@ -342,8 +341,10 @@ def get_dNdisc_tang(intFuncDeriv_glob,J,numPhysNodes):
     
     intFuncDeriv_tang = np.zeros((numPhysNodes,2,numPhysNodes),dtype=float)
     
+    nVec_unit, _ = calcNvecJdet(J,conf['intExt'])
+    
     # get normed tangential vectors
-    tVec1_unit,tVec2_unit = calcTvec(J)
+    tVec1_unit,tVec2_unit = calcTvec_disc(J,nVec_unit)
 
     # get the tangential vectors    
     J_t1 = np.matmul(tVec1_unit[:,None],intFuncDeriv_glob)
@@ -421,6 +422,7 @@ def norm_jit(vec):
     [out]   res             Norm of the vector
 
     """
+    
     res = np.zeros(vec.shape[0])
     for i in range(vec.shape[0]):
         nrm = np.linalg.norm(vec[i, :])
@@ -446,12 +448,17 @@ def JacobianMatrix3D(J,numPhysNodes,intExt):
     tVec1 = J[:,0,:] # tangential vectors
     tVec2 = J[:,1,:]
     nVec = np.cross(tVec1,tVec2) # normal vector
-    nVec = np.expand_dims(nVec,1) # np.expand_dims works with numba. Necessary here in order to match with the dimension of J.
+    nVec = np.expand_dims(nVec,1)*intExt # np.expand_dims works with numba. Necessary here in order to match with the dimension of J.
     
     for pt in range(len(J)):
-        J_3D[pt,:,:] = np.vstack((J[pt,:,:],nVec[pt,:]*intExt))
+        J_3D[pt,:,:] = np.vstack((J[pt,:,:],nVec[pt,:]))
         
     return J_3D
+
+# REMARK about the norm: recap of some methods used
+   # Jdet = np.linalg.norm(nVec.T,axis=0) 1st implementation -> 4.43*10**(-6) s with timeit
+   # Jdet = np.sqrt(np.einsum('ij,ij->i',nVec,nVec)) 2nd implementaiton -> 2.3*10**(-6) s with timeit
+   # Jdet = norm_jit(nVec) 3rd implementation -> 718*10**(-9) s = 0.718*10**(-6) s with timeit
 
 def calcNvecJdet(J,intExt):
     """
@@ -469,18 +476,14 @@ def calcNvecJdet(J,intExt):
     tVec1 = J[:,0,:] # tangential vectors
     tVec2 = J[:,1,:]
     nVec = np.cross(tVec1,tVec2) # normal vector
-    Jdet = np.sqrt(np.einsum('ij,ij->i',nVec,nVec)) #norm_jit(nVec) #3rd implementation adapted to njit
+    Jdet = norm_jit(nVec) #3rd implementation adapted to njit
     nVec_unit = nVec/np.expand_dims(Jdet,1)*intExt # unit normal vector Jdet[:,None]
     
-    # Recap of some methods used
-    # Jdet = np.linalg.norm(nVec.T,axis=0) 1st implementation
-    # Jdet = np.sqrt(np.einsum('ij,ij->i',nVec,nVec)) # 2nd implementaiton jacobian determinante -> Faster implementation. See : https://stackoverflow.com/questions/20168596/linalg-norm-not-taking-axis-argument
-
     return nVec_unit,Jdet
 
 def calcTvec(J):
     """
-    Calculate the unit tangential vectors for the isoparametric mapping.
+    Calculate the unit tangential vectors for the isoparametric mapping. at the continuous nodes
     Taken from [Wu2000 p. 53].
     
     [in]     J                Jacobian matrix 
@@ -488,13 +491,35 @@ def calcTvec(J):
     [out]    tVec1_unit       Unit tangential vectors in gaussian or collocation points in etaX direction
     [out]    tVec2_unit       Unit tangential vectors in gaussian or collocation points in etaY direction
     """
-
+    
     tVec1 = J[:,0,:] # tangential vectors in etaX direction
     tVec2 = J[:,1,:] # tangential vectors in etaY direction
-    tVec1_norm = np.sqrt(np.einsum('ij,ij->i',tVec1,tVec1)) #norm_jit(tVec1) #  #np.linalg.norm(tVec1,axis=1)
-    tVec2_norm = np.sqrt(np.einsum('ij,ij->i',tVec2,tVec2)) #norm_jit(tVec2) #  #np.linalg.norm(tVec2,axis=1)
+    tVec1_norm = norm_jit(tVec1)
+    tVec2_norm = norm_jit(tVec2)
     tVec1_unit = tVec1/np.expand_dims(tVec1_norm,1)
     tVec2_unit = tVec2/np.expand_dims(tVec2_norm,1)
     
     return tVec1_unit,tVec2_unit
 
+def calcTvec_disc(J,n):
+    """
+    Calculate the unit tangential vectors at the discontinuous nodes
+    
+    [in]     J                Jacobian matrix
+    [in]     n                Normal vector (ALREADY ORIENTED according to interior/exterior problem)
+    
+    [out]    tVec1_unit       Unit tangential vectors in discontinuous nodes in etaX direction
+    [out]    tVec2_unit       Unit tangential vectors in discontinuous nodes in etaY direction
+    """
+    
+    # Vectors t1
+    tVec1 = J[:,0,:] # tangential vectors in etaX direction
+    tVec1_norm = norm_jit(tVec1)
+    tVec1_unit = tVec1/tVec1_norm[:,None]
+    
+    # Vectors t2
+    tVec2 = np.cross(n,tVec1_unit) # creation of vectors t2 which respect the orientation of the (t1,t2,n) coordinate system
+    tVec2_norm = norm_jit(tVec2)
+    tVec2_unit = tVec2/tVec2_norm[:,None]
+    
+    return tVec1_unit,tVec2_unit
