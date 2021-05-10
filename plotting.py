@@ -6,6 +6,7 @@ Created on Tue Apr 21 15:59:53 2020
 @author: Simone Preuss <simone.preuss@tum.de>
 """
 from auxiliaryFunctions import evaluateModelDimensions
+from lossymatrices import transGlobtoLoc
 import numpy as np
 from matplotlib import pyplot
 from mpl_toolkits.mplot3d import Axes3D
@@ -93,6 +94,53 @@ def contourPlotDuct(conf,freq,evalx,idx,samplePoints,p_array,discCoord):
     ax3.set_ylabel('duct height [m]',fontsize = fs)
     pyplot.subplots_adjust(hspace=0.5)
     pyplot.show()
+    
+def plotResultsSurfaceLossless(fIdx,theta,p_array):
+    '''
+    Plot results on surface
+
+    '''
+
+    # plot of acoustic pressure
+    pyplot.figure(0)
+    pyplot.scatter(theta,np.abs(p_array))
+    pyplot.xlabel('Angle, deg.')
+    pyplot.ylabel('Acoustic pressure, Pa')
+        
+def plotResultsSurfaceLossy(theta,fIdx,p_array,ph_array,vx_array,vy_array,vz_array,nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z):
+    '''
+    Results in case of losses
+    '''
+    
+    vecn, vect1, vect2 = transGlobtoLoc(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,vx_array[:,fIdx],vy_array[:,fIdx],vz_array[:,fIdx])
+
+    # plot of acoustic pressure
+    pyplot.figure(0)
+    pyplot.scatter(theta,np.abs(p_array[:,fIdx]))
+    pyplot.xlabel('Angle, deg.')
+    pyplot.ylabel('Acoustic pressure, Pa')
+    pyplot.grid()
+    
+    # plot of thermal pressure
+    pyplot.figure(1)
+    pyplot.scatter(theta,np.abs(ph_array[:,fIdx]))
+    pyplot.xlabel('Angle, deg.')
+    pyplot.ylabel('Thermal pressure, Pa')
+    pyplot.grid()
+    
+    # plot of tangential viscous velocity
+    pyplot.figure(2)
+    pyplot.scatter(theta,np.abs(np.sqrt(vect1[:,None]**2+vect2[:,None]**2)))
+    pyplot.xlabel('Angle, deg.')
+    pyplot.ylabel('Tangential viscous velocity, m/s')
+    pyplot.grid()
+
+    # plot of normal viscous velocity
+    pyplot.figure(3)
+    pyplot.scatter(theta,np.abs(vecn[:,None]))
+    pyplot.xlabel('Angle, deg.')
+    pyplot.ylabel('Normal viscous velocity, m/s')
+    pyplot.grid()
     
 def plot2ComplexMatrices(M1,M2,titleM1,titleM2,absOn):
     arg1 = np.real(M1)
