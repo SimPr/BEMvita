@@ -10,7 +10,7 @@ import numpy as np
 import os
 import meshio
 from localCoordinates import evalContLocCoord, evalDiscLocCoord
-from shapeIntFunc import get_N, get_dN, calcNvecJdet, JacobianMatrix, calcTvec
+from shapeIntFunc import get_N, get_dN, calcNvecJdet, JacobianMatrix, calcTvec, calcTvec_disc
 
 def readMesh(file,intExt):
     """
@@ -146,7 +146,7 @@ def discMeshConversion(contMesh,conf):
         
         nVecDisc_unit, __ = calcNvecJdet(J,conf['intExt'])
         
-        tVec1Disc_unit,tVec2Disc_unit = calcTvec(J)
+        tVec1Disc_unit,tVec2Disc_unit = calcTvec_disc(J,nVecDisc_unit)
 
         # fill matrices
         nodes[numNodPerEl*el:numNodPerEl*(el+1),:] = discCoord[:,0,:]
