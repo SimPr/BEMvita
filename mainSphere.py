@@ -29,49 +29,42 @@ def BEM3D():
 ##### PREPROCESSING ###########################################################
     
     # main options (rest in configurationData.py)
-    Lossy = True
     integrateSingular = True
+    lossy = True
     evaluateFieldPoints, fpGeometry = False , '....stl' # optionally use additional mesh file as field points
-    exportResults, saveResults, exportName = False, False, 'testSphere'
-    evaluateAnalytic = False
+    exportResults, saveResults, exportName = True, False, 'testSphere'
+    evaluateAnalytic = True
     evaluateError, plotError = False, False
     plotMesh = False
-    plotResults = False
-    plotSurface = True
+    plotResults = True
+    resultSurface = True
   
     # package / function imports
     from configFunctions import materialProp, freqDependConfig, configSphere
-    from auxiliaryFunctions import shiftIntoSameOrigin, createSphericalFieldPoints, getTaggedBoundaryIndices, getCartesianBoundaryIndices, samplePolarCoords, delete_rows_csr
+    from auxiliaryFunctions import shiftIntoSameOrigin, createSphericalFieldPoints, getTaggedBoundaryIndices, getCartesianBoundaryIndices, samplePolarCoords
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly, matrixAssemblyLossy
-    from lossymatrices import DT1_DT2_matrices, get_globalvectors, corresponding_matrix, transGlobtoLoc
+    from lossymatrices import DT1_DT2_matrices, get_globalvectors, corresponding_matrix
     if evaluateAnalytic: from analytic import pulsatingSphereRadiation, pulsatingSphereSurf_abs
-    if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, coordPlotFP, valuePlotFP, triSurf3DPlotFP
-    if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
+    if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, coordPlotFP, valuePlotFP, triSurf3DPlotFP, plotResultsSurfaceLossy, plotResultsSurfaceLossless
+    if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry, vtkExport_nodalVec, vtkExport_BC
     if evaluateError: from errorMeasures import discreteErrorNorm
     
     import os
     import numpy as np
-    import matplotlib.pyplot as plt
     import scipy.sparse.linalg
+    import matplotlib.pyplot as plt
     from scipy.io import savemat
     from scipy import sparse
     from scipy.sparse import diags, dok_matrix
     from scipy.linalg import lstsq
+    from scipy.sparse.linalg import cgs
 
-    #import timeit
-    # To check the time. See : https://stackoverflow.com/questions/5622976/how-do-you-calculate-program-run-time-in-python
-    #start = timeit.default_timer()
-
-    #stop = timeit.default_timer()
-    #print('Time: ', stop - start)  
-
-  
     # load frequency independend model configurations
     conf = configSphere()
     
     # add material properties (lossless and lossy parameters) to conf
-    materialProp(conf,Lossy)
+    materialProp(conf,lossy)
         
     # import and check physical mesh, calc normals and tangentials
     contMesh = readMesh(conf['testcase'],conf['intExt'])
@@ -83,28 +76,63 @@ def BEM3D():
     try: veloIdx,admIdx = getCartesianBoundaryIndices(conf['locationVeloBC'],conf['locationAdmBC'],discMesh['nodes']) # depending on useCoordOrTagBC in configSphere() one or the other command will work
     except KeyError: veloIdx,admIdx = getTaggedBoundaryIndices(conf['tagNameVeloBC'],conf['tagNameAdmBC'],discMesh)
   
-    if Lossy:
-        # Create target Directory if don't exist
+    # store the lossy matrices on the hard disk
+    if lossy:
+        # Create target Directory if non existent
         dirName = 'matrices'
         if not os.path.exists(dirName):
             os.mkdir(dirName)
             print("The directory" , dirName ,  "is now created.")
         else:    
             print("The directory" , dirName ,  "already exists.")
+                         
   
 ##### PROCESSING: BOUNDARY SOLUTION ###########################################
+
+    # number of discontinuous nodes
+    numNodes = discMesh['numNodes']
     
-    # initialize solution array
-    p_array = np.zeros((discMesh['numNodes'],len(conf['freqList'])),dtype=complex)
+    # number of frequencies under study
+    numFreq = len(conf['freqList'])
     
-    for f in range(len(conf['freqList'])): # frequency loop
+    # initialize pressure array    
+    p_array = dok_matrix((numNodes,numFreq),dtype=complex) # acoustic pressure
+    
+    if lossy: #if losses are considered
+        # intiliaze thermal pressure and global velocity arrays
+        ph_array = dok_matrix((numNodes,numFreq),dtype=complex) # thermal pressure
+        vx_array = dok_matrix((numNodes,numFreq),dtype=complex) # global velocity in x direction
+        vy_array = dok_matrix((numNodes,numFreq),dtype=complex) # global velocity in y direction
+        vz_array = dok_matrix((numNodes,numFreq),dtype=complex) # global velocity in z direction
+        
+        # vectors
+        nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z = get_globalvectors(discMesh) # global coordinates of each nodal vector
+    
+        # corresponding diagonal matrices of previously computed vectors
+        Diag_nx = corresponding_matrix(nx)
+        Diag_ny = corresponding_matrix(ny)
+        Diag_nz = corresponding_matrix(nz)
+        Diag_t1x = corresponding_matrix(t1x)
+        Diag_t1y = corresponding_matrix(t1y)
+        Diag_t1z = corresponding_matrix(t1z)
+        Diag_t2x = corresponding_matrix(t2x)
+        Diag_t2y = corresponding_matrix(t2y)
+        Diag_t2z = corresponding_matrix(t2z)
+    
+    for f in range(numFreq): # frequency loop
     
         print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz started!")
         
         # add frequency dependend variables to conf (with or without lossy parameters)
-        freqDependConfig(conf,f,Lossy)
+        freqDependConfig(conf,f,lossy)
+        # nodes = discMesh['nodes']
+        # Fdummy=nodes[:,2]
         
-        if Lossy:
+        # DT1, DT2 = DT1_DT2_matrices(conf, contMesh, discMesh)
+        # plt.plot(np.arccos(nodes[:,2])*180/np.pi,np.sqrt((DT1*Fdummy)**2+(DT2*Fdummy)**2),'*')
+        # return DT1,DT2,Fdummy,np.arccos(nodes[:,2])*180/np.pi,np.sqrt((DT1*Fdummy)**2+(DT2*Fdummy)**2)
+        
+        if lossy:
             # initialize, calculate and assemble global system lossy matrices
             G_a,H_a,G_h,H_h,G_v,H_v,c0 = matrixAssemblyLossy(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)                        
             H_a += np.diag(c0[0]) # add the integral free term
@@ -120,7 +148,7 @@ def BEM3D():
             tau_a = conf['tau_a']
             tau_h = conf['tau_h']
             
-            # initialize matrix for equations
+            # initialize matrices for equations and write it on the hard disk
             A = np.memmap('./matrices/A.mymemmap', dtype='complex', mode='w+', shape=(4*s[0],4*s[1]))
             
             # velocity for oscillating sphere boundary condition
@@ -133,24 +161,10 @@ def BEM3D():
             G_vinvH_v = scipy.sparse.linalg.spsolve(G_v,H_v)
             G_hinvH_h = scipy.sparse.linalg.spsolve(G_h,H_h)
             G_ainvH_a = lstsq(G_a,H_a)[0]
-            
+                                        
             # delete useless matrices
             del G_a,H_a,G_h,H_h,G_v,H_v
-                                      
-            # vectors
-            nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z = get_globalvectors(discMesh) # global coordinates of each nodal vector
-
-            # corresponding diagonal matrices of previously computed vectors
-            Diag_nx = corresponding_matrix(nx)
-            Diag_ny = corresponding_matrix(ny)
-            Diag_nz = corresponding_matrix(nz)
-            Diag_t1x = corresponding_matrix(t1x)
-            Diag_t1y = corresponding_matrix(t1y)
-            Diag_t1z = corresponding_matrix(t1z)
-            Diag_t2x = corresponding_matrix(t2x)
-            Diag_t2y = corresponding_matrix(t2y)
-            Diag_t2z = corresponding_matrix(t2z)
-            
+                                                 
             # tangential matrices
             DT1, DT2 = DT1_DT2_matrices(conf, contMesh, discMesh)
 
@@ -210,8 +224,10 @@ def BEM3D():
             # convert format for scipy solver
             A = sparse.csc_matrix(A)
                     
-            # boundary condition for oscillating sphere
+            # Initialize boundary vector. It is written on the hard disk
             b = np.memmap('./matrices/b.mymemmap', dtype='complex', mode='w+', shape=(4*s[0],1))
+            
+            # Boundary condition for oscillating sphere
             b[s[0]:2*s[0],0] = v0*t1z
             b[2*s[0]:3*s[0],0] = v0*t2z
             b[3*s[0]:4*s[0],0] = v0*nz
@@ -221,17 +237,33 @@ def BEM3D():
             
             # delete useless matrices
             del A,b
+    
+            # extract acoustic pressure and global viscous velocity for each frequency
+            p_array[:,f] = sol[0:numNodes]
+            vx_array[:,f] = sol[numNodes:numNodes*2]
+            vy_array[:,f] = sol[numNodes*2:numNodes*3]
+            vz_array[:,f] = sol[numNodes*3:numNodes*4]
+            
+            # compute thermal pressure
+            ph_array[:,f] = -tau_a/tau_h*p_array[:,f]
+            
+            # convert sparse matrices into numpy array (for post processing)
+            p_array = p_array.toarray()
+            ph_array = ph_array.toarray()
+            vx_array = vx_array.toarray()
+            vy_array = vy_array.toarray()
+            vz_array = vz_array.toarray()
 
         else:
             # initialize Robin boundary condition and fill in vector entries
-            vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
-            Y = np.zeros((1,discMesh['numNodes']),dtype=float)
+            vs = np.zeros((numNodes,1),dtype=float) 
+            Y = np.zeros((1,numNodes),dtype=float)
             vs[veloIdx,0] = conf['vBC'] # column vector for velocity
             Y[0,admIdx] = conf['YBC'] 
             Y = np.diag(Y[0]) # diagonal matrix for admittance
         
             # initialize, calculate and assemble global system matrices
-            G,H,c0 = matrixAssembly(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)
+            G,H,c0 = matrixAssembly(conf,discMesh,contMesh,numNodes,discMesh['nodes'],integrateSingular)
             G = conf['sk']*G
             H += np.diag(c0[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
 
@@ -243,74 +275,18 @@ def BEM3D():
         
             # save results
             p_array[:,f] = p[:,0]
-        
+            
+            # convert matrix
+            p_array = p_array.toarray()
+            
         print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz successful!")
     
         # checks
         #rowSum_H = np.sum(H,axis=1) # should be nearly 0 for f=0Hz
         #rowSum_E = np.sum(E,axis=1) # should be nearly 0 for f=0Hz
         
-        # FOR LOSSY PROBLEM: Other formulation by blocks
-        # for i in range(4):
-            #if i==0:
-                # A[0:s[0],1*s[0]:2*s[0]] = G_vinvH_v.multiply(nx[:,None]) + DT1.multiply(t1x[:,None]) + DT2.multiply(t2x[:,None])
-                # A[0:s[0],2*s[0]:3*s[0]] = G_vinvH_v.multiply(ny[:,None]) + DT1.multiply(t1y[:,None]) + DT2.multiply(t2y[:,None])
-                # A[0:s[0],3*s[0]:4*s[0]] = G_vinvH_v.multiply(nz[:,None]) + DT1.multiply(t1z[:,None]) + DT2.multiply(t2z[:,None])
-            #elif i==1:                                                       
-                #A[i*s[0]:(i+1)*s[0],0:s[0]] = (phi_a - tau_a/tau_h*phi_h)*DT1
-                # A[i*s[0]:(i+1)*s[0],1*s[0]:2*s[0]] = Diag_t1x
-                # A[i*s[0]:(i+1)*s[0],2*s[0]:3*s[0]] = Diag_t1y
-                # A[i*s[0]:(i+1)*s[0],3*s[0]:4*s[0]] = Diag_t1z   
-           #elif i==2:                                        
-                # A[i*s[0]:(i+1)*s[0],0:s[0]] = (phi_a - tau_a/tau_h*phi_h)*DT2
-                # A[i*s[0]:(i+1)*s[0],s[0]:2*s[0]] = Diag_t2x
-                # A[i*s[0]:(i+1)*s[0],2*s[0]:3*s[0]] = Diag_t2y
-                # A[i*s[0]:(i+1)*s[0],3*s[0]:4*s[0]] = Diag_t2z
-           #else:   
-            # A[3*s[0]:4*s[0],0:s[0]] = (phi_a - phi_h*tau_a/tau_h)*G_ainvH_a
-            # A[i*s[0]:(i+1)*s[0],s[0]:2*s[0]] = Diag_nx 
-            # A[i*s[0]:(i+1)*s[0],2*s[0]:3*s[0]] = Diag_ny
-            # A[i*s[0]:(i+1)*s[0],3*s[0]:4*s[0]] = Diag_nz
-        
 ##### PROCESSING: FIELD POINT EVALUATION ######################################
-
-    if plotSurface:
-        # parameter for the plot
-        nodes = discMesh['nodes']
-        size = np.shape(nodes)[0]
-        
-        
-        # computation of theta with the help of cartesian coordinates
-        theta = np.arccos(nodes[:,2]/np.sqrt(nodes[:,0]**2+nodes[:,1]**2+nodes[:,2]**2))*180/np.pi
-
-        # extract acoustic pressure and global viscous velocity
-        p_a = sol[0:size]
-        v_x = sol[size:size*2]
-        v_y = sol[size*2:size*3]
-        v_z = sol[size*3:size*4]
-
-        # computation of the local viscous vectors
-        vecn, vect1, vect2 = transGlobtoLoc(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,v_x,v_y,v_z)
-
-        # plot of acoustic pressure
-        plt.figure(0)
-        plt.scatter(theta,np.abs(p_a))
-        plt.xlabel('Angle, deg.')
-        plt.ylabel('Acoustic pressure, Pa')
-        
-        # plot of tangential viscous velocity
-        plt.figure(1)
-        plt.scatter(theta,np.abs(np.sqrt(vect1[:,None]**2+vect2[:,None]**2)))
-        plt.xlabel('Angle, deg.')
-        plt.ylabel('Tangential viscous velocity, m/s')
-    
-        # plot of normal viscous velocity
-        plt.figure(2)
-        plt.scatter(theta,np.abs(vecn[:,None]))
-        plt.xlabel('Angle, deg.')
-        plt.ylabel('Normal viscous velocity, m/s')
-        
-        
+       
     if evaluateFieldPoints: 
            
         # create or load field points
@@ -332,14 +308,14 @@ def BEM3D():
         #numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
         
         # initialize solution array
-        p_fp_array = np.zeros((numFP,len(conf['freqList'])),dtype=complex)
+        p_fp_array = np.zeros((numFP,numFreq),dtype=complex)
         
-        for f in range(len(conf['freqList'])): # frequency loop
+        for f in range(numFreq): # frequency loop
         
             print("Calculation of acoustic pressure at field points for "+ str(conf['freqList'][f])+" Hz started!")
         
             # load frequency dependend material and model properties
-            freqDependConfig(conf,f,Lossy)
+            freqDependConfig(conf,f,lossy)
                      
             # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
             g,h,c0 = matrixAssembly(conf,discMesh,contMesh,numFP,FPcoord,False)
@@ -367,15 +343,16 @@ def BEM3D():
         theta,radii,numAnPts = samplePolarCoords(conf,0.05*conf['radius'])
         
         # initialize solution array
-        p_analytic_array = np.zeros ((numAnPts,len(conf['freqList'])),dtype=complex)
-        #p_analytic_array = np.zeros ((1,len(conf['freqList'])),dtype=float)
+        p_analytic_array = np.zeros ((numAnPts,numFreq),dtype=complex)
+        #p_analytic_array = np.zeros ((numNodes,numFreq),dtype=float)
+        #p_analytic_array = np.zeros((1,numFreq),dtype=float)    
     
-        for f in range(len(conf['freqList'])): # frequency loop
+        for f in range(numFreq): # frequency loop
         
             print("Calculation of analytic solution for "+ str(conf['freqList'][f])+" Hz started!")
        
             # load frequency dependend material and model properties
-            freqDependConfig(conf,f,Lossy)
+            freqDependConfig(conf,f,lossy)
             
             # calculate analytic acoustic sound pressure
             p_analytic = pulsatingSphereRadiation(conf,theta,radii,numAnPts,4)
@@ -393,9 +370,9 @@ def BEM3D():
    
     if evaluateError:
         
-        eps, epsRel = discreteErrorNorm(p_analytic_array,p_fp_array,conf['errorNorm']) # compare fieldpoint and analytic solution (e.g. sphere radiation on line)
-        #eps, epsRel = discreteErrorNorm(p_analytic_array,p_array[0,:],conf['errorNorm']) # compare boundary and analytic solution (e.g. unique coords on duct side)
-        #eps, epsRel = discreteErrorNorm(p_analytic_array,np.mean(np.absolute(p_array), axis=0)[None,:],conf['errorNorm']) # compare mean value of boundary solution to analytical solution (e.g. surface pressure on sphere)
+        #eps, epsRel = discreteErrorNorm(p_analytic_array,p_fp_array,conf['errorNorm']) # compare fieldpoint and analytic solution (e.g. sphere radiation on line)
+        #eps, epsRel = discreteErrorNorm(p_analytic_array,p_array,conf['errorNorm']) # compare boundary and analytic solution (e.g. unique coords on duct side)
+        eps, epsRel = discreteErrorNorm(p_analytic_array,np.mean(np.absolute(p_array), axis=0)[None,:],conf['errorNorm']) # compare mean value of boundary solution to analytical solution (e.g. surface pressure on sphere)
         
         print("Absolute and relative L2 error: "+ str(eps)+", "+str(epsRel)) 
         
@@ -414,12 +391,24 @@ def BEM3D():
         #p_array = -np.conjugate(p_array)
         #p_fp_array = -np.conjugate(p_fp_array)
         
-        # plotting calls   
+        # plotting calls
+        
         #coordPlotFP(conf,FPcoord.T,conf['constCoord'])
-        valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'])
+        #valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'])
         #triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.real,conf['constCoord'],-45)
         #singleValueFreqPlot(conf['freqList'][:,None],np.mean(np.absolute(p_array), axis=0)[:,None],p_analytic_array.T)
         
+        if resultSurface:
+            # coordinates of discontinuous nodes
+            nodes = discMesh['nodes']
+            # computation of theta with the help of cartesian coordinates
+            theta_surf = np.arccos(nodes[:,2]/np.sqrt(nodes[:,0]**2+nodes[:,1]**2+nodes[:,2]**2))*180/np.pi
+            
+            if lossy:
+                plotResultsSurfaceLossy(theta_surf, f, p_array, ph_array, vx_array, vy_array, vz_array, nx, ny, nz, t1x, t1y, t1z, t2x, t2y, t2z)
+            else:
+                plotResultsSurfaceLossless(f, theta_surf, p_array)
+
 ##### POSTPROCESSING: EXPORT ##################################################
       
     if saveResults:   
@@ -428,12 +417,24 @@ def BEM3D():
         savemat (exportName+".mat",wd_dict)
     
     if exportResults:
+        
+        # Create target Directory if non-existent
+        dirName = 'out'
+        if not os.path.exists(dirName):
+            os.mkdir(dirName)
+            print("The directory" , dirName ,  "is now created.")
+        else:    
+            print("The directory" , dirName ,  "already exists.")
+            
         #vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in continous nodes of testcase geometry
         #vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,exportName) # export fieldpoint results in continous nodes of fieldpoint geometry
         #vtkExport_CellBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in center nodes of testcase geometry
         vtkExport_CellBoundaryValues(contMesh,p_array,exportName) # export constant node values of testcase geometry
         vtkExport_contGeometry(contMesh) # export coordinates of continous geometry
         vtkExport_discGeometry(discMesh,conf) # export coordinates of discontinous geometry
+        if lossy:
+            vtkExport_nodalVec(discMesh,conf,nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z) # export nodal vectors for discontinuous nodes
+            vtkExport_BC(discMesh,conf,v0,nz,t1z,t2z) # export BCs for oscillating sphere
         #vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx) # export values and coordinates of boundary conditions    
         
     return #wd_dict
