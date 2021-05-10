@@ -119,3 +119,65 @@ def vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx):
     pointsToVTK("./out/velocityBC", x[veloIdx], y[veloIdx], z[veloIdx], data = {"velocity_BC" : vs[veloIdx,0]})
     pointsToVTK("./out/admittanceBC", x[admIdx], y[admIdx], z[admIdx], data = {"admittance_BC" : Y.diagonal()[admIdx]})
             
+def vtkExport_nodalVec(discMesh,conf,nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z):
+    """
+    Exports .vtk file showing the nodal vectors at the discontinuous nodes. The numerical "point" solution is the 
+    result of the fieldpoint analysis inside continous nodes. 
+    Note: The continous nodes can either come from an additional fieldpoint mesh or the 
+    original geometry mesh.
+    
+    [in]   discMesh          Dictionary containing the discontinous physical mesh properties
+    [in]   conf              Dictionary including all model configuration parameters
+    [in]   nx                Vector containing the x coordinates of each nodal normal vector
+    [in]   ny                Vector containing the y coordinates of each nodal normal vector
+    [in]   nz                Vector containing the z coordinates of each nodal normal vector
+    [in]   t1x               Vector containing the x coordinates of each nodal tangential vector in etaX direction
+    [in]   t1y               Vector containing the y coordinates of each nodal tangential vector in etaX direction
+    [in]   t1z               Vector containing the z coordinates of each nodal tangential vector in etaX direction
+    [in]   t2x               Vector containing the x coordinates of each nodal tangential vector in etaY direction
+    [in]   t2y               Vector containing the y coordinates of each nodal tangential vector in etaY direction
+    [in]   t2z               Vector containing the z coordinates of each nodal tangential vector in etaY direction
+    """
+    
+    equivDiscElementType = getElementType(conf['elementShape'],conf['numPhysNodes'])
+    
+    points = discMesh['nodes']
+    cells = [(equivDiscElementType, discMesh['elements'])]
+    meshio.write_points_cells(
+        "./out/discnodalVec.vtk",
+        points,
+        cells,
+        # Optionally provide extra data on points, cells, etc.
+        point_data={"n":np.vstack((nx,ny,nz)).T,
+                    "t1":np.vstack((t1x,t1y,t1z)).T,
+                    "t2":np.vstack((t2x,t2y,t2z)).T,
+                    }
+        # cell_data=cell_data,
+        # field_data=field_data
+        )
+
+def vtkExport_BC(discMesh,conf,v0,nz,t1z,t2z):
+    """
+    Exports .vtk file showing the displacement of the sphere along z axis.
+    
+    [in]   discMesh          Dictionary containing the discontinous physical mesh properties
+    [in]   conf              Dictionary including all model configuration parameters
+    [in]   nz                Vector containing the z coordinates of each nodal normal vector
+    [in]   t1z               Vector containing the z coordinates of each nodal tangential vector in etaX direction
+    [in]   t2z               Vector containing the z coordinates of each nodal tangential vector in etaY direction
+    """
+    
+    equivDiscElementType = getElementType(conf['elementShape'],conf['numPhysNodes'])
+    
+    points = discMesh['nodes']
+    cells = [(equivDiscElementType, discMesh['elements'])]
+    meshio.write_points_cells(
+        "./out/BC.vtk",
+        points,
+        cells,
+        # Optionally provide extra data on points, cells, etc.
+        point_data={"v0_z":v0*np.vstack((t1z,t2z,nz)).T,
+                    }
+        # cell_data=cell_data,
+        # field_data=field_data
+        )
