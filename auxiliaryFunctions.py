@@ -15,6 +15,7 @@ def getElementType(elementShape,numPhysNodes):
     
     [in]   elementShape         Element shape of continous geometry
     [in]   numPhysNodes         Number of discontinous nodes, i.e. collocation points per element
+    
     [out]  equivElementType     Equivalent element type of discontinous mesh
     """
     
@@ -34,6 +35,7 @@ def evaluateModelDimensions(discCoord):
     direction according to its physical mesh.
     
     [in]   discCoord                Real space coordinates of discontinous physical nodes
+    
     [out]  xMinMax,yMinMax,zMinMax  List of minimum and maximum physical node positions in x,y,z direction                                 
     """
     
@@ -50,6 +52,7 @@ def getCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discCoord):
     [in]   locationVeloBC   Location for velocity boundary condition (w.r.t cartesian coordinate values) 
     [in]   locationAdmBC    Location for admittance boundary condition (w.r.t cartesian coordinate values)
     [in]   discCoord        Real space coordinates of discontinous physical nodes
+    
     [out]  veloIdx          Discontinous node indices for velocity boundary condition
     [out]  admIdx           Discontinous node indices for admittance boundary condition               
     """
@@ -82,6 +85,7 @@ def getTaggedBoundaryIndices(tagNameVeloBC,tagNameAdmBC,discMesh):
     [in]   tagNameVeloBC   Tag of boundary element group for velocity boundary condition
     [in]   tagNameAdmBC    Tag of boundary element group for admittance boundary condition
     [in]   discMesh        Dictionary containing the discontinous physical mesh properties
+    
     [out]  veloIdx         Discontinous node indices for velocity boundary condition
     [out]  admIdx          Discontinous node indices for admittance boundary condition               
     """
@@ -94,7 +98,6 @@ def getTaggedBoundaryIndices(tagNameVeloBC,tagNameAdmBC,discMesh):
     
     return veloIdx,admIdx
 
-
 def getUnique1DIndices (coordDir,evaluationSurf,discCoord):
     """
     Finds the discontinous nodes, positioned on a certain model surface,
@@ -104,6 +107,7 @@ def getUnique1DIndices (coordDir,evaluationSurf,discCoord):
     [in]   coordDir         1D direction, in which nodes shall be unique
     [in]   evaluationSurf   Surface on which nodes are positioned
     [in]   discCoord        Real space coordinates of discontinous physical nodes
+    
     [out]  evalCoord        Unique 1D node coordinates
     [out]  evalIdx          Indicies of the unique discontinous nodes      
     [out]  numPts           Number of unique nodes
@@ -117,7 +121,6 @@ def getUnique1DIndices (coordDir,evaluationSurf,discCoord):
 
     return evalCoord,evalIdx,numPts
 
-
 def createCartesianFieldPointGrid(conf,discCoord):
     """
     Generates a cartesian 2D grid of fieldpoints to analyze the interior or exterior domain solution 
@@ -130,6 +133,7 @@ def createCartesianFieldPointGrid(conf,discCoord):
     
     [in]   conf             Dictionary including all model configuration parameters
     [in]   discCoord        Real space coordinates of discontinous physical nodes
+    
     [out]  numFP            Number of fieldpoints in cartesian 2D grid
     [out]  FPcoord          3D real space coordinates of fieldpoints in cartesian 2D grid
     """
@@ -182,6 +186,7 @@ def createCartesianFieldPointLine(conf,coordValues,coord,discCoord):
     [in]   coordValues      Prescribed 1D real space coordinate values
     [in]   coord            Coordinate direction which is prescribed
     [in]   discCoord        Real space coordinates of discontinous physical nodes
+    
     [out]  numFP            Number of fieldpoints on line
     [out]  FPcoord          3D real space coordinates of fieldpoints on line
     """    
@@ -204,6 +209,27 @@ def createCartesianFieldPointLine(conf,coordValues,coord,discCoord):
         
     return numFP, FPcoord
 
+def pointsSurfaceSphere(discMesh):
+    """
+    Generates the points all over the surface of the sphere
+    
+    [in]   discMesh     Dictionary containing the discontinuous mesh properties
+    
+    [out]  theta        Angles of the surface points
+    [out]  r            Distance of the points from the center (should be the same. The values depend on the geometrical discretization of the sphere) 
+    
+    """
+    # get the global coordinates of the surface nodes
+    nodes = discMesh['nodes']
+    
+    # compute the radius of each surface node
+    r = np.sqrt(nodes[:,0]**2+nodes[:,1]**2+nodes[:,2]**2)
+    
+    # compute corresponding theta angle
+    theta = np.arccos(nodes[:,2]/r)*180/np.pi
+    
+    return theta,r
+
 def samplePolarCoords(conf,buffer):
     """
     Generates a polar 2D grid of points to analytically/numerically analyze 
@@ -219,6 +245,10 @@ def samplePolarCoords(conf,buffer):
     [in]   theta        Anglular coordinates of the evaluation points
     [in]   radii        Radial coordinates of the evaluation points
     [in]   numPts       Number of evaluation points
+    
+    [out]  theta        Discretization of theta
+    [out]  radii        Discretization of the radius for a given angle theta
+    [out]  numPts       Number of points obtained after the generation 
     """
    
     # calculate angle spacing
@@ -246,6 +276,7 @@ def createSphericalFieldPoints(conf,buffer):
     
     [in]   conf         Dictionary including all model configuration parameters
     [in]   buffer       Minimum distance between model boundary and nearest fieldpoint
+    
     [out]  numFP        Number of fieldpoints in polar 2D grid
     [out]  FPcoord      3D real space coordinates of fieldpoints in polar 2D grid
     """
@@ -270,6 +301,7 @@ def shiftIntoSameOrigin(fpMesh,contMesh):
     
     [in]   fpMesh       Dictionary containing an additional continous mesh, whose nodes will be used as fieldpoints
     [in]   contMesh     Dictionary containing the continous geometrical mesh properties
+    
     [out]  fpMesh       Updated feldpoint mesh with shifted real space coordinates
     """
     
@@ -283,3 +315,35 @@ def shiftIntoSameOrigin(fpMesh,contMesh):
     fpMesh['nodes'] += diff
     
     return fpMesh
+
+def hankel_firstkind(X):
+    """
+    Compute the value of the Hankel function of first kind and first order and
+    its derivative.
+    
+    [in]   X             Argument of the function
+    
+    [out]  h1            Value of the Hankel function at point (or array) X
+    [out]  dh1           Value of the derivative of the Hankel function at point (or array) X
+    """
+
+    h1 = np.exp(1j*X)/X*(1./(1j*X)-1);
+    dh1 = np.exp(1j*X)/X*(-1j+2./X+2*1j/(X**2));
+
+    return h1,dh1
+
+def hankel_firstkind_mod(X,Xn):
+    """
+    Compute the value of the Hankel function of first kind and first order and
+    its derivative. This is modified in order to avoir huge values.
+    
+    [in]   X             Argument of the function
+    
+    [out]  h1            Value of the Hankel function at point (or array) X
+    [out]  dh1           Value of the derivative of the Hankel function at point (or array) X
+    """
+
+    h1 = np.exp(1j*(X-Xn))/X*(1./(1j*X)-1);
+    dh1 = np.exp(1j*(X-Xn))/X*(-1j+2./X+2*1j/(X**2));
+
+    return h1,dh1

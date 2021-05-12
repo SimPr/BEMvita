@@ -6,6 +6,7 @@ Created on Tue Apr 14 17:03:20 2020
 @author: Simone Preuss <simone.preuss@tum.de>
 """
 import numpy as np
+from auxiliaryFunctions import samplePolarCoords,pointsSurfaceSphere, hankel_firstkind, hankel_firstkind_mod
 from scipy import special as sp
 
 def planeWave1Dduct(conf,evalx):
@@ -18,6 +19,7 @@ def planeWave1Dduct(conf,evalx):
     
     [in]   conf            Dictionary including all model configuration parameters
     [in]   evalx           1D positions for evaluation of the analytical solution
+    
     [out]  p_analytic      Analytical solution of complex acoustic pressure
     """
 
@@ -44,6 +46,7 @@ def pulsatingSphereSurf_abs(conf):
     Note: Gives same solution as pulsatingSphereRadiation for radii = R.
     
     [in]   conf                 Dictionary including all model configuration parameters
+    
     [out]  p_analytic_surf_abs  Analytical solution of absolute acoustic surface pressure
     """
     p_analytic_surf_abs = conf['rho']*conf['c']*conf['vBC']*conf['k']*conf['radius']/np.sqrt(1+conf['k']**2*conf['radius']**2)
@@ -64,6 +67,7 @@ def pulsatingSphereScattering(conf,theta,radii,numAnPts,nMax,p0):
     [in]   numAnPts     Number of spacial positions for analytical evaluation
     [in]   nMax         Maximum order for series expansion of hankel & bessel functions
     [in]   p0           Sound pressure amplitude of the incident wave
+    
     [out]  p_analytic   Analytical solution of complex acoustic pressure
     """
     p_analytic = np.zeros((numAnPts,1),dtype=complex)
@@ -99,6 +103,7 @@ def pulsatingSphereRadiation(conf,theta,radii,numAnPts,nMax):
     [in]   radii        Radial coordinates of the evaluation point, representing the distances from the center of the sphere
     [in]   numAnPts     Number of spacial positions for analytical evaluation
     [in]   nMax         Maximum order for series expansion of hankel & bessel functions
+    
     [out]  p_analytic   Analytical solution of complex acoustic pressure
     """
     
@@ -109,6 +114,101 @@ def pulsatingSphereRadiation(conf,theta,radii,numAnPts,nMax):
     
     return p_analytic
 
+def oscillatingSphere(conf,discMesh,u0,Surface,Lossy):
+    """
+    Evaluates the analytical solution of the complex acoustic pressure, normal and
+    tangential viscous velocity by an oscillating sphere.
+    Only the first order is considered. The thermal part is not taken into 
+    account (but it doesn't havea huge impact compared to viscous losses)
+    Taken from 'Elements of acoustics' by Temkin (1981) : section 6.9 (from page 434)
+    Remark: adapted for exp(-j*omega*t) convention.
+    
+    [in]   conf         Dictionary including all model configuration parameters
+    [in]   discMesh     Dictionary containing the discontinuous mesh properties
+    [in]   u0           Velocity of the oscillating sphere
+    [in]   Surface      Boolean parameter in order to plot or not the results on the surface
+    
+    [out]  theta        Inclinaison angle of the points used for the plotting (convention in PHYSICS of the spherical coordinates)
+    [out]  r            Distance from the center of the sphere of the points
+    [out]  p_a          Complex acoustic pressure
+    [out]  v_t          Complex tangential viscous velocity
+    [out]  v_n          Complex normal viscous velocity
+    """
+    
+    # characteristic of the problem under study
+    k = conf['k'] # (lossless) wavenumber
+    omega = conf['omega'] # angular frequency
+    rho_0 = conf['rho'] # density
+    a = conf['radius'] # radius of the sphere
+    
+    # get points on surface or outside the sphere for plotting
+    if Surface:
+        # get the radius and theta angle for each surface node
+        # attention: theta is in degree but np.cos requires theta in rad
+        theta,_ = pointsSurfaceSphere(discMesh)   
+        r = a
+    else:
+        # get points outside the sphere        
+        theta,r,_ = samplePolarCoords(conf,0.05*conf['radius'])
+    
+    if Lossy:    
+        # characteristics of the lossy problem under study
+        k_v = conf['k_v'] # viscous wavenumber
+
+        # parameters
+        ka = k*a
+        Ka = k_v*a
+    
+        # initialize matrices
+        A = np.zeros((2,2),dtype=complex) # matrix used for the determination of coefficients A1 and B1
+        b = u0*np.ones((2,), dtype=float) # vector used for the determination of coefficients A1 and B1
+        
+        # 1st kind 1st order Hankel function and derivative
+        h1_ka,dh1_ka = hankel_firstkind(ka)
+        h1_Ka_lin,dh1_Ka_lin = hankel_firstkind_mod(Ka,Ka)
+        
+        # computation of the coefficients matrix for A1 and B1
+        A[0][0] = 3*1j*k*dh1_ka
+        A[0][1] = -6*1j/a*h1_Ka_lin
+        A[1][0] = 3*1j/a*h1_ka
+        A[1][1] = -3*1j/a*(Ka*dh1_Ka_lin + h1_Ka_lin)
+    
+        # solve the problem
+        sol = np.linalg.solve(A,b)
+        
+        # get the results
+        A1 = sol[0]
+        B1_exp_Ka = sol[1]
+                    
+        ### computation of pressure potential and acoustic pressure
+        # get values of Hankel functions at the previously computed nodes
+        h1_kr, _ = hankel_firstkind(k*r)    
+        # get the potential 
+        phi = 3*1j*A1*h1_kr*np.cos(theta*np.pi/180)    
+        # get the acoustic pressure
+        p_a = 1j*rho_0*omega*phi
+        
+        ### computation of normal and tangential viscous velocity
+        # get values of Hankel functions at the previously computed nodes
+        h1_kvr_lin, dh1_kvr_lin = hankel_firstkind_mod(k_v*r,Ka)
+        # get the normal velocity
+        v_n = -6*1j*k*B1_exp_Ka/(k*r)*h1_kvr_lin*np.cos(theta*np.pi/180)   
+        # get the tangential viscous velocity
+        v_t = -1j*3/r*B1_exp_Ka*(k_v*r*dh1_kvr_lin +  h1_kvr_lin)*np.sin(theta*np.pi/180)
+        
+    else:
+        # coefficient needed for the determination of the acoustic pressure
+        A1 = -rho_0*omega*a*u0*np.exp(-1j*k*a)/(1-2/(k*a)**2-2/(1j*k*a))
+        
+        ### computation of the acoustic pressure
+        # get values of the second kind and first order Hankel function
+        h2_kr = -np.exp(1j*k*r)/(k*r)*(1-1/(1j*k*r))
+        # get the acoustic pressure
+        p_a = A1*h2_kr*np.cos(theta*180/np.pi)
+        # viscous velocity doesn't exist in lossless case
+        v_t,v_n = 0,0
+        
+    return theta,r,p_a,v_t,v_n
 
 
 
