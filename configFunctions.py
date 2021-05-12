@@ -20,7 +20,7 @@ def configSphere():
     ## MAIN OPTIONS ##
 
     # model
-    testcase = 'sphereQuad9_ref2.msh'
+    testcase = 'sphereQuad9.msh'
     
     # field point sampling / plotting
     radius = 1. # radius of sphere model
@@ -32,8 +32,8 @@ def configSphere():
     
     # integration properties
     elementShape =  'quadrilateral' # element type: triangular/quadrilateral
-    polynomialOrder = 1  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
-    numPhysNodes = 4 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
+    polynomialOrder = 2  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
+    numPhysNodes = 9 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
     
     # frequencies 
     freqList = np.array([100]) #np.arange(10,12,50)
@@ -45,7 +45,6 @@ def configSphere():
         locationVeloBC, locationAdmBC = 'all', 'none'  # domains for boundary conditions, chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
     else:
         tagNameVeloBC, tagNameAdmBC = 'front', 'back' # name of geometrical element groups for BCs
-    
     
     vBC = .01 # [m/s] structural velocity
     
@@ -220,7 +219,6 @@ def freqDependConfig(conf,curFreq,Lossy):
     # frequency and wavelength
     conf['frq'] = conf['freqList'][curFreq] # [1/s] current frequency
     conf['omega'] = 2*np.pi*conf['frq'] # [1/s] circular frequency
-    #conf['lambda'] = conf['c']/conf['frq'] # [m] wave length (not needed and problematic when f=0Hz)
     
     # wavenumbers
     conf['k'] = conf['omega']/conf['c'] # [1/m] wave number
@@ -246,10 +244,10 @@ def freqDependConfig(conf,curFreq,Lossy):
         # phi_a and phi_h
         conf['phi_a'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_a']**2)
         conf['phi_h'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_h']**2)
-        
-    # other parameters    
-    conf['YBC'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance
-  
-    conf['sk'] = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
+    else:
+        # other parameters    
+        conf['YBC'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance
+      
+        conf['sk'] = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
      
     return conf
