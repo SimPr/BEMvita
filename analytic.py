@@ -114,7 +114,7 @@ def pulsatingSphereRadiation(conf,theta,radii,numAnPts,nMax):
     
     return p_analytic
 
-def oscillatingSphere(conf,discMesh,u0,Surface,Lossy):
+def oscillatingSphere(conf,discMesh,u0,theta,r,Surface,Lossy):
     """
     Evaluates the analytical solution of the complex acoustic pressure, normal and
     tangential viscous velocity by an oscillating sphere.
@@ -140,17 +140,7 @@ def oscillatingSphere(conf,discMesh,u0,Surface,Lossy):
     omega = conf['omega'] # angular frequency
     rho_0 = conf['rho'] # density
     a = conf['radius'] # radius of the sphere
-    
-    # get points on surface or outside the sphere for plotting
-    if Surface:
-        # get the radius and theta angle for each surface node
-        # attention: theta is in degree but np.cos requires theta in rad
-        theta,_ = pointsSurfaceSphere(discMesh)   
-        r = a
-    else:
-        # get points outside the sphere        
-        theta,r,_ = samplePolarCoords(conf,0.05*conf['radius'])
-    
+        
     if Lossy:    
         # characteristics of the lossy problem under study
         k_v = conf['k_v'] # viscous wavenumber
@@ -208,7 +198,7 @@ def oscillatingSphere(conf,discMesh,u0,Surface,Lossy):
         # viscous velocity doesn't exist in lossless case
         v_t,v_n = 0,0
         
-    return theta,r,p_a,v_t,v_n
+    return p_a,v_t,v_n
 
 
 

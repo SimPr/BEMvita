@@ -209,7 +209,7 @@ def createCartesianFieldPointLine(conf,coordValues,coord,discCoord):
         
     return numFP, FPcoord
 
-def pointsSurfaceSphere(discMesh):
+def pointsSurfaceSphere(conf,discMesh):
     """
     Generates the points all over the surface of the sphere
     
@@ -227,6 +227,9 @@ def pointsSurfaceSphere(discMesh):
     
     # compute corresponding theta angle
     theta = np.arccos(nodes[:,2]/r)*180/np.pi
+    
+    # give the 'ideal' radius
+    r = conf['radius']
     
     return theta,r
 
