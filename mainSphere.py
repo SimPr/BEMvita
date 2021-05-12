@@ -31,6 +31,7 @@ def BEM3D():
     # main options (rest in configurationData.py)
     integrateSingular = True
     lossy = True
+    iterativeSolvers = False
     evaluateFieldPoints, fpGeometry = False , '....stl' # optionally use additional mesh file as field points
     exportResults, saveResults, exportName = True, False, 'testSphere'
     evaluateAnalytic = True
@@ -107,7 +108,7 @@ def BEM3D():
         
         # vectors
         nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z = get_globalvectors(discMesh) # global coordinates of each nodal vector
-    
+
         # corresponding diagonal matrices of previously computed vectors
         Diag_nx = corresponding_matrix(nx)
         Diag_ny = corresponding_matrix(ny)
@@ -125,13 +126,7 @@ def BEM3D():
         
         # add frequency dependend variables to conf (with or without lossy parameters)
         freqDependConfig(conf,f,lossy)
-        # nodes = discMesh['nodes']
-        # Fdummy=nodes[:,2]
-        
-        # DT1, DT2 = DT1_DT2_matrices(conf, contMesh, discMesh)
-        # plt.plot(np.arccos(nodes[:,2])*180/np.pi,np.sqrt((DT1*Fdummy)**2+(DT2*Fdummy)**2),'*')
-        # return DT1,DT2,Fdummy,np.arccos(nodes[:,2])*180/np.pi,np.sqrt((DT1*Fdummy)**2+(DT2*Fdummy)**2)
-        
+       
         if lossy:
             # initialize, calculate and assemble global system lossy matrices
             G_a,H_a,G_h,H_h,G_v,H_v,c0 = matrixAssemblyLossy(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)                        
@@ -150,37 +145,45 @@ def BEM3D():
             
             # initialize matrices for equations and write it on the hard disk
             A = np.memmap('./matrices/A.mymemmap', dtype='complex', mode='w+', shape=(4*s[0],4*s[1]))
+            G_ainvH_a = np.memmap('./matrices/G_ainvH_a.mymemmap', dtype='complex', mode='w+', shape=(s[0],s[1]))
+            G_vinvH_v = np.memmap('./matrices/G_vinvH_v.mymemmap', dtype='complex', mode='w+', shape=(s[0],s[1]))
+            G_hinvH_h = np.memmap('./matrices/G_hinvH_h.mymemmap', dtype='complex', mode='w+', shape=(s[0],s[1]))
             
             # velocity for oscillating sphere boundary condition
             v0 = 10**(-2)
-            
-            # inverse of matrix
-            # try to avoid to compute inverse of matrix directly, this is too expensive (when matrices are huge)
-            # here the product G_v^(-1)*H_v,G_a^(-1)*H_a and G_h^(-1)*H_h needs to be computed. 
-            # Instead the solution of G*X=H is computed with dedicated iterative solvers
-            G_vinvH_v = scipy.sparse.linalg.spsolve(G_v,H_v)
-            G_hinvH_h = scipy.sparse.linalg.spsolve(G_h,H_h)
-            G_ainvH_a = lstsq(G_a,H_a)[0]
-                                        
-            # delete useless matrices
-            del G_a,H_a,G_h,H_h,G_v,H_v
                                                  
             # tangential matrices
             DT1, DT2 = DT1_DT2_matrices(conf, contMesh, discMesh)
+            
+            # Use direct solvers to compute the inverses
+            if not iterativeSolvers:
+                # computation of the inverse of matrices. try to avoid to compute inverse of matrix directly, 
+                # this is too expensive (when matrices are huge)
+                G_hinvH_h = scipy.sparse.linalg.spsolve(G_h,H_h).toarray()
+                G_vinvH_v = scipy.sparse.linalg.spsolve(G_v,H_v).toarray()
+                G_ainvH_a = lstsq(G_a,H_a)[0]
 
             ### assembly of matrix for equation
-            for j in range(s[0]):
+            for j in range(s[0]):                
+                # Use iterative solvers to compute the inverses
+                if iterativeSolvers:
+                    # computation of the inverse of matrices. try to avoid to compute inverse of matrix directly, 
+                    # this is too expensive (when matrices are huge)
+                    G_ainvH_a[:,j] = cgs(G_a,H_a[:,j],x0=None,tol=1e-4)[0]
+                    G_vinvH_v[:,j] = cgs(G_v,H_v[:,j].toarray(),x0=None,tol=1e-4)[0]
+                    G_hinvH_h[:,j] = cgs(G_h,H_h[:,j].toarray(),x0=None,tol=1e-4)[0]
+
                 # divergence equation for unknown v_vx
-                A[j,1*s[0]:2*s[0]] = G_vinvH_v[j,:].toarray()*nx[j] + DT1[j,:].toarray()*t1x[j] + DT2[j,:].toarray()*t2x[j]
+                A[0*s[0]:1*s[0],j+s[0]] = G_vinvH_v[:,j]*nx + DT1.toarray()[:,j]*t1x + DT2.toarray()[:,j]*t2x
                 # divergence equation for unknown v_vy
-                A[j,2*s[0]:3*s[0]] = G_vinvH_v[j,:].toarray()*ny[j] + DT1[j,:].toarray()*t1y[j] + DT2[j,:].toarray()*t2y[j]
+                A[0*s[0]:1*s[0],j+2*s[0]] = G_vinvH_v[:,j]*ny + DT1.toarray()[:,j]*t1y + DT2.toarray()[:,j]*t2y
                 # divergence equation for unknown v_vz
-                A[j,3*s[0]:4*s[0]] = G_vinvH_v[j,:].toarray()*nz[j] + DT1[j,:].toarray()*t1z[j] + DT2[j,:].toarray()*t2z[j]
+                A[0*s[0]:1*s[0],j+3*s[0]] = G_vinvH_v[:,j]*nz + DT1.toarray()[:,j]*t1z + DT2.toarray()[:,j]*t2z
                 # no slip condition for unknown p_a
-                A[3*s[0]+j,0:s[0]] = phi_a*G_ainvH_a[j,:] - phi_h*tau_a/tau_h*G_hinvH_h[j,:].toarray()
+                A[3*s[0]:4*s[0],j] = phi_a*G_ainvH_a[:,j] - phi_h*tau_a/tau_h*G_hinvH_h[:,j]
                                 
             # delete useless matrix
-            del G_vinvH_v,G_hinvH_h,G_ainvH_a
+            del G_a,H_a,G_h,H_h,G_v,H_v,G_vinvH_v,G_hinvH_h,G_ainvH_a
 
             # no slip condition in t1 direction for unknown p_a
             for j,h in zip(*DT1.nonzero()):
@@ -243,6 +246,9 @@ def BEM3D():
             vx_array[:,f] = sol[numNodes:numNodes*2]
             vy_array[:,f] = sol[numNodes*2:numNodes*3]
             vz_array[:,f] = sol[numNodes*3:numNodes*4]
+            
+            # delete useless vector
+            del sol
             
             # compute thermal pressure
             ph_array[:,f] = -tau_a/tau_h*p_array[:,f]
