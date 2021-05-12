@@ -17,8 +17,8 @@ def DT1_DT2_matrices(conf,contMesh,discMesh):
     get the global tangential matrices
     
     [in]    conf               Configuration dictionary including properties for discontinous physics approximation
-    [in]    contMesh           Continuous mesh    
-    [in]    discMesh           Discontinuous mesh
+    [in]    contMesh           Dictionary containing the continuous geometrical mesh properties    
+    [in]    discMesh           Dictionary containing the discontinuous mesh properties
     
     [out]   DT1_matrix         Global tangential matrix in t1 direction
     [out]   DT2_matrix         Global tangential matrix in t2 direction
