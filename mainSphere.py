@@ -354,12 +354,11 @@ def BEM3D():
             theta,radii,numAnPts = samplePolarCoords(conf,0.05*conf['radius'])
             
         # initialize solution array
-        if plotSurface and lossy: # plotting on the surface only in the case of losses
+        if plotSurface and lossy: # plotting on the surface only in case of losses
             p_analytic_array = np.zeros((numPts,numFreq),dtype=complex)
-            if lossy:
-                ph_analytic_array = np.zeros((numPts,numFreq),dtype=complex)
-                v_t_analytic_array = np.zeros((numPts,numFreq),dtype=complex)
-                v_n_analytic_array = np.zeros((numPts,numFreq),dtype=complex)
+            ph_analytic_array = np.zeros((numPts,numFreq),dtype=complex)
+            v_t_analytic_array = np.zeros((numPts,numFreq),dtype=complex)
+            v_n_analytic_array = np.zeros((numPts,numFreq),dtype=complex)
         else:
             p_analytic_array = np.zeros((numAnPts,numFreq),dtype=complex)
             
