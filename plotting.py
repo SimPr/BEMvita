@@ -107,40 +107,67 @@ def plotResultsSurfaceLossless(fIdx,theta,p_array):
     pyplot.xlabel('Angle, deg.')
     pyplot.ylabel('Acoustic pressure, Pa')
         
-def plotResultsSurfaceLossy(theta,fIdx,p_array,ph_array,vx_array,vy_array,vz_array,nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z):
+def plotResultsSurfaceLossy(conf,theta,fIdx,p_array,ph_array,vx_array,vy_array,vz_array,p_analytic_array,ph_analytic_array,v_t_analytic_array,v_n_analytic_array,nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z):
     '''
     Results in case of losses
     '''
     
+    curFreq = conf['freqList'][fIdx]
+    fs = 16
     vecn, vect1, vect2 = transGlobtoLoc(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,vx_array[:,fIdx],vy_array[:,fIdx],vz_array[:,fIdx])
 
-    # plot of acoustic pressure
-    pyplot.figure(0)
-    pyplot.scatter(theta,np.abs(p_array[:,fIdx]))
-    pyplot.xlabel('Angle, deg.')
-    pyplot.ylabel('Acoustic pressure, Pa')
+    # plot of acoustic pressure    
+    figName = 'acoustic pressure for ' + str(curFreq) + 'Hz on the surface'
+    figB, (axB) = pyplot.subplots(nrows=1, figsize=(9, 9))
+    axB.plot(theta,np.abs(p_array[:,fIdx]),'r*')
+    if np.all(p_analytic_array): axB.plot(theta,np.abs(p_analytic_array[:,fIdx]),'b+')    
+    axB.set_title(figName,fontsize = fs)
+    axB.set_xlabel('theta angle [°]',fontsize = fs)
+    axB.set_ylabel('acoustic pressure [Pa]',fontsize = fs)
+    axB.legend(['BEM results','Analytical results'])
     pyplot.grid()
+    pyplot.show() 
+    # pyplot.figure(0)
+    # pyplot.scatter(theta,np.abs(p_array[:,fIdx]))
+    # pyplot.xlabel('Angle, deg.')
+    # pyplot.ylabel('Acoustic pressure, Pa')
+    # pyplot.grid()
     
     # plot of thermal pressure
-    pyplot.figure(1)
-    pyplot.scatter(theta,np.abs(ph_array[:,fIdx]))
-    pyplot.xlabel('Angle, deg.')
-    pyplot.ylabel('Thermal pressure, Pa')
+    figName = 'thermal pressure for ' + str(curFreq) + 'Hz on the surface'
+    figB, (axB) = pyplot.subplots(nrows=1, figsize=(9, 9))
+    axB.plot(theta,np.abs(ph_array[:,fIdx]),'r*')
+    if np.all(ph_analytic_array): axB.plot(theta,np.abs(ph_analytic_array[:,fIdx]),'b+')    
+    axB.set_title(figName,fontsize = fs)
+    axB.set_xlabel('theta angle [°]',fontsize = fs)
+    axB.set_ylabel('thermal pressure [Pa]',fontsize = fs)
+    axB.legend(['BEM results','Analytical results'])
     pyplot.grid()
-    
+    pyplot.show() 
+
     # plot of tangential viscous velocity
-    pyplot.figure(2)
-    pyplot.scatter(theta,np.abs(np.sqrt(vect1[:,None]**2+vect2[:,None]**2)))
-    pyplot.xlabel('Angle, deg.')
-    pyplot.ylabel('Tangential viscous velocity, m/s')
+    figName = 'Tangential viscous velocity for ' + str(curFreq) + 'Hz on the surface'
+    figB, (axB) = pyplot.subplots(nrows=1, figsize=(9, 9))
+    axB.plot(theta,np.abs(np.sqrt(vect1[:,None]**2+vect2[:,None]**2)),'r*')
+    if np.all(v_t_analytic_array): axB.plot(theta,np.abs(v_t_analytic_array[:,fIdx]),'b+')    
+    axB.set_title(figName,fontsize = fs)
+    axB.set_xlabel('theta angle [°]',fontsize = fs)
+    axB.set_ylabel('Magnitude [m/s]',fontsize = fs)
+    axB.legend(['BEM results','Analytical results'])
     pyplot.grid()
+    pyplot.show() 
 
     # plot of normal viscous velocity
-    pyplot.figure(3)
-    pyplot.scatter(theta,np.abs(vecn[:,None]))
-    pyplot.xlabel('Angle, deg.')
-    pyplot.ylabel('Normal viscous velocity, m/s')
+    figName = 'Normal viscous velocity for ' + str(curFreq) + 'Hz on the surface'
+    figB, (axB) = pyplot.subplots(nrows=1, figsize=(10, 10))
+    axB.plot(theta,np.abs(vecn[:,None]),'r*')
+    if np.all(v_n_analytic_array): axB.plot(theta,np.abs(v_n_analytic_array[:,fIdx]),'b+')    
+    axB.set_title(figName,fontsize = fs)
+    axB.set_xlabel('theta angle [°]',fontsize = fs)
+    axB.set_ylabel('Magnitude [m/s]',fontsize = fs)
+    axB.legend(['BEM results','Analytical results'])
     pyplot.grid()
+    pyplot.show() 
     
 def plot2ComplexMatrices(M1,M2,titleM1,titleM2,absOn):
     arg1 = np.real(M1)
@@ -493,12 +520,12 @@ def triSurf3DPlotFP(conf,FPcoord3D,fIdx,p_fp_array,constPlane,view):
         print("Coudn't execute triSurf3DPlotFP!")
         
         
-def errorFreqPlot(freqList,eps,epsRel):
+def errorFreqPlot(freqList,eps,epsRel,title):
     
     fs = 16
     figA, (axA,axB) = pyplot.subplots(nrows=2, figsize=(16, 9))
     axA.plot(freqList,epsRel,'rx-',linewidth=0.1)
-    axA.set_title('Error 2-Norm of acoustic pressure',fontsize = fs)
+    axA.set_title('Error 2-Norm of ' + title,fontsize = fs)
     axA.set_ylabel('relative error',fontsize = fs)
     axB.plot(freqList,eps,'bx-',linewidth=0.1)
     axB.set_xlabel('Frequency [Hz]',fontsize = fs)

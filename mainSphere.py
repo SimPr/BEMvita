@@ -35,18 +35,18 @@ def BEM3D():
     evaluateFieldPoints, fpGeometry = False , '....stl' # optionally use additional mesh file as field points
     exportResults, saveResults, exportName = True, False, 'testSphere'
     evaluateAnalytic = True
-    evaluateError, plotError = False, False
+    evaluateError, plotError = True, True
     plotMesh = False
     plotResults = True
-    resultSurface = True
+    plotSurface = True
   
     # package / function imports
     from configFunctions import materialProp, freqDependConfig, configSphere
-    from auxiliaryFunctions import shiftIntoSameOrigin, createSphericalFieldPoints, getTaggedBoundaryIndices, getCartesianBoundaryIndices, samplePolarCoords
+    from auxiliaryFunctions import shiftIntoSameOrigin, createSphericalFieldPoints, getTaggedBoundaryIndices, getCartesianBoundaryIndices, samplePolarCoords, pointsSurfaceSphere
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly, matrixAssemblyLossy
-    from lossymatrices import DT1_DT2_matrices, get_globalvectors, corresponding_matrix
-    if evaluateAnalytic: from analytic import pulsatingSphereRadiation, pulsatingSphereSurf_abs
+    from lossymatrices import DT1_DT2_matrices, get_globalvectors, corresponding_matrix, transGlobtoLoc
+    if evaluateAnalytic: from analytic import pulsatingSphereRadiation, pulsatingSphereSurf_abs, oscillatingSphere
     if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, coordPlotFP, valuePlotFP, triSurf3DPlotFP, plotResultsSurfaceLossy, plotResultsSurfaceLossless
     if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry, vtkExport_nodalVec, vtkExport_BC
     if evaluateError: from errorMeasures import discreteErrorNorm
@@ -183,7 +183,7 @@ def BEM3D():
                 A[3*s[0]:4*s[0],j] = phi_a*G_ainvH_a[:,j] - phi_h*tau_a/tau_h*G_hinvH_h[:,j]
                                 
             # delete useless matrix
-            del G_a,H_a,G_h,H_h,G_v,H_v,G_vinvH_v,G_hinvH_h,G_ainvH_a
+            del G_a,H_a,G_h,H_h,G_v,H_v,G_vinvH_v,G_hinvH_h#,G_ainvH_a
 
             # no slip condition in t1 direction for unknown p_a
             for j,h in zip(*DT1.nonzero()):
@@ -293,8 +293,7 @@ def BEM3D():
         
 ##### PROCESSING: FIELD POINT EVALUATION ######################################
        
-    if evaluateFieldPoints: 
-           
+    if evaluateFieldPoints:          
         # create or load field points
         
         # some manually created points
@@ -322,13 +321,14 @@ def BEM3D():
         
             # load frequency dependend material and model properties
             freqDependConfig(conf,f,lossy)
-                     
+             
             # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
             g,h,c0 = matrixAssembly(conf,discMesh,contMesh,numFP,FPcoord,False)
             g = conf['sk']*g
             
             # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
             p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p_array[:,f][:,None])
+            
             if np.all(np.abs(c0) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
                 p_fp = p_fp/c0.T 
             else: print("Due to some points in complementary domain no division by c0!")
@@ -339,17 +339,30 @@ def BEM3D():
             
             print("Calculation of acoustic pressure at field points for "+ str(conf['freqList'][f])+" Hz successful!")
     
-    else: p_fp_array, FPcoord = np.array([[0]]),np.array([[0]]) # define solution array anyways to avoid errors in plotting calls        
+    else: p_fp_array, FPcoord = 0,0 # define solution array anyways to avoid errors in plotting calls        
 
 ##### PROCESSING: ANALYTIC VALIDATION #########################################
     
     if evaluateAnalytic:  
-    
-        # get unique coordinate and according index for analytic validation
-        theta,radii,numAnPts = samplePolarCoords(conf,0.05*conf['radius'])
-        
+
+        if plotSurface and lossy: # plotting on the surface only in the case of losses
+            # get theta angle corresponding to surface nodes and 'ideal' radius
+            theta, radii = pointsSurfaceSphere(conf,discMesh)
+            numPts = np.shape(theta)[0]
+        else:
+            # get unique coordinate and according index for analytic validation
+            theta,radii,numAnPts = samplePolarCoords(conf,0.05*conf['radius'])
+            
         # initialize solution array
-        p_analytic_array = np.zeros ((numAnPts,numFreq),dtype=complex)
+        if plotSurface and lossy: # plotting on the surface only in the case of losses
+            p_analytic_array = np.zeros((numPts,numFreq),dtype=complex)
+            if lossy:
+                ph_analytic_array = np.zeros((numPts,numFreq),dtype=complex)
+                v_t_analytic_array = np.zeros((numPts,numFreq),dtype=complex)
+                v_n_analytic_array = np.zeros((numPts,numFreq),dtype=complex)
+        else:
+            p_analytic_array = np.zeros((numAnPts,numFreq),dtype=complex)
+            
         #p_analytic_array = np.zeros ((numNodes,numFreq),dtype=float)
         #p_analytic_array = np.zeros((1,numFreq),dtype=float)    
     
@@ -361,28 +374,61 @@ def BEM3D():
             freqDependConfig(conf,f,lossy)
             
             # calculate analytic acoustic sound pressure
-            p_analytic = pulsatingSphereRadiation(conf,theta,radii,numAnPts,4)
+            if plotSurface and lossy:
+                p_analytic,v_t_analytic,v_n_analytic = oscillatingSphere(conf,discMesh,v0,theta,radii,plotSurface,lossy)
+                ph_analytic = -(tau_a/tau_h)*p_analytic
+            else:
+                p_analytic = pulsatingSphereRadiation(conf,theta,radii,numAnPts,4)
+                
             #p_analytic = pulsatingSphereSurf_abs(conf)
             
             # save results
-            try: p_analytic_array[:,f] = p_analytic[:,0]
-            except IndexError: p_analytic_array[:,f] = p_analytic
-            
+            try: p_analytic_array[:,f] = p_analytic[:,0] 
+            except IndexError: p_analytic_array[:,f] = p_analytic 
+            if plotSurface and lossy:
+                try: ph_analytic_array[:,f] = ph_analytic[:,0] 
+                except IndexError: ph_analytic_array[:,f] = ph_analytic                
+                try: v_t_analytic_array[:,f] = v_t_analytic[:,0]
+                except IndexError: v_t_analytic_array[:,f] = v_t_analytic
+                try: v_n_analytic_array[:,f] = v_n_analytic[:,0]
+                except IndexError: v_n_analytic_array[:,f] = v_n_analytic
+                
             print("Calculation of analytic solution for "+ str(conf['freqList'][f])+" Hz successful!")  
     
-    else: p_analytic_array = 0 # define solution array anyways to avoid errors in plotting calls   
+    else: # define solution array anyways to avoid errors in plotting calls 
+        p_analytic_array = 0, 
+        ph_analytic_array = 0, 
+        v_t_analytic_array = 0, 
+        v_n_analytic_array = 0   
 
 ##### ERROR EVALUATION ########################################################
    
-    if evaluateError:
+    if evaluateError:        
+        if lossy:
+            # acoustic pressure
+            eps, epsRel = discreteErrorNorm(p_analytic_array,p_array,conf['errorNorm']) # compare boundary and analytic solution (e.g. unique coords on duct side)
+            print("Absolute and relative L2 error for the acoustic pressure: "+ str(eps)+", "+str(epsRel)) 
+            
+            # tangential and norma viscous velocity
+            vecn, vect1, vect2 = transGlobtoLoc(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,vx_array[:,f],vy_array[:,f],vz_array[:,f])
+            eps_v_t, epsRel_v_t = discreteErrorNorm(np.abs(v_t_analytic_array),np.abs(np.sqrt(vect1[:,None]**2+vect2[:,None]**2)),conf['errorNorm'])
+            print("Absolute and relative L2 error for the tangential viscous velocity (magnitude): "+ str(eps_v_t)+", "+str(epsRel_v_t)) 
+
+            eps_v_n, epsRel_v_n = discreteErrorNorm(np.abs(v_n_analytic_array),np.abs(vecn[:,None]),conf['errorNorm'])
+            print("Absolute and relative L2 error for the normal viscous velocity (magnitude): "+ str(eps_v_n)+", "+str(epsRel_v_n)) 
+        else:
+            #eps, epsRel = discreteErrorNorm(p_analytic_array,p_fp_array,conf['errorNorm']) # compare fieldpoint and analytic solution (e.g. sphere radiation on line)
+            eps, epsRel = discreteErrorNorm(p_analytic_array,p_array,conf['errorNorm']) # compare boundary and analytic solution (e.g. unique coords on duct side)
+            #eps, epsRel = discreteErrorNorm(p_analytic_array,np.mean(np.absolute(p_array), axis=0)[None,:],conf['errorNorm']) # compare mean value of boundary solution to analytical solution (e.g. surface pressure on sphere)
+            print("Absolute and relative L2 error for the acoustic pressure: "+ str(eps)+", "+str(epsRel)) 
         
-        #eps, epsRel = discreteErrorNorm(p_analytic_array,p_fp_array,conf['errorNorm']) # compare fieldpoint and analytic solution (e.g. sphere radiation on line)
-        #eps, epsRel = discreteErrorNorm(p_analytic_array,p_array,conf['errorNorm']) # compare boundary and analytic solution (e.g. unique coords on duct side)
-        eps, epsRel = discreteErrorNorm(p_analytic_array,np.mean(np.absolute(p_array), axis=0)[None,:],conf['errorNorm']) # compare mean value of boundary solution to analytical solution (e.g. surface pressure on sphere)
-        
-        print("Absolute and relative L2 error: "+ str(eps)+", "+str(epsRel)) 
-        
-        if plotError: errorFreqPlot(conf['freqList'],eps,epsRel)   
+        if plotError: 
+            errorFreqPlot(conf['freqList'],eps,epsRel,'acoustic pressure')
+            if lossy:
+                errorFreqPlot(conf['freqList'],eps_v_t,epsRel_v_t, 'tangential viscous velocity')
+                errorFreqPlot(conf['freqList'],eps_v_n,epsRel_v_n, 'normal viscous velocity')
+
+
         
 ##### POSTPROCESSING: PLOTTING ################################################
     
@@ -399,19 +445,18 @@ def BEM3D():
         
         # plotting calls
         
-        #coordPlotFP(conf,FPcoord.T,conf['constCoord'])
-        #valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'])
-        #triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.real,conf['constCoord'],-45)
-        #singleValueFreqPlot(conf['freqList'][:,None],np.mean(np.absolute(p_array), axis=0)[:,None],p_analytic_array.T)
+        if not lossy: # for the moment we assume that these functions are only needed for the lossless case
+            #coordPlotFP(conf,FPcoord.T,conf['constCoord'])
+            valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'])
+            #triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.real,conf['constCoord'],-45)
+            #singleValueFreqPlot(conf['freqList'][:,None],np.mean(np.absolute(p_array), axis=0)[:,None],p_analytic_array.T)
         
-        if resultSurface:
-            # coordinates of discontinuous nodes
-            nodes = discMesh['nodes']
+        if plotSurface:
             # computation of theta with the help of cartesian coordinates
-            theta_surf = np.arccos(nodes[:,2]/np.sqrt(nodes[:,0]**2+nodes[:,1]**2+nodes[:,2]**2))*180/np.pi
+            theta_surf,r = pointsSurfaceSphere(conf,discMesh)
             
             if lossy:
-                plotResultsSurfaceLossy(theta_surf, f, p_array, ph_array, vx_array, vy_array, vz_array, nx, ny, nz, t1x, t1y, t1z, t2x, t2y, t2z)
+                plotResultsSurfaceLossy(conf, theta_surf, f, p_array, ph_array, vx_array, vy_array, vz_array, p_analytic_array, ph_analytic_array, v_t_analytic_array, v_n_analytic_array, nx, ny, nz, t1x, t1y, t1z, t2x, t2y, t2z)
             else:
                 plotResultsSurfaceLossless(f, theta_surf, p_array)
 
