@@ -28,14 +28,14 @@ def BEM3D():
      
 ##### PREPROCESSING ###########################################################
     
-    # main options (rest in configurationData.py)
+    # main options (rest in configFunctions.py)
     integrateSingular = True
     lossy = True
     iterativeSolvers = False
     evaluateFieldPoints, fpGeometry = False , '....stl' # optionally use additional mesh file as field points
     exportResults, saveResults, exportName = True, False, 'testSphere'
     evaluateAnalytic = True
-    evaluateError, plotError = True, True
+    evaluateError, plotError = False, True
     plotMesh = False
     plotResults = True
     plotSurface = True
@@ -54,7 +54,6 @@ def BEM3D():
     import os
     import numpy as np
     import scipy.sparse.linalg
-    import matplotlib.pyplot as plt
     from scipy.io import savemat
     from scipy import sparse
     from scipy.sparse import diags, dok_matrix
@@ -445,7 +444,7 @@ def BEM3D():
         # plotting calls
         
         if not lossy: # for the moment we assume that these functions are only needed for the lossless case
-            #coordPlotFP(conf,FPcoord.T,conf['constCoord'])
+            coordPlotFP(conf,FPcoord.T,conf['constCoord'])
             valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'])
             #triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.real,conf['constCoord'],-45)
             #singleValueFreqPlot(conf['freqList'][:,None],np.mean(np.absolute(p_array), axis=0)[:,None],p_analytic_array.T)
