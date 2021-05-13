@@ -57,6 +57,7 @@ def evalDecisionCriterion(coordElemNodes,coordCollocPoint):
       
     [in]   coordElemNodes      Real space coordinates of continous nodes on current element
     [in]   coordCollocPoint    Real space coordinates of current collocation point
+    
     [out]  D                   Dimensionless minimum distance between collocation point and nearest node on element
     [out]  idxRmin             Node index of nearest node on element
     """
@@ -80,6 +81,7 @@ def numberOfGaussPoints(D):
     Note: Handling for D <.05 needs to be done!
       
     [in]   D               Dimensionless minimum distance between collocation point and nearest node on element
+    
     [out]  numGP_1D        1D number of gaussian points (integration order)
     """
     #assert D >.05, 'Warning: Relative distance is too small. Please use a finer mesh.'
@@ -188,7 +190,7 @@ def CompGrad(elementShape,grad):
     return x1
     
 
-def ProjectedGradient(conf,eta0,alpha,elementType,elCoord,xs): 
+def ProjectedGradient(conf,contMesh,eta0,alpha,elementType,elCoord,xs): 
     """
     Projected Gradient Descent based method used in order to find the nearest point on a given element
     of a given point xs. 
@@ -204,9 +206,9 @@ def ProjectedGradient(conf,eta0,alpha,elementType,elCoord,xs):
     """
     
     # Computation of the shape functions and their derivatives at the beginning point 
-    # + global coordinates of this point
-    shapeFunc = get_N(elementType,eta0)  
-    shapeFuncDeriv = get_dN(elementType,eta0)[0,:,:]
+    # and global coordinates of this point
+    shapeFunc = get_N(contMesh['elementType'],eta0)  
+    shapeFuncDeriv = get_dN(contMesh['elementType'],eta0)[0,:,:]
     xglob = np.matmul(shapeFunc[0,:,:],elCoord)
 
     # Computation of the initial gradient
@@ -217,15 +219,15 @@ def ProjectedGradient(conf,eta0,alpha,elementType,elCoord,xs):
     x1 = CompGrad(conf['elementShape'],grad)    
     x2 = np.zeros((1,2))
     d =  np.linalg.norm(eta0 - x1)
-    
+
     # Find the optimal position (i.e. the nearest position). 
     # d represents the distance between two consecutive computed points.
     while d>10**(-8):
         x2[0,0] = x1[0,0]
         x2[0,1] = x1[0,1]
         
-        shapeFunc = get_N(elementType,x1)
-        shapeFuncDeriv = get_dN(elementType,x1)[0,:,:]
+        shapeFunc = get_N(contMesh['elementType'],x1)
+        shapeFuncDeriv = get_dN(contMesh['elementType'],x1)[0,:,:]
         xglob = np.matmul(shapeFunc[0,:,:],elCoord)        
         
         dNelCoord = np.matmul(shapeFuncDeriv,elCoord)*2*(xglob-xs)
@@ -237,13 +239,13 @@ def ProjectedGradient(conf,eta0,alpha,elementType,elCoord,xs):
 
     return x1
 
-def polynomTrafoGaussPoints(conf,etaGP,D,elementType,idxRmin,pCoord,elCoord):
+def polynomTrafoGaussPoints(conf,contMesh,etaGP,D,elementType,idxRmin,pCoord,elCoord):
     """
     3rd grade polynomial transformation of local 2D gauss point coordinates to 
     condense gaussian points on element close to singularity.
     Taken from Telles1987
     04.21.2021 : Updated with the Projected Gradient Descent method. Method can be used for lossy problems (depending on geometries).
-    
+    Only tested for quad elements.
     
     Note: Doesn't work propperly yet, so doesn't get called. Otherwise functions 
     stored in shapeInt_dict need to be updated according to new gauss point coordinates
@@ -273,12 +275,17 @@ def polynomTrafoGaussPoints(conf,etaGP,D,elementType,idxRmin,pCoord,elCoord):
     # Based on the previous code : instead of beginning at the center of the element (eta0 = 0,0)
     # one possible (and maybe good) choice is to begin at the corner which is the nearest of the singularity
     eta0 = np.array([evalContLocCoord(elementType)[idxRmin]])
-    etaS = ProjectedGradient(conf,eta0,0.4,elementType,elCoord,pCoord)
+    etaS = ProjectedGradient(conf,contMesh,eta0,0.21,elementType,elCoord,pCoord)
     
+    # if triangular mesh used, necessary to take into account the mapping onto quadrilateral elements
+    if conf['elementShape'] == 'triangular':
+        etaS = mappingTriToQuad(etaS[0])
+        
     # Telles transformation
     P = 1/(3*(1+2*R)**2)*(4*R*(1-R)+4*(1-etaS**2))
     q = etaS/((1+2*R)**3)*(1-4*R**2-etaS**2)
-    gamma = np.cbrt(-q+np.sqrt(q**2+P**3))+np.cbrt(-q-np.sqrt(q**2+P**3))+etaS/(1+2*R)
+    gamma = np.cbrt(-q+np.sqrt(np.abs(q**2+P**3)))+np.cbrt(-q-np.sqrt(np.abs(q**2+P**3)))+etaS/(1+2*R)
+
     a = (1-R)/(1+3*gamma**2)
     b = -(3*gamma*(1-R))/(1+3*gamma**2)
     c = (R+3*gamma**2)/(1+3*gamma**2)
@@ -294,7 +301,7 @@ def polynomTrafoGaussPoints(conf,etaGP,D,elementType,idxRmin,pCoord,elCoord):
             #axA.plot(etaGP_trans[:,0],etaGP_trans[:,1],'bx')
             #axA.plot(etaS[0,0],etaS[0,1],'ko')
             #pyplot.show()
-    
+
     return etaGP_trans,Jdet_trans
 
 ############ REGULAR AND SINGULAR NUMERICAL INTEGRATION (GAUSS) ###############
@@ -370,7 +377,7 @@ def integrationKernelLossy(conf,pCoord,elCoord,weightGP,D,Telles,isSingular,shap
     [out] g_el_v            Single layer potential of gaussian points on current element for viscous part
     [out] h_el_v            Double layer potential f gaussian points on current element for viscous part
     [out] c_el              Integral free term of gaussian points on current element
-    """               
+    """        
     
     GPcoord = np.matmul(shapeFunc,elCoord) # discontinous nodal coordinates of the mapped element in real space
       
@@ -452,7 +459,6 @@ def regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict):
     
     elindices = contMesh['elements'][el,:] # cont node ids of the current element
     elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
-
     
     # get 2D polynomial transformed local coordinates, weights and total number of gaussian points (number depending on colloc source point distance)
     weightGP,numGP_1D,Telles,D,idxRmin = getAdaptiveGaussianPoints(elCoord,pCoord,GP_dict)
@@ -501,12 +507,18 @@ def regularIntegrationLossy(contMesh,conf,pCoord,el,isSingular,GP_dict,shapeInt_
     if Telles:
         # Get Telles transformed points
         etaGP = GP_dict[numGP_1D]['etaGP']
-        etaGP_trans, Jdet_trans = polynomTrafoGaussPoints(conf,etaGP,D,elementType,idxRmin,pCoord,elCoord)
-        
+        etaGP_trans, Jdet_trans = polynomTrafoGaussPoints(conf,contMesh,etaGP,D,elementType,idxRmin,pCoord,elCoord)
         # Computed shape functions, their derivatives and interpolation functions at Telles transformed points
-        shapeFuncDeriv = get_dN(elementType, etaGP_trans)            
-        shapeFunc = get_N(elementType, etaGP_trans)
-        intFunc = get_Ndisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaGP_trans)
+        if conf['elementShape'] == 'quadrilateral':
+            shapeFuncDeriv = get_dN(contMesh['elementType'], etaGP_trans)         
+            shapeFunc = get_N(contMesh['elementType'], etaGP_trans)
+            intFunc = get_Ndisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaGP_trans)
+        else:
+            # if triangular mesh used, need to use the mapping
+            shapeFuncDeriv = get_dN_mappedTriToQuad(contMesh['elementType'], etaGP_trans)
+            etaGP_trans = mappingQuadToTri(etaGP_trans)
+            shapeFunc = get_N(contMesh['elementType'], etaGP_trans)
+            intFunc = get_Ndisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaGP_trans)
     else:   
         # get shape functions, interpolation functions and shape functions derivatives depending on adaptive GP number      
         shapeFunc,intFunc,shapeFuncDeriv = shapeInt_dict[numGP_1D].values()
@@ -778,7 +790,7 @@ def matrixAssemblyLossy(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,
     [out] H_v                   Double layer potential for viscous part
     [out] c0                    Integral free term
     
-    REMARK : as G_a and H_a are fully populated and can be then memory consuming, they are instead
+    REMARK : as G_a and H_a are fully populated and can then be memory consuming, they are instead
     written in a directory "matrices" on the hard disk. This helps to not eat up all the available RAM.
     """
         
@@ -843,7 +855,8 @@ def matrixAssemblyLossy(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,
         if conf['intExt'] == -1: c0[0,pte] += 1 # complementary for exterior problems
         outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
         print(outputMsgC0) # output message to check singularity
-        
+    
+    # convert into sparse.csc_matrix format for direct solvers (scipy.sparse.linalg.spsolve)
     G_h = sparse.csc_matrix(G_h)
     G_v = sparse.csc_matrix(G_v)
         

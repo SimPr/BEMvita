@@ -101,8 +101,11 @@ def mappingTriToQuad(gamma):
     """
     gammaX = gamma[0]
     gammaY = gamma[1]
-            
-    etaX = (gammaY-gammaX)/(gammaY+gammaX)
+    
+    if gammaX+gammaY==0: # in this case etaX is set equal to 1. 
+        etaX = -1
+    else:
+        etaX = (gammaY-gammaX)/(gammaY+gammaX)
     etaY = 2*(gammaX+gammaY)-1
     eta = np.array([etaX,etaY])
     
