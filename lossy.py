@@ -254,9 +254,9 @@ def lossyassembly(conf,discMesh,contMesh,veloIdx,admIdx):
     #vs_n = N[:,[0]]*vs[:,[0]] + N[:,[1]]*vs[:,[1]] + N[:,[2]]*vs[:,[2]]
     #vs_t1= T1[:,[0]]*vs[:,[0]] + T1[:,[1]]*vs[:,[1]] + T1[:,[2]]*vs[:,[2]]
     #vs_t2= T2[:,[0]]*vs[:,[0]] + T2[:,[1]]*vs[:,[1]] + T2[:,[2]]*vs[:,[2]]
-    vs_n = N[:,[2]]*conf['vBC']#*conf['intExt']
-    vs_t1= T1[:,[2]]*conf['vBC']#*conf['intExt']
-    vs_t2= T2[:,[2]]*conf['vBC']#*conf['intExt']
+    vs_n = N[:,[2]]*conf['vBC']*conf['intExt']
+    vs_t1= T1[:,[2]]*conf['vBC']*conf['intExt']
+    vs_t2= T2[:,[2]]*conf['vBC']*conf['intExt']
 
     ###Matrix assembly 
     #constant multiplication
@@ -306,100 +306,109 @@ def lossyassembly(conf,discMesh,contMesh,veloIdx,admIdx):
 ##Analytical
 
 def sph_hankel(z):
-    #returns spherical hankel function 1st kind 1st order and its derivative
-    h1=np.exp(1j*z)/z*(1/(1j*z)-1)
-    dh1=np.exp(1j*z)/z*(-1j+2/z+2*1j/(z**2))
-    
+    """
+    [in]   z    
+    [out]  h1,dh1   spherical hankel function 1st kind 1st order and its derivative
+                    Shape (numnodes,1)
+    """
+
+    h1 = np.exp(1j*z)/z*(1./(1j*z)-1)
+    dh1 = np.exp(1j*z)/z*(-1j+2./z+2*1j/(z**2))
+
+
     return h1,dh1
 
 def exp_sph_hankel(z,zn):
+    """
+    [in]   z    
+    [in]   zn            
+    [out]  h1,dh1   spherical hankel function 1st kind 1st order and its derivative
+                    Shape (numnodes,1)
+    """
     #returns spherical hankel function 1st kind 1st order and its derivative
     #multiplied with exp(j*zn) in order to scale for large imaginary arguments
-    exp_h1=np.exp(1j*(z-zn))/z*(1/(1j*z)-1)
-    exp_dh1=np.exp(1j*(z-zn))/z*(-1j+2/z+2*1j/(z**2))
+    exp_h1=np.exp(1j*(z-zn))/z*(1./(1j*z)-1)
+    exp_dh1=np.exp(1j*(z-zn))/z*(-1j+2./z+2*1j/(z**2))
+
     
     return exp_h1,exp_dh1
 
-def SphereFirstOrder(FPcood,conf,numAnPts,radii,theta):
+def SphereFirstOrder(conf,numnodes,theta):
     ##Peter Møller Juhl & Vicente Cutanda Henriquez 03-2012
     ##Follow Matlab
-    rtp1 = conf['radius']*np.ones((numAnPts,1),dtype=float)
-    rtp2 = np.arccos(conf['radius']/radii)
-    #if rtp1 < radii:
-        #print('There are points defined inside the sphere')
+    
     #calculation including losses (uses exp(-jwt) convention)
     kv=(conf['k_v'].real)+1j*abs((conf['k_v'].imag))
     Ka=kv*conf['radius']
-    ka=conf['k']*conf['radius']
-   
+    ka=conf['k_a']*conf['radius'] #wave number times radius
+    
     #Note that here ka is wavenumber times radius - not acoustic wavenumber
     #Setup and solve (6.9.14-15)
-    h1_ka, dh1_ka = sph_hankel(ka)
-    h1_Ka, dh1_Ka = exp_sph_hankel(Ka,Ka)
-    a11=3*1j*conf['k']*dh1_ka
+    
+    h1_ka, dh1_ka = sph_hankel(ka) #single value
+    h1_Ka, dh1_Ka = exp_sph_hankel(Ka,Ka) #single value
+    a11=3*1j*conf['k_a']*dh1_ka
     a12=-6*1j/conf['radius']*h1_Ka
     a21=3*1j/conf['radius']*h1_ka
     a22=-3*1j/conf['radius']*(Ka*dh1_Ka+h1_Ka)
     A = [[a11,a12], 
          [a21,a22]]
     
-    B = [conf['vBC']*conf['intExt'],conf['vBC']*conf['intExt']] # for exterior problem v points in neg. normal direction
-    AB = np.linalg.solve(A,B)
-    A1 =np.ones((numAnPts,1),dtype=complex)*AB[0]
-    exp_beta_B1 =np.ones((numAnPts,1),dtype=complex)*AB[1]
+    b = [conf['vBC'],conf['vBC']] 
+    Ab = np.linalg.solve(A,b)
+    A1 =Ab[0] 
+    exp_beta_B1 =Ab[1]
   
     #calculation including losses (uses exp(jwt) convention)
     
     #Find pressure potential (6.9.2)
-    K_k = np.ones((numAnPts,1),dtype=complex)*conf['k']
-    kr=rtp1*conf['k']
-    h1_kr,dh1_kr =sph_hankel(kr)
-    phi=1j*3*A1*h1_kr*np.cos(rtp2)*np.exp(-1j*conf['k']*(radii-conf['radius']))
-    p=1j*conf['rho']*conf['c']*K_k*phi #(6.7.17)
-    p=p[[0],:]
+    kar=conf['radius']*conf['k_a'] #(numnodes,1)
+    h1_kr,dh1_kr =sph_hankel(kar) #(numnodes,1)
+    phi=1j*3*A1*h1_kr*np.cos(theta)#*np.exp(-1j*conf['k']*(radii-radii[0]))
+    p=1j*conf['rho']*conf['omega']*phi #(6.7.17)
+    
     #Find radial velocity (6.9.11) with n=1
-    Kr=rtp1*kv
-    Kr2 = np.ones((numAnPts,1),dtype=complex)*Ka
-    exp_h1_Kr,exp_dh1_Kr =exp_sph_hankel(Kr,Kr2)
-    v_r=1j*3*K_k*(A1*dh1_kr-2*exp_beta_B1/kr*exp_h1_Kr)*np.cos(rtp2)*radii[0]
-    #v_rA=1j*3*K_k*(A1*dh1_kr)/rtp2
-    #v_rV=1j*3*K_k*(-2*exp_beta_B1/kr*exp_h1_Kr)/rtp2
+    Kvr=conf['radius']*kv
+    exp_h1_Kr,exp_dh1_Kr =exp_sph_hankel(Kvr,Ka)
+    #v_n=-6*1j*conf['k_a']*(A1*dh1_kr*exp_beta_B1/kar*exp_h1_Kr)*np.cos(theta)
+    #v_nA=1j*3*conf['k_a']*A1*dh1_kr*np.cos(theta)
+    v_nV=3*1j*conf['k_a']*-2*exp_beta_B1/kar*exp_h1_Kr*np.cos(theta)  
     
     #Find theta component of velocity (6.9.13) with n=1
-    #v_theta=1j*3/(rtp1*(A1*h1_kr-exp_beta_B1*(Kr*exp_dh1_Kr+exp_h1_Kr))*(-np.sin(rtp2)))
-    #v_thetaA=1j*3/(rtp1*(A1*h1_kr)*(np.sin(rtp2)))
-    #v_thetaV=1j*3/(rtp1*(-exp_beta_B1*(Kr*exp_dh1_Kr+exp_h1_Kr))*(np.sin(rtp2)))
+    #v_t=1j*3/(conf['radius']*(A1*h1_kr-exp_beta_B1*(Kvr*exp_dh1_Kr+exp_h1_Kr))*(-np.sin(theta)))
+    #v_tA=1j*3/(conf['radius']*(A1*h1_kr)*(np.sin(theta)))
+    v_tV=1j*3/conf['radius']*-exp_beta_B1*(Ka*exp_dh1_Kr + exp_h1_Kr)*np.sin(theta)
         
     #Change to exp(jwt) convention
     p = np.conj(p)
-    v_r = np.conj(v_r)
-    #v_theta=np.conj(v_theta)
-    #v_rA=np.conj(v_rA)
-    #v_thetaA=np.conj(v_thetaA)
-    #v_rV=np.conj(v_rV)
-        #v_thetaV=np.conj(v_thetaV)
+    #v_n = np.conj(v_n)
+    #v_t=np.conj(v_t)
+    #v_nA=np.conj(v_nA)
+    #v_tA=np.conj(v_tA)
+    v_nV=np.conj(v_nV)
+    v_tV=np.conj(v_tV)
      
 
-    return p, v_r#, v_rA, v_rV
+    return p.T, v_nV.T,v_tV.T
 
-def plotsurface(discMesh,p,conf):
+def plotsurface(discMesh,p,conf,p_fp_array,p_AN, v_nvAN,v_tvAN, FPcoord):
         
         nodes = discMesh['nodes']
         size = np.shape(nodes)[0]
-        
+
         # computation of theta with the help of cartesian coordinates
         theta = np.arccos(nodes[:,2]/conf['radius'])*180/np.pi
-        #print(theta)
+    
         # extract acoustic pressure and global viscous velocity
         p_a = p[0:size]
         v_x = p[size:size*2]
         v_y = p[size*2:size*3]
         v_z = p[size*3:size*4]
         
-        savemat('p_a.mat',{'p_a':p_a})
-        savemat('v_x.mat',{'v_x':v_x})
-        savemat('v_y.mat',{'v_y':v_y})
-        savemat('v_z.mat',{'v_z':v_z})
+        #savemat('p_a.mat',{'p_a':p_a})
+        #savemat('v_x.mat',{'v_x':v_x})
+        #savemat('v_y.mat',{'v_y':v_y})
+        #savemat('v_z.mat',{'v_z':v_z})
         
         # computation of the local viscous vectors
         N,T1,T2 = discMesh['nodalnvec'],discMesh['nodaltvec1'],discMesh['nodaltvec2']
@@ -411,21 +420,23 @@ def plotsurface(discMesh,p,conf):
         
         # plot of acoustic pressure
         pyplot.figure(0)
-        pyplot.plot(theta,np.abs(p_a),'ro')
+        pyplot.plot(theta,np.abs(p_a),'ro',theta,np.abs(p_AN),'go')
         pyplot.xlabel('Angle, deg.')
         pyplot.ylabel('Acoustic pressure, Pa')
-        
+        pyplot.legend(['BEM','Analytical'])
+               
         # plot of tangential viscous velocity
         pyplot.figure(1)
-        pyplot.plot(theta,np.abs(vect_s),'ro')
+        pyplot.plot(theta,np.abs(vect_s),'ro',theta,np.abs(v_tvAN),'go')
         pyplot.xlabel('Angle, deg.')
         pyplot.ylabel('Tangential viscous velocity, m/s')
+        pyplot.legend(['BEM','Analytical'])
     
         # plot of normal viscous velocity
         pyplot.figure(2)
-        pyplot.plot(theta,np.abs(vecn[:]),'ro')
+        pyplot.plot(theta,np.abs(vecn[:]),'ro',theta,np.abs(v_nvAN),'go')
         pyplot.xlabel('Angle, deg.')
         pyplot.ylabel('Normal viscous velocity, m/s')
+        pyplot.legend(['BEM','Analytical'])
         
         return
-    

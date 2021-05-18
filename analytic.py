@@ -104,7 +104,7 @@ def pulsatingSphereRadiation(conf,theta,radii,numAnPts,nMax):
     
     p_analytic = np.zeros((numAnPts,1),dtype=complex)
     R = radii[0]    
-    p = R**2/radii*(-1j)*conf['rho']*conf['omega']/(1-1j*conf['k']*R)*np.exp(1j*conf['k']*(radii-R))
+    p = R**2/radii*(-1j)*conf['rho']*conf['omega']/(1-1j*conf['k_a']*R)*np.exp(1j*conf['k_a']*(radii-R))
     p_analytic [:,0] = -conf['vBC']*p # for exterior problem v points in neg. normal direction
     
     return p_analytic

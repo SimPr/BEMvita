@@ -42,7 +42,7 @@ def BEM3D():
     from auxiliaryFunctions import shiftIntoSameOrigin, createCartesianFieldPointGrid, createCartesianFieldPointLine, getTaggedBoundaryIndices, getCartesianBoundaryIndices, getUnique1DIndices
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
-    from lossy import addConfig,DTmatrix,lossyassembly
+    from lossy import addConfig,DTmatrix,lossyassembly,plotsurface
     if evaluateAnalytic: from analytic import planeWave1Dduct
     if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, contMeshPlotDuct, discMeshPlotDuct, linePlotDuct, contourPlotDuct, gridPlotFPDuct, contour2DPlotFPDuct,contour3DPlotFPDuct, coordPlotFP, valuePlotFP, triSurf3DPlotFP
     if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
@@ -131,13 +131,14 @@ def BEM3D():
             
            # save results
             nodes = discMesh['nodes']
-            size = np.shape(nodes)[0]
+            size = np.shape(nodes)[0] 
+            
             p_1 = p[0:size]
             p_array[:,f] = p_1.flatten()
             v_vx = p[size:size*2]
             v_vy = p[size*2:size*3]
             v_vz = p[size*3:size*4]
-            print(p_1)
+            plotsurface(discMesh,p,conf)
             
             print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz successful!") 
         
