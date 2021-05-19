@@ -31,11 +31,12 @@ def calcnormvec(shapeFuncDeriv,elCoord,intExt):
     tVec1 = J[:,0,:] # tangential vectors
     tVec2 = J[:,1,:]
    
-    nVec = np.cross(tVec1,tVec2) # normal vector
-    Jdet = np.linalg.norm(nVec,axis=1) # jacobian determinante
-    nVec_unit = nVec/Jdet[:,None]*intExt # unit normal vector
+    #nVec = np.cross(tVec1,tVec2) # normal vector
+    #Jdet = np.linalg.norm(nVec,axis=1) # jacobian determinante
+    #nVec_unit = nVec/Jdet[:,None]*intExt # unit normal vector
     tVec1_unit = tVec1/np.linalg.norm(tVec1,axis=1)[:,None] # unit normal vector
     tVec2_unit = tVec2/np.linalg.norm(tVec2,axis=1)[:,None] # unit normal vector
+    nVec_unit = np.cross(tVec1_unit,tVec2_unit)*intExt
     #savemat('nVec.mat',{'nVec':nVec_unit})  
    
     return nVec_unit,tVec1_unit,tVec2_unit
@@ -61,7 +62,7 @@ def addConfig(conf):
     omega = conf['omega']
     c = 343.
     rho = 1.204
-    k = conf['k']
+    k = omega/c
     
     beta = rho*r #the increase in pressure per unit increase in temperature at constant density
 
@@ -236,11 +237,7 @@ def lossyassembly(conf,discMesh,contMesh,veloIdx,admIdx):
     #Normal, tangential1 tangential2 vector 
     N,T1,T2 = discMesh['nodalnvec'],discMesh['nodaltvec1'],discMesh['nodaltvec2']  
     #DT Matrix 
-    DT1, DT2 = DTmatrix(conf,discMesh,contMesh)
-    savemat('DT1.mat',{'DT1':DT1})
-    savemat('DT2.mat',{'DT2':DT2})
-    #savemat('DT1.mat',{'DT1':DT1})  
-    #savemat('DT2.mat',{'DT2':DT2})  
+    DT1, DT2 = DTmatrix(conf,discMesh,contMesh)  
     
     ## initialize Nueman boundary condition 
     #admittance Y =0
@@ -338,9 +335,10 @@ def SphereFirstOrder(conf,numnodes,theta):
     ##Follow Matlab
     
     rho = 1.204
+    c = 343.
     
     #calculation including losses (uses exp(-jwt) convention)
-    kv=(conf['k_v'].real)+1j*abs((conf['k_v'].imag))
+    kv=conf['k_v']
     Ka=kv*conf['radius']
     ka=conf['k_a']*conf['radius'] #wave number times radius
     
@@ -367,7 +365,7 @@ def SphereFirstOrder(conf,numnodes,theta):
     kar=conf['radius']*conf['k_a'] #(numnodes,1)
     h1_kr,dh1_kr =sph_hankel(kar) #(numnodes,1)
     phi=1j*3*A1*h1_kr*np.cos(theta)#*np.exp(-1j*conf['k']*(radii-radii[0]))
-    p=1j*rho*conf['omega']*phi #(6.7.17)
+    p=1j*rho*c*conf['k_a']*phi #(6.7.17)
     
     #Find radial velocity (6.9.11) with n=1
     Kvr=conf['radius']*kv
@@ -380,45 +378,16 @@ def SphereFirstOrder(conf,numnodes,theta):
     #v_t=1j*3/(conf['radius']*(A1*h1_kr-exp_beta_B1*(Kvr*exp_dh1_Kr+exp_h1_Kr))*(-np.sin(theta)))
     #v_tA=1j*3/(conf['radius']*(A1*h1_kr)*(np.sin(theta)))
     v_tV=1j*3/conf['radius']*-exp_beta_B1*(Ka*exp_dh1_Kr + exp_h1_Kr)*np.sin(theta)
-        
-    #Change to exp(jwt) convention
-    p = np.conj(p)
-    #v_n = np.conj(v_n)
-    #v_t=np.conj(v_t)
-    #v_nA=np.conj(v_nA)
-    #v_tA=np.conj(v_tA)
-    v_nV=np.conj(v_nV)
-    v_tV=np.conj(v_tV)
-     
+            
+    return p,v_nV,v_tV
 
-    return p.T, v_nV.T,v_tV.T
-
-def plotsurface(discMesh,p,conf,p_fp_array,p_AN, v_nvAN,v_tvAN, FPcoord):
+def plotsurface(discMesh,p_a,conf,p_fp_array,p_AN,v_nvAN,v_tvAN,vecn,vect_s):
         
         nodes = discMesh['nodes']
-        size = np.shape(nodes)[0]
 
         # computation of theta with the help of cartesian coordinates
         theta = np.arccos(nodes[:,2]/conf['radius'])*180/np.pi
-    
         # extract acoustic pressure and global viscous velocity
-        p_a = p[0:size]
-        v_x = p[size:size*2]
-        v_y = p[size*2:size*3]
-        v_z = p[size*3:size*4]
-        
-        #savemat('p_a.mat',{'p_a':p_a})
-        #savemat('v_x.mat',{'v_x':v_x})
-        #savemat('v_y.mat',{'v_y':v_y})
-        #savemat('v_z.mat',{'v_z':v_z})
-        
-        # computation of the local viscous vectors
-        N,T1,T2 = discMesh['nodalnvec'],discMesh['nodaltvec1'],discMesh['nodaltvec2']
-    
-        vecn = N[:,[0]]*v_x + N[:,[1]]*v_y + N[:,[2]]*v_z
-        vect1= T1[:,[0]]*v_x + T1[:,[1]]*v_y + T1[:,[2]]*v_z
-        vect2= T2[:,[0]]*v_x + T2[:,[1]]*v_y + T2[:,[2]]*v_z
-        vect_s = np.sqrt(np.abs(vect1)**2 + np.abs(vect2)**2)
         
         # plot of acoustic pressure
         pyplot.figure(0)
@@ -441,4 +410,40 @@ def plotsurface(discMesh,p,conf,p_fp_array,p_AN, v_nvAN,v_tvAN, FPcoord):
         pyplot.ylabel('Normal viscous velocity, m/s')
         pyplot.legend(['BEM','Analytical'])
         
-        return
+        return 
+
+def Errorsphere(discMesh,p,p_AN,v_nvAN,v_tvAN):
+        
+        nodes = discMesh['nodes']
+        size = np.shape(nodes)[0]
+        # extract acoustic pressure and global viscous velocity
+        p_a = p[0:size]
+        p_a = p_a.flatten()
+        v_x = p[size:size*2]
+        v_y = p[size*2:size*3]
+        v_z = p[size*3:size*4]
+        
+        
+        # computation of the local viscous vectors
+        N,T1,T2 = discMesh['nodalnvec'],discMesh['nodaltvec1'],discMesh['nodaltvec2']
+    
+        vecn = N[:,[0]]*v_x + N[:,[1]]*v_y + N[:,[2]]*v_z
+        vecn = vecn.flatten()
+        vect1= T1[:,[0]]*v_x + T1[:,[1]]*v_y + T1[:,[2]]*v_z
+        vect2= T2[:,[0]]*v_x + T2[:,[1]]*v_y + T2[:,[2]]*v_z
+        vect_s = np.sqrt(np.abs(vect1)**2 + np.abs(vect2)**2)
+        vect_s = vect_s.flatten()
+        
+        v_nvAN = np.abs(v_nvAN)
+        v_tvAN = np.abs(v_tvAN)
+        
+        #Error determination
+        err_pa =np.mean((np.abs(p_AN-p_a))/np.max(np.abs(p_AN)))
+        err_vn =np.mean((np.abs(v_nvAN-vecn))/np.max(np.abs(v_nvAN)))
+        err_vt =np.mean((np.abs(v_tvAN-vect_s))/np.max(np.abs(v_tvAN)))
+        
+        print("Acoustic pressure error: "+ str(err_pa))
+        print("Normal viscous velocity error: "+ str(err_vn))
+        print("Tangential viscous velocity error: "+ str(err_vt))
+    
+        return vecn,vect_s

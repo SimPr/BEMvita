@@ -42,7 +42,7 @@ def BEM3D():
     from auxiliaryFunctions import shiftIntoSameOrigin, createSphericalFieldPoints, getTaggedBoundaryIndices, getCartesianBoundaryIndices, samplePolarCoords
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
-    from lossy import addConfig,DTmatrix,lossyassembly,plotsurface,SphereFirstOrder
+    from lossy import addConfig,DTmatrix,lossyassembly,plotsurface,SphereFirstOrder,Errorsphere
     if evaluateAnalytic: from analytic import pulsatingSphereRadiation, pulsatingSphereSurf_abs
     if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, coordPlotFP, valuePlotFP, triSurf3DPlotFP
     if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
@@ -131,11 +131,8 @@ def BEM3D():
             
             p_1 = p[0:size]
             p_array[:,f] = p_1.flatten()
-            v_vx = p[size:size*2]
-            v_vy = p[size*2:size*3]
-            v_vz = p[size*3:size*4]
             
-            p_AN,v_rV, v_thetaV = SphereFirstOrder(conf,discMesh['numNodes'],np.arccos(nodes[:,2]/conf['radius']))
+            p_AN,v_nvAN, v_tvAN = SphereFirstOrder(conf,discMesh['numNodes'],np.arccos(nodes[:,2]/conf['radius']))
             print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz successful!") 
         # checks
         #rowSum_H = np.sum(H,axis=1) # should be nearly 0 for f=0Hz
@@ -217,10 +214,10 @@ def BEM3D():
             freqDependConfig(conf,f)
             
             # calculate analytic acoustic sound pressure
-            #p_analytic = pulsatingSphereRadiation(conf,theta,radii,numAnPts,4)
+            p_analytic = pulsatingSphereRadiation(conf,theta,radii,numAnPts,4)
             #p_analytic = pulsatingSphereSurf_abs(conf)
-            p_analytic,_,_= SphereFirstOrder(conf,numAnPts,np.arccos(conf['radius']/radii))
-            p_analytic = p_analytic*np.exp(-1j*conf['k']*(radii-radii[0]))
+            #p_analytic,_,_= SphereFirstOrder(conf,numAnPts,np.arccos(conf['radius']/radii))
+            #p_analytic = p_analytic*np.exp(-1j*conf['k']*(radii-radii[0]))
             # save results
             try: p_analytic_array[:,f] = p_analytic[:,0]
             except IndexError: p_analytic_array[:,f] = p_analytic
@@ -234,13 +231,16 @@ def BEM3D():
     if evaluateError:
         
         eps, epsRel = discreteErrorNorm(p_analytic_array,p_fp_array,conf['errorNorm']) # compare fieldpoint and analytic solution (e.g. sphere radiation on line)
-        #eps, epsRel = discreteErrorNorm(p_array[:,f],p_AN,conf['errorNorm'])
+        #eps2, epsRel2 = discreteErrorNorm(p_array[:,f],p_AN,conf['errorNorm'])
         #eps, epsRel = discreteErrorNorm(p_analytic_array,p_array[evalIdx,:],conf['errorNorm']) # compare boundary and analytic solution (e.g. unique coords on duct side)
         #eps, epsRel = discreteErrorNorm(p_analytic_array,np.mean(np.absolute(p_array), axis=0)[None,:],conf['errorNorm']) # compare mean value of boundary solution to analytical solution (e.g. surface pressure on sphere)
         
         print("Absolute and relative L2 error: "+ str(eps)+", "+str(epsRel)) 
+         
         
-        if plotError: errorFreqPlot(conf['freqList'],eps,epsRel)   
+        if plotError: 
+            errorFreqPlot(conf['freqList'],eps,epsRel)  
+            vecn,vect_s = Errorsphere(discMesh,p,p_AN,v_nvAN,v_tvAN)
         
 ##### POSTPROCESSING: PLOTTING ################################################
     
@@ -260,7 +260,7 @@ def BEM3D():
         valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'])
         #triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,conf['constCoord'],-45)
         #singleValueFreqPlot(conf['freqList'][:,None],np.mean(np.absolute(p_array), axis=0)[:,None],p_analytic_array.T)
-        plotsurface(discMesh,p,conf,p_fp_array,p_AN, v_rV, v_thetaV, FPcoord)
+        plotsurface(discMesh,p_1,conf,p_fp_array,p_AN, v_nvAN, v_tvAN,vecn,vect_s)
 ##### POSTPROCESSING: EXPORT ##################################################
     
     wd_dict = {"G": G, "H": H, "Y": Y, "vs": vs, "conf": conf,"p": p_array,"p_analytic":p_analytic_array,"p_fp":p_fp_array,"eps":eps,"epsRel":epsRel}
