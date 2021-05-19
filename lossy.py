@@ -337,6 +337,8 @@ def SphereFirstOrder(conf,numnodes,theta):
     ##Peter Møller Juhl & Vicente Cutanda Henriquez 03-2012
     ##Follow Matlab
     
+    rho = 1.204
+    
     #calculation including losses (uses exp(-jwt) convention)
     kv=(conf['k_v'].real)+1j*abs((conf['k_v'].imag))
     Ka=kv*conf['radius']
@@ -365,7 +367,7 @@ def SphereFirstOrder(conf,numnodes,theta):
     kar=conf['radius']*conf['k_a'] #(numnodes,1)
     h1_kr,dh1_kr =sph_hankel(kar) #(numnodes,1)
     phi=1j*3*A1*h1_kr*np.cos(theta)#*np.exp(-1j*conf['k']*(radii-radii[0]))
-    p=1j*conf['rho']*conf['omega']*phi #(6.7.17)
+    p=1j*rho*conf['omega']*phi #(6.7.17)
     
     #Find radial velocity (6.9.11) with n=1
     Kvr=conf['radius']*kv
