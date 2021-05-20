@@ -631,12 +631,12 @@ def singularIntegrationLossy(contMesh,conf,cpCoord,el,DOF,isSingular,singGP_dict
     etaGP,weightGP,numGP_2D = singGP_dict.values() # get 2D local coordinates, weights and total number of gaussian points for fix singNumGP 
     
     # initialize
-    g_el_a = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
-    h_el_a = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
-    g_el_h = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
-    h_el_h = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
-    g_el_v = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
-    h_el_v = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
+    g_el_a = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=np.complex64)
+    h_el_a = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=np.complex64)
+    g_el_h = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=np.complex64)
+    h_el_h = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=np.complex64)
+    g_el_v = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=np.complex64)
+    h_el_v = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=np.complex64)
     c_el = np.zeros((numGP_2D,),dtype=float)
     numTri = 4 # number triangles on (quadrilaterial) element
 
@@ -800,13 +800,13 @@ def matrixAssemblyLossy(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,
     
     ## INITIALIZE ##
     print("Start assembly G, H matrices ...") 
-    G_a = np.memmap('./matrices/G_a.mymemmap', dtype='complex', mode='w+', shape=(numCollocFieldPoints,discMesh['numNodes'])) # single layer potential for acoustic part
-    H_a = np.memmap('./matrices/H_a.mymemmap', dtype='complex', mode='w+', shape=(numCollocFieldPoints,discMesh['numNodes'])) # double layer potential for acoustic part
+    G_a = np.memmap('./matrices/G_a.mymemmap', dtype='complex64', mode='w+', shape=(numCollocFieldPoints,discMesh['numNodes'])) # single layer potential for acoustic part
+    H_a = np.memmap('./matrices/H_a.mymemmap', dtype='complex64', mode='w+', shape=(numCollocFieldPoints,discMesh['numNodes'])) # double layer potential for acoustic part
     G_h = dok_matrix((numCollocFieldPoints,discMesh['numNodes']), dtype=np.complex64) # single layer potential for thermal part
     H_h = dok_matrix((numCollocFieldPoints,discMesh['numNodes']), dtype=np.complex64) # double layer potential for thermal part
     G_v = dok_matrix((numCollocFieldPoints,discMesh['numNodes']), dtype=np.complex64) # single layer potential for viscous part
     H_v = dok_matrix((numCollocFieldPoints,discMesh['numNodes']), dtype=np.complex64) # double layer potential for viscous part
-    c0 = np.zeros((1,numCollocFieldPoints),dtype=float) # integral free term (one for every cp)
+    c0 = np.zeros((1,numCollocFieldPoints),dtype=np.float32) # integral free term (one for every cp)
     countSing = 0 # counter to check total number of regular/singular integrations
     countReg = 0
 
@@ -825,9 +825,10 @@ def matrixAssemblyLossy(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,
                 isSingular,DOF,counter = singularityCheck(discMesh['elements'][el,:],pte,counter) # for field point analysis only regular integration 
                 if counter == discMesh['numNodPerEl']:
                     singularityFound = True # Number of singularity per element = number of nodes per element
+                    del counter
             else:
                 isSingular = False
-                    
+             
             # ... choose then the relevant integration technique (tbd: near singularity treatment)
             if isSingular:
                 # singular integration via polar coordinate transformation with fix GP number
@@ -837,7 +838,7 @@ def matrixAssemblyLossy(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,
             else:
                 # regular Gauss integration with adaptive GP number
                 g_el_a,h_el_a,g_el_h,h_el_h,g_el_v,h_el_v,c_el,D = regularIntegrationLossy(contMesh,conf,pCoord,el,isSingular,GP_dict,shapeInt_dict)
-                countReg += 1
+                #ountReg += 1
             
             # fill matrices with element vectors
             if (D<0.0004) or isSingular: # just fill the useful part of the lossy matrices
@@ -845,16 +846,23 @@ def matrixAssemblyLossy(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,
                 H_h[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = h_el_h
                 G_v[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = g_el_v
                 H_v[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = h_el_v
-                
+            
+            del g_el_h, h_el_h, g_el_v, h_el_v
+            
             # the acoustic matrices are always fully populated
             G_a[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = g_el_a
             H_a[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = h_el_a
-
+            
+            del g_el_a, h_el_a
+            
             c0[0,pte] += c_el # sum up integral free term for every cp over all elements (=1/0/0.5 inside domain/outside domain/on boundary)
             
+            del c_el
+            
         if conf['intExt'] == -1: c0[0,pte] += 1 # complementary for exterior problems
-        outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
-        print(outputMsgC0) # output message to check singularity
+        
+    outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
+    print(outputMsgC0) # output message to check singularity
     
     # convert into sparse.csc_matrix format for direct solvers (scipy.sparse.linalg.spsolve)
     G_h = sparse.csc_matrix(G_h)

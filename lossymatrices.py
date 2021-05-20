@@ -24,8 +24,8 @@ def DT1_DT2_matrices(conf,contMesh,discMesh):
     [out]   DT2_matrix         Global tangential matrix in t2 direction
     """
     # sparse matrices as DT1 and DT2 are not fully populated
-    DT1_matrix = dok_matrix((discMesh['numNodes'],discMesh['numNodes']), dtype=np.float64)
-    DT2_matrix = dok_matrix((discMesh['numNodes'],discMesh['numNodes']), dtype=np.float64)
+    DT1_matrix = dok_matrix((discMesh['numNodes'],discMesh['numNodes']), dtype=np.float32)
+    DT2_matrix = dok_matrix((discMesh['numNodes'],discMesh['numNodes']), dtype=np.float32)
     
     numPhysNodes = conf['numPhysNodes'] # Necessary because of get_dNdisc_tang that uses @njit
     
@@ -90,7 +90,7 @@ def corresponding_matrix(vec):
     [out]  D_vec        sparse diagonal matrix
     """
 
-    D_vec = dok_matrix(diags(vec,0))
+    D_vec = dok_matrix(diags(vec,0), dtype=np.float16)
     
     return D_vec
 

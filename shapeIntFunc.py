@@ -314,7 +314,7 @@ def get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,intFuncDeriv):
     [out]   J3D                3D Jacobian
     """
     
-    intFuncDeriv_glob = np.zeros((conf['numPhysNodes'],3,conf['numPhysNodes']),dtype=float)
+    intFuncDeriv_glob = np.zeros((conf['numPhysNodes'],3,conf['numPhysNodes']),dtype=np.float32)
        
     # jacobian matrices in 2D and 3D and inverse
     J = JacobianMatrix(shapeFuncDeriv,elCoord)
@@ -339,7 +339,7 @@ def get_dNdisc_tang(conf,intFuncDeriv_glob,J,numPhysNodes):
     [out]   intFuncDeriv_tang  Derivative of the interpolation functions wrt global coordinates
     """
     
-    intFuncDeriv_tang = np.zeros((numPhysNodes,2,numPhysNodes),dtype=float)
+    intFuncDeriv_tang = np.zeros((numPhysNodes,2,numPhysNodes),dtype=np.float32)
     
     nVec_unit, _ = calcNvecJdet(J,conf['intExt'])
     
@@ -443,7 +443,7 @@ def JacobianMatrix3D(J,numPhysNodes,intExt):
     [out]    J_3D             3D Jacobian matrix
     """
     
-    J_3D=np.zeros((numPhysNodes,3,3),np.float64)
+    J_3D=np.zeros((numPhysNodes,3,3),np.float32)
     
     tVec1 = J[:,0,:] # tangential vectors
     tVec2 = J[:,1,:]
