@@ -29,15 +29,13 @@ def calcnormvec(shapeFuncDeriv,elCoord,intExt):
     """
     J = np.matmul(shapeFuncDeriv,elCoord) # jacobian matrix
     tVec1 = J[:,0,:] # tangential vectors
-    tVec2 = J[:,1,:]
-   
-    #nVec = np.cross(tVec1,tVec2) # normal vector
-    #Jdet = np.linalg.norm(nVec,axis=1) # jacobian determinante
-    #nVec_unit = nVec/Jdet[:,None]*intExt # unit normal vector
+    tVec2_temp = J[:,1,:]
+    nVec = np.cross(tVec1,tVec2_temp) # normal vector
+    Jdet = np.linalg.norm(nVec,axis=1) # jacobian determinante
+    nVec_unit = nVec/Jdet[:,None]*intExt # unit normal vector
     tVec1_unit = tVec1/np.linalg.norm(tVec1,axis=1)[:,None] # unit normal vector
-    tVec2_unit = tVec2/np.linalg.norm(tVec2,axis=1)[:,None] # unit normal vector
-    nVec_unit = np.cross(tVec1_unit,tVec2_unit)*intExt
-    #savemat('nVec.mat',{'nVec':nVec_unit})  
+    tVec2 = np.cross(nVec_unit,tVec1_unit)
+    tVec2_unit = tVec2/np.linalg.norm(tVec2,axis=1)[:,None]
    
     return nVec_unit,tVec1_unit,tVec2_unit
 
@@ -169,8 +167,7 @@ def DTmatrix(conf,discMesh,contMesh):
     """
      
     #disc derivtaive of interpolation function 
-    eta = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'])
-    savemat('eta.mat',{'eta':eta})  
+    eta = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'])  
     dNDisc = dNiDisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],eta) 
     dNDdx = dNDisc[:,0,:]
     dNDdy = dNDisc[:,1,:]
@@ -194,7 +191,7 @@ def DTmatrix(conf,discMesh,contMesh):
         J = np.matmul(shapeFuncDeriv,elCoord)
         tvec1 = J[:,0,:] # tangential vectors
         tvec2 = J[:,1,:]
-        nvec = np.cross(tvec1,tvec2)*conf['intExt'] # normal vector
+        nvec = np.cross(tvec1,tvec2) # normal vector
         DiscIntFunc_g = np.zeros((conf['numPhysNodes'],3,conf['numPhysNodes']),dtype=float)
         for nnode in range(discMesh['numNodPerEl']):
             #Calculate the invert 3D Jacobian matrix > J3D_inv = 3x3 for each node of the element
@@ -272,7 +269,6 @@ def lossyassembly(conf,discMesh,contMesh,veloIdx,admIdx):
             
     #Row2 - null divergence 
     A2_1 = np.zeros((discMesh['numNodes'],discMesh['numNodes']),dtype=float) 
-    
     A2_2 = (N[:,[0]]*BAv)+(T1[:,[0]]*DT1)+(T2[:,[0]]*DT2)
     A2_3 = (N[:,[1]]*BAv)+(T1[:,[1]]*DT1)+(T2[:,[1]]*DT2)
     A2_4 = (N[:,[2]]*BAv)+(T1[:,[2]]*DT1)+(T2[:,[2]]*DT2)
@@ -368,17 +364,17 @@ def SphereFirstOrder(conf,numnodes,theta):
     p=1j*rho*c*conf['k_a']*phi #(6.7.17)
     
     #Find radial velocity (6.9.11) with n=1
-    Kvr=conf['radius']*kv
-    exp_h1_Kr,exp_dh1_Kr =exp_sph_hankel(Kvr,Ka)
+    exp_h1_Kr,exp_dh1_Kr =exp_sph_hankel(Ka,Ka)
     #v_n=-6*1j*conf['k_a']*(A1*dh1_kr*exp_beta_B1/kar*exp_h1_Kr)*np.cos(theta)
     #v_nA=1j*3*conf['k_a']*A1*dh1_kr*np.cos(theta)
-    v_nV=3*1j*conf['k_a']*-2*exp_beta_B1/kar*exp_h1_Kr*np.cos(theta)  
-    
+    v_nV=6*1j*conf['k_a']*exp_beta_B1/kar*exp_h1_Kr*np.cos(theta)  
+     
     #Find theta component of velocity (6.9.13) with n=1
     #v_t=1j*3/(conf['radius']*(A1*h1_kr-exp_beta_B1*(Kvr*exp_dh1_Kr+exp_h1_Kr))*(-np.sin(theta)))
     #v_tA=1j*3/(conf['radius']*(A1*h1_kr)*(np.sin(theta)))
-    v_tV=1j*3/conf['radius']*-exp_beta_B1*(Ka*exp_dh1_Kr + exp_h1_Kr)*np.sin(theta)
-            
+    v_tV=1j*-3/conf['radius']*exp_beta_B1*(Ka*exp_dh1_Kr + exp_h1_Kr)*np.sin(theta)
+    
+    
     return p,v_nV,v_tV
 
 def plotsurface(discMesh,p_a,conf,p_fp_array,p_AN,v_nvAN,v_tvAN,vecn,vect_s):
@@ -405,7 +401,7 @@ def plotsurface(discMesh,p_a,conf,p_fp_array,p_AN,v_nvAN,v_tvAN,vecn,vect_s):
     
         # plot of normal viscous velocity
         pyplot.figure(2)
-        pyplot.plot(theta,np.abs(vecn[:]),'ro',theta,np.abs(v_nvAN),'go')
+        pyplot.plot(theta,np.abs(vecn),'ro',theta,np.abs(v_nvAN),'go')
         pyplot.xlabel('Angle, deg.')
         pyplot.ylabel('Normal viscous velocity, m/s')
         pyplot.legend(['BEM','Analytical'])
@@ -434,13 +430,15 @@ def Errorsphere(discMesh,p,p_AN,v_nvAN,v_tvAN):
         vect_s = np.sqrt(np.abs(vect1)**2 + np.abs(vect2)**2)
         vect_s = vect_s.flatten()
         
-        v_nvAN = np.abs(v_nvAN)
         v_tvAN = np.abs(v_tvAN)
-        
+      
         #Error determination
         err_pa =np.mean((np.abs(p_AN-p_a))/np.max(np.abs(p_AN)))
         err_vn =np.mean((np.abs(v_nvAN-vecn))/np.max(np.abs(v_nvAN)))
         err_vt =np.mean((np.abs(v_tvAN-vect_s))/np.max(np.abs(v_tvAN)))
+        
+        #savemat('v_nvAN.mat',{'v_nvAN':v_nvAN}) 
+        #savemat('vecn.mat',{'vecn':vecn})  
         
         print("Acoustic pressure error: "+ str(err_pa))
         print("Normal viscous velocity error: "+ str(err_vn))
