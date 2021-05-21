@@ -119,7 +119,7 @@ def discMeshConversion(contMesh,conf):
     numElements = contMesh['numElements'] # number elements (doesn't change for disc mesh)
     numNodes = numNodPerEl*numElements # number discontinous nodes
     
-    nodes = np.zeros((numNodes, 3),dtype=np.float32) 
+    nodes = np.zeros((numNodes, 3),dtype=float) 
     nodeTags = np.zeros(numNodes, dtype=np.int32)
     elements = np.zeros((numElements, numNodPerEl),dtype=np.float32)
     nodalnvec = np.zeros((numNodes,3),dtype=np.float32)

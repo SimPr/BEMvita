@@ -24,15 +24,15 @@ def configSphere():
     
     # field point sampling / plotting
     radius = 1. # radius of sphere model
-    maxRadius, numRadialPts, numTangentialPts = 20*radius, 80, 1 # properties for spherical FP sampling  
-    constCoord = 2 # constant coordinate for 2D plots of 3D model: 0/1/2 for x/y/z
+    maxRadius, numRadialPts, numThetaPts, numPhiPts = 20*radius, 80, 1, 1 # properties for spherical FP sampling  
+    constCoord = 1 # constant coordinate for 2D plots of 3D model: 0/1/2 for x/y/z
     
     # analysis type
     intExt = -1 # 1/-1 for interior/exterior problem
     
     # integration properties
     elementShape =  'quadrilateral' # element type: triangular/quadrilateral
-    polynomialOrder = 2  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
+    polynomialOrder = 2 # order for pressure approximation: 0/1/2 for constant/linear/quadratic
     numPhysNodes = 9 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
     
     # frequencies 
@@ -58,7 +58,8 @@ def configSphere():
             'radius':radius,
             'maxRadius':maxRadius,
             'numRadialPts':numRadialPts,
-            'numTangentialPts':numTangentialPts,
+            'numThetaPts':numThetaPts,
+            'numPhiPts':numPhiPts,
             'constCoord':constCoord,
             'intExt':intExt,
             'elementShape':elementShape,
@@ -244,6 +245,10 @@ def freqDependConfig(conf,curFreq,Lossy):
         # phi_a and phi_h
         conf['phi_a'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_a']**2)
         conf['phi_h'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_h']**2)
+        
+        # viscous boundary layer
+        conf['delta_v'] = np.sqrt(2*conf['mu']/(conf['rho']*conf['omega']))
+
     else:
         # other parameters    
         conf['YBC'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance

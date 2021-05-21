@@ -6,7 +6,7 @@ Created on Tue Apr 14 17:03:20 2020
 @author: Simone Preuss <simone.preuss@tum.de>
 """
 import numpy as np
-from auxiliaryFunctions import samplePolarCoords,pointsSurfaceSphere, hankel_firstkind, hankel_firstkind_mod
+from auxiliaryFunctions import hankel_firstkind, hankel_firstkind_mod
 from scipy import special as sp
 
 def planeWave1Dduct(conf,evalx):
@@ -92,29 +92,56 @@ def pulsatingSphereScattering(conf,theta,radii,numAnPts,nMax,p0):
     
     return p_analytic
 
-def pulsatingSphereRadiation(conf,theta,radii,numAnPts,nMax):
+def pulsatingSphereRadiation(conf,radii,numAnPts,nMax,SphericalPoints):
     """
     Evaluates the analytical solution of the complex acoustic pressure radiated by
     a pulsating sphere.
     Taken from Wu2000 (adapted to neg. harmonic ansatz), ISBN: 978-1-85312-570-6
     
-    [in]   conf         Dictionary including all model configuration parameters
-    [in]   theta        Anglular coordinates of the evaluation point
-    [in]   radii        Radial coordinates of the evaluation point, representing the distances from the center of the sphere
-    [in]   numAnPts     Number of spacial positions for analytical evaluation
-    [in]   nMax         Maximum order for series expansion of hankel & bessel functions
+    [in]   conf             Dictionary including all model configuration parameters
+    [in]   radii            Radial coordinates of the evaluation point, representing the distances from the center of the sphere
+    [in]   numAnPts         Number of spacial positions for analytical evaluation
+    [in]   nMax             Maximum order for series expansion of hankel & bessel functions
+    [in]   SphericalPoints  Boolean in order to check if SphericalPoints is used (this requires a proper treatment)
     
-    [out]  p_analytic   Analytical solution of complex acoustic pressure
+    [out]  p_analytic       Analytical solution of complex acoustic pressure
     """
     
-    p_analytic = np.zeros((numAnPts,1),dtype=complex)
-    R = radii[0]    
-    p = R**2/radii*(-1j)*conf['rho']*conf['omega']/(1-1j*conf['k']*R)*np.exp(1j*conf['k']*(radii-R))
-    p_analytic [:,0] = -conf['vBC']*p # for exterior problem v points in neg. normal direction
+    # creation of the array p_analytic depending on the situation        
+    if SphericalPoints:
+        numRadiaPts = conf['numRadialPts']
+        
+        if conf['constCoord'] == 2: # if z is constant the LOSSY solution doesn't depend on phi so
+            numAnglePts = 1         # in order to match with the lossy solution, we need only 1 angular point (a little tricky)       
+        else:
+            numAnglePts = conf['numThetaPts']
+            
+        p_analytic = np.zeros((numRadiaPts,numAnglePts),dtype=complex)
+        
+    else:
+        p_analytic = np.zeros((numAnPts,1),dtype=complex)
     
+    # test if radii is an array or not
+    try: R = radii[0]
+    except TypeError: R = radii
+    
+    # compute the solution
+    p = R**2/radii*(-1j)*conf['rho']*conf['omega']/(1-1j*conf['k']*R)*np.exp(1j*conf['k']*(radii-R))
+    
+    # fill the array p_analytic depending on the chosen points    
+    if not SphericalPoints:
+        p_analytic [:,0] = -conf['vBC']*p  
+    else:
+        if conf['constCoord'] == 2:
+            for i in range(numAnglePts):
+                p_analytic[:,i] = -conf['vBC']*p # for exterior problem v points in neg. normal direction
+        else:
+            for i in range(numAnglePts):
+                p_analytic[:,i] = -conf['vBC']*p # for exterior problem v points in neg. normal direction
+          
     return p_analytic
 
-def oscillatingSphere(conf,discMesh,u0,theta,r,Surface,Lossy):
+def oscillatingSphere(conf,discMesh,u0,theta,r,Lossy):
     """
     Evaluates the analytical solution of the complex acoustic pressure, normal and
     tangential viscous velocity by an oscillating sphere.
@@ -126,10 +153,10 @@ def oscillatingSphere(conf,discMesh,u0,theta,r,Surface,Lossy):
     [in]   conf         Dictionary including all model configuration parameters
     [in]   discMesh     Dictionary containing the discontinuous mesh properties
     [in]   u0           Velocity of the oscillating sphere
-    [in]   Surface      Boolean parameter in order to plot or not the results on the surface
-    
-    [out]  theta        Inclinaison angle of the points used for the plotting (convention in PHYSICS of the spherical coordinates)
-    [out]  r            Distance from the center of the sphere of the points
+    [in]   theta        Inclinaison angle of the points used for the plotting (convention in PHYSICS of the spherical coordinates)
+    [in]   r            Distance of the points from the center of the sphere
+    [in]   Lossy        Boolean parameter to choose between lossy problem or not
+
     [out]  p_a          Complex acoustic pressure
     [out]  v_t          Complex tangential viscous velocity
     [out]  v_n          Complex normal viscous velocity
@@ -174,7 +201,7 @@ def oscillatingSphere(conf,discMesh,u0,theta,r,Surface,Lossy):
         # get values of Hankel functions at the previously computed nodes
         h1_kr, _ = hankel_firstkind(k*r)    
         # get the potential 
-        phi = 3*1j*A1*h1_kr*np.cos(theta*np.pi/180)    
+        phi = 3*1j*A1*h1_kr*np.cos(theta)    
         # get the acoustic pressure
         p_a = 1j*rho_0*omega*phi
         
@@ -182,9 +209,9 @@ def oscillatingSphere(conf,discMesh,u0,theta,r,Surface,Lossy):
         # get values of Hankel functions at the previously computed nodes
         h1_kvr_lin, dh1_kvr_lin = hankel_firstkind_mod(k_v*r,Ka)
         # get the normal velocity
-        v_n = -6*1j*k*B1_exp_Ka/(k*r)*h1_kvr_lin*np.cos(theta*np.pi/180)   
+        v_n = -6*1j*k*B1_exp_Ka/(k*r)*h1_kvr_lin*np.cos(theta)   
         # get the tangential viscous velocity
-        v_t = -1j*3/r*B1_exp_Ka*(k_v*r*dh1_kvr_lin +  h1_kvr_lin)*np.sin(theta*np.pi/180)
+        v_t = -1j*3/r*B1_exp_Ka*(k_v*r*dh1_kvr_lin +  h1_kvr_lin)*np.sin(theta)
         
     else:
         # coefficient needed for the determination of the acoustic pressure
@@ -194,7 +221,7 @@ def oscillatingSphere(conf,discMesh,u0,theta,r,Surface,Lossy):
         # get values of the second kind and first order Hankel function
         h2_kr = -np.exp(1j*k*r)/(k*r)*(1-1/(1j*k*r))
         # get the acoustic pressure
-        p_a = A1*h2_kr*np.cos(theta*180/np.pi)
+        p_a = A1*h2_kr*np.cos(theta)
         # viscous velocity doesn't exist in lossless case
         v_t,v_n = 0,0
         

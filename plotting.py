@@ -9,6 +9,7 @@ from auxiliaryFunctions import evaluateModelDimensions
 from lossymatrices import transGlobtoLoc
 import numpy as np
 from matplotlib import pyplot
+import matplotlib.lines as mlines
 from mpl_toolkits.mplot3d import Axes3D
 from matplotlib import cm
 import plotinpy as pnp
@@ -127,11 +128,6 @@ def plotResultsSurfaceLossy(conf,theta,fIdx,p_array,ph_array,vx_array,vy_array,v
     axB.legend(['BEM results','Analytical results'])
     pyplot.grid()
     pyplot.show() 
-    # pyplot.figure(0)
-    # pyplot.scatter(theta,np.abs(p_array[:,fIdx]))
-    # pyplot.xlabel('Angle, deg.')
-    # pyplot.ylabel('Acoustic pressure, Pa')
-    # pyplot.grid()
     
     # plot of thermal pressure
     figName = 'thermal pressure for ' + str(curFreq) + 'Hz on the surface'
@@ -446,45 +442,293 @@ def coordPlotFP(conf,FPcoord3D,constPlane):
     remainingIdx = np.where(np.array([0,1,2]) != constPlane)[0]
     FPcoord = np.concatenate(([FPcoord3D[remainingIdx[0],:]],[FPcoord3D[remainingIdx[1],:]]), axis=0).T
 
+    # parameter for the plotting
     constPos = (FPcoord3D[constPlane,:].min()+FPcoord3D[constPlane,:].max())/2
     coords = ['x','y','z']
     fs = 16
+    numPtsPerAngle = conf['numRadialPts']
     
-    # 2D FP coord
-    figA, (axA) = pyplot.subplots(nrows=1, figsize=(9, 9))
-    axA.plot(FPcoord[:,0],FPcoord[:,1],'rx')
-    axA.set_title('field point coordinates ('+coords[constPlane]+'='+str(constPos)+'m)',fontsize = fs)
-    axA.grid(which='major', axis='both')
-    axA.set_xlabel(coords[remainingIdx[0]]+' coordinate [m]',fontsize = fs)
-    axA.set_ylabel(coords[remainingIdx[1]]+' coordinate [m]',fontsize = fs)
-    pyplot.show()    
+    if conf['numThetaPts']>1 and (constPlane == 0 or constPlane == 1):        
+        for i in range(conf['numThetaPts']):
+            # 2D FP coord
+            figA, (axA) = pyplot.subplots(nrows=1, figsize=(9, 9))
+            axA.plot(FPcoord[i*numPtsPerAngle:(i+1)*numPtsPerAngle,0],FPcoord[i*numPtsPerAngle:(i+1)*numPtsPerAngle,1],'rx')
+            axA.set_title('field point coordinates ('+coords[constPlane]+'='+str(constPos)+'m)',fontsize = fs)
+            axA.grid(which='major', axis='both')
+            axA.set_xlabel(coords[remainingIdx[0]]+' coordinate [m]',fontsize = fs)
+            axA.set_ylabel(coords[remainingIdx[1]]+' coordinate [m]',fontsize = fs)
+            pyplot.show()    
+    
+    elif conf['numPhiPts']>1 and (constPlane == 2):        
+        for i in range(conf['numPhiPts']):
+            # 2D FP coord
+            figA, (axA) = pyplot.subplots(nrows=1, figsize=(9, 9))
+            axA.plot(FPcoord[i*numPtsPerAngle:(i+1)*numPtsPerAngle,0],FPcoord[i*numPtsPerAngle:(i+1)*numPtsPerAngle,1],'rx')
+            axA.set_title('field point coordinates ('+coords[constPlane]+'='+str(constPos)+'m)',fontsize = fs)
+            axA.grid(which='major', axis='both')
+            axA.set_xlabel(coords[remainingIdx[0]]+' coordinate [m]',fontsize = fs)
+            axA.set_ylabel(coords[remainingIdx[1]]+' coordinate [m]',fontsize = fs)
+            pyplot.show() 
+    else:
+        # 2D FP coord
+        figA, (axA) = pyplot.subplots(nrows=1, figsize=(9, 9))
+        axA.plot(FPcoord[:,0],FPcoord[:,1],'rx')
+        axA.set_title('field point coordinates ('+coords[constPlane]+'='+str(constPos)+'m)',fontsize = fs)
+        axA.grid(which='major', axis='both')
+        axA.set_xlabel(coords[remainingIdx[0]]+' coordinate [m]',fontsize = fs)
+        axA.set_ylabel(coords[remainingIdx[1]]+' coordinate [m]',fontsize = fs)
+        pyplot.show() 
+        
 
-def valuePlotFP(conf,FPcoord3D,fIdx,p_fp_array,p_analytic_array,constPlane):
+def valuePlotFP(conf,FPcoord3D,fIdx,p_fp_array,p_analytic_array,constPlane,SphericalPoints):
     """
     Plot calculated and anaytical real, imaginary and absolute acoustic pressure for one frequency.
     3rd constant direction (constPlane) will be determined.
     Only works if fieldpoints are alligned (e.g. along radial line).
     """
     
-    remainingIdx = np.where(np.array([0,1,2]) != constPlane)[0]
-    FPcoord = np.concatenate(([FPcoord3D[remainingIdx[0],:]],[FPcoord3D[remainingIdx[1],:]]), axis=0).T
-      
+    # parameters for the plotting
     coords = ['x','y','z']
     constPos = (FPcoord3D[constPlane,:].min()+FPcoord3D[constPlane,:].max())/2
     curFreq = conf['freqList'][fIdx]
     fs = 16
+    numPtsPerAngle = conf['numRadialPts'] 
+
+    if SphericalPoints: 
+        remainingIdx = np.where(np.array([0,1,2]) != constPlane)[0]
+        FPcoord = np.concatenate(([FPcoord3D[remainingIdx[0],:]],[FPcoord3D[remainingIdx[1],:]]), axis=0).T
+        # plotting according the selected constant coordinate
+        if conf['numThetaPts']>1 and (constPlane == 0 or constPlane == 1): # x or y is constant in this case
+            for i in range(conf['numThetaPts']):
+                # coordinates of the points
+                coord = (FPcoord[i*numPtsPerAngle:(i+1)*numPtsPerAngle,0]**2 + FPcoord[i*numPtsPerAngle:(i+1)*numPtsPerAngle,1]**2)**(1/2)
+                
+                # 2D FP values
+                figName = 'acoustic pressure for ' + str(curFreq) + 'Hz at fieldpoints ('+coords[constPlane]+'='+str(constPos)+'m) \n for the '+str(i+1)+'-th theta direction'
+                figB, (axB) = pyplot.subplots(nrows=1, figsize=(9, 9))
+                axB.plot(coord,p_fp_array[i*numPtsPerAngle:(i+1)*numPtsPerAngle,fIdx].real,'r',coord,p_fp_array[i*numPtsPerAngle:(i+1)*numPtsPerAngle,fIdx].imag,'b',coord,np.abs(p_fp_array[i*numPtsPerAngle:(i+1)*numPtsPerAngle,fIdx]),'g')
+                if np.all(p_analytic_array): axB.plot(coord,p_analytic_array[i*numPtsPerAngle:(i+1)*numPtsPerAngle,fIdx].real,'ro',coord,p_analytic_array[i*numPtsPerAngle:(i+1)*numPtsPerAngle,fIdx].imag,'bo',coord,np.abs(p_analytic_array[i*numPtsPerAngle:(i+1)*numPtsPerAngle,fIdx]),'go')    
+               
+                # legend of the axes
+                axB.set_title(figName,fontsize = fs)
+                axB.set_xlabel('Distance from the centre of the sphere [m]',fontsize = fs)
+                axB.set_ylabel('Acoustic pressure [Pa]',fontsize = fs)
+                
+                # legend of the markers + real/imag/abs part
+                leg1 = axB.legend(['real','imag','abs'], loc = 'upper right')
+                analytical_sol = mlines.Line2D([], [], color = None , marker='o', linestyle='None',
+                                          markersize=None, label='Analytical solution')
+                BEM_sol = mlines.Line2D([], [], color= None, marker='_', linestyle='None',
+                                          markersize=None, label='BEM solution')            
+                axB.legend(handles=[analytical_sol, BEM_sol], loc = 'lower right')
+                axB.add_artist(leg1) # to consider the first legend too
+                pyplot.show() 
     
-    # 2D FP values
-    figName = 'acoustic pressure for ' + str(curFreq) + 'Hz at fieldpoints ('+coords[constPlane]+'='+str(constPos)+'m)'
-    figB, (axB) = pyplot.subplots(nrows=1, figsize=(9, 9))
-    axB.plot(FPcoord[:,0],p_fp_array[:,fIdx].real,'r',FPcoord[:,0],p_fp_array[:,fIdx].imag,'b',FPcoord[:,0],np.abs(p_fp_array[:,fIdx]),'g')
-    if np.all(p_analytic_array): axB.plot(FPcoord[:,0],p_analytic_array[:,fIdx].real,'ro',FPcoord[:,0],p_analytic_array[:,fIdx].imag,'bo',FPcoord[:,0],np.abs(p_analytic_array[:,fIdx]),'go')    
-    axB.set_title(figName,fontsize = fs)
-    axB.set_xlabel('x coordinate [m]',fontsize = fs)
-    axB.set_ylabel('acoustic pressure [Pa]',fontsize = fs)
-    axB.legend(['real','imag','abs'])
-    pyplot.show() 
- 
+                        
+        elif conf['numPhiPts']>1 and (constPlane == 2): # z is constant 
+            for i in range(conf['numPhiPts']):
+                # coordinates of the points
+                coord = (FPcoord[i*numPtsPerAngle:(i+1)*numPtsPerAngle,0]**2 + FPcoord[i*numPtsPerAngle:(i+1)*numPtsPerAngle,1]**2)**(1/2)
+                
+                # 2D FP values
+                figName = 'acoustic pressure for ' + str(curFreq) + 'Hz at fieldpoints ('+coords[constPlane]+'='+str(constPos)+'m) \n for the '+str(i+1)+'-th phi direction'
+                figB, (axB) = pyplot.subplots(nrows=1, figsize=(9, 9))
+                axB.plot(coord,p_fp_array[i*numPtsPerAngle:(i+1)*numPtsPerAngle,fIdx].real,'r',coord,p_fp_array[i*numPtsPerAngle:(i+1)*numPtsPerAngle,fIdx].imag,'b',coord,np.abs(p_fp_array[i*numPtsPerAngle:(i+1)*numPtsPerAngle,fIdx]),'g')
+                if np.all(p_analytic_array): axB.plot(coord,p_analytic_array[i*numPtsPerAngle:(i+1)*numPtsPerAngle,fIdx].real,'ro',coord,p_analytic_array[i*numPtsPerAngle:(i+1)*numPtsPerAngle,fIdx].imag,'bo',coord,np.abs(p_analytic_array[i*numPtsPerAngle:(i+1)*numPtsPerAngle,fIdx]),'go')    
+                
+                # legend of the axes
+                axB.set_title(figName,fontsize = fs)
+                axB.set_xlabel('Distance from the centre of the sphere [m]',fontsize = fs)
+                axB.set_ylabel('Acoustic pressure [Pa]',fontsize = fs)
+                
+                # legend of the markers + real/imag/abs part
+                leg1 = axB.legend(['real','imag','abs'], loc = 'upper right')
+                analytical_sol = mlines.Line2D([], [], color = None , marker='o', linestyle='None',
+                                          markersize=None, label='Analytical solution')
+                BEM_sol = mlines.Line2D([], [], color= None, marker='_', linestyle='None',
+                                          markersize=None, label='BEM solution')            
+                axB.legend(handles=[analytical_sol, BEM_sol], loc = 'lower right')
+                axB.add_artist(leg1) # to consider the first legend too
+                pyplot.show() 
+                
+        else: # in this case no difference between if x, y or z is chosen
+            # coordinates of the points
+            coord = (FPcoord[:,0]**2 + FPcoord[:,1]**2)**(1/2)
+            
+            # 2D FP values
+            figName = 'acoustic pressure for ' + str(curFreq) + 'Hz at fieldpoints ('+coords[constPlane]+'='+str(constPos)+'m)'
+            figB, (axB) = pyplot.subplots(nrows=1, figsize=(9, 9))
+            axB.plot(coord,p_fp_array[:,fIdx].real,'r',coord,p_fp_array[:,fIdx].imag,'b',coord,np.abs(p_fp_array[:,fIdx]),'g')
+            if np.all(p_analytic_array): axB.plot(coord,p_analytic_array[:,fIdx].real,'ro',coord,p_analytic_array[:,fIdx].imag,'bo',coord,np.abs(p_analytic_array[:,fIdx]),'go')    
+                
+            # legend of the axes
+            axB.set_title(figName,fontsize = fs)
+            axB.set_xlabel('Distance from the centre of the sphere [m]',fontsize = fs)
+            axB.set_ylabel('Acoustic pressure [Pa]',fontsize = fs)
+            
+            # legend of the markers + real/imag/abs part
+            leg1 = axB.legend(['real','imag','abs'], loc = 'upper right')
+            analytical_sol = mlines.Line2D([], [], color = None , marker='o', linestyle='None',
+                                      markersize=None, label='Analytical solution')
+            BEM_sol = mlines.Line2D([], [], color= None, marker='_', linestyle='None',
+                                      markersize=None, label='BEM solution')            
+            axB.legend(handles=[analytical_sol, BEM_sol], loc = 'lower right')
+            axB.add_artist(leg1) # to consider the first legend too
+            pyplot.show()
+    
+    else:
+        
+        FPcoord = np.concatenate(([FPcoord3D[0,:]],[FPcoord3D[1,:]],[FPcoord3D[2,:]]), axis=0).T
+        
+        # coordinates of the points
+        coord = (FPcoord[:,0]**2 + FPcoord[:,1]**2 + FPcoord[:,2]**2)**(1/2)
+        
+        # 2D FP values
+        figName = 'acoustic pressure for ' + str(curFreq) + 'Hz at fieldpoints'
+        figB, (axB) = pyplot.subplots(nrows=1, figsize=(9, 9))
+        axB.plot(coord,p_fp_array[:,fIdx].real,'r*',coord,p_fp_array[:,fIdx].imag,'b*',coord,np.abs(p_fp_array[:,fIdx]),'g*')
+        if np.all(p_analytic_array): axB.plot(coord,p_analytic_array[:,fIdx].real,'ro',coord,p_analytic_array[:,fIdx].imag,'bo',coord,np.abs(p_analytic_array[:,fIdx]),'go')    
+       
+        # legend of the axes
+        axB.set_title(figName,fontsize = fs)
+        axB.set_xlabel('Distance from the centre of the sphere [m]',fontsize = fs)
+        axB.set_ylabel('Acoustic pressure [Pa]',fontsize = fs)
+        
+        # legend of the markers + real/imag/abs part
+        leg1 = axB.legend(['real','imag','abs'], loc = 'upper right')
+        analytical_sol = mlines.Line2D([], [], color = None , marker='o', linestyle='None',
+                                  markersize=None, label='Analytical solution')
+        BEM_sol = mlines.Line2D([], [], color= None, marker='*', linestyle='None',
+                                  markersize=None, label='BEM solution')            
+        axB.legend(handles=[analytical_sol, BEM_sol], loc = 'lower right')
+        axB.add_artist(leg1) # to consider the first legend too
+        pyplot.show() 
+        
+def valuePlotFP_velocity(conf,FPcoord3D,fIdx,v_fp_array,v_analytic_array,constPlane,SphericalPoints):
+    """
+    Plot calculated and anaytical the absolute viscous velocity for one frequency.
+    3rd constant direction (constPlane) will be determined.
+    Only works if fieldpoints are alligned (e.g. along radial line).
+    """
+
+    # parameters for the plotting
+    coords = ['x','y','z']
+    constPos = (FPcoord3D[constPlane,:].min()+FPcoord3D[constPlane,:].max())/2
+    curFreq = conf['freqList'][fIdx]
+    fs = 16
+    numPtsPerAngle = conf['numRadialPts'] 
+
+    if SphericalPoints: 
+        remainingIdx = np.where(np.array([0,1,2]) != constPlane)[0]
+        FPcoord = np.concatenate(([FPcoord3D[remainingIdx[0],:]],[FPcoord3D[remainingIdx[1],:]]), axis=0).T
+        # plotting according the selected constant coordinate
+        if conf['numThetaPts']>1 and (constPlane == 0 or constPlane == 1): # x or y is constant in this case
+            for i in range(conf['numThetaPts']):
+                # coordinates of the points
+                coord = (FPcoord[i*numPtsPerAngle:(i+1)*numPtsPerAngle,0]**2 + FPcoord[i*numPtsPerAngle:(i+1)*numPtsPerAngle,1]**2)**(1/2)
+                
+                # 2D FP values
+                figName = 'Viscous velocity for ' + str(curFreq) + 'Hz at fieldpoints ('+coords[constPlane]+'='+str(constPos)+'m) \n for the '+str(i+1)+'-th phi direction'
+                figB, (axB) = pyplot.subplots(nrows=1, figsize=(9, 9))
+                axB.plot(coord,np.abs(v_fp_array[:,fIdx]),'g-*')
+                axB.plot(coord,np.abs(v_analytic_array[:,fIdx]),'go')                
+                
+                # legend of the axes
+                axB.set_title(figName,fontsize = fs)
+                axB.set_xlabel('Distance from the centre of the sphere [m]',fontsize = fs)
+                axB.set_ylabel('Magnitude [m/s]',fontsize = fs)
+                
+                # legend of the markers + real/imag/abs part
+                leg1 = axB.legend(['abs'], loc = 'upper right')
+                analytical_sol = mlines.Line2D([], [], color = None , marker='o', linestyle='None',
+                                          markersize=None, label='Analytical solution')
+                BEM_sol = mlines.Line2D([], [], color= None, marker='*', linestyle='None',
+                                          markersize=None, label='BEM solution')            
+                axB.legend(handles=[analytical_sol, BEM_sol], loc = 'lower right')
+                axB.add_artist(leg1) # to consider the first legend too
+                pyplot.show() 
+    
+                        
+        elif conf['numPhiPts']>1 and (constPlane == 2): # z is constant 
+            for i in range(conf['numPhiPts']):
+                # coordinates of the points
+                coord = (FPcoord[i*numPtsPerAngle:(i+1)*numPtsPerAngle,0]**2 + FPcoord[i*numPtsPerAngle:(i+1)*numPtsPerAngle,1]**2)**(1/2)
+                
+                # 2D FP values
+                figName = 'Viscous velocity for ' + str(curFreq) + 'Hz at fieldpoints ('+coords[constPlane]+'='+str(constPos)+'m) \n for the '+str(i+1)+'-th phi direction'
+                figB, (axB) = pyplot.subplots(nrows=1, figsize=(9, 9))
+                axB.plot(coord,np.abs(v_fp_array[:,fIdx]),'g-*')
+                axB.plot(coord,np.abs(v_analytic_array[:,fIdx]),'go')                
+                
+                # legend of the axes
+                axB.set_title(figName,fontsize = fs)
+                axB.set_xlabel('Distance from the centre of the sphere [m]',fontsize = fs)
+                axB.set_ylabel('Magnitude [m/s]',fontsize = fs)
+                
+                # legend of the markers + real/imag/abs part
+                leg1 = axB.legend(['abs'], loc = 'upper right')
+                analytical_sol = mlines.Line2D([], [], color = None , marker='o', linestyle='None',
+                                          markersize=None, label='Analytical solution')
+                BEM_sol = mlines.Line2D([], [], color= None, marker='*', linestyle='None',
+                                          markersize=None, label='BEM solution')            
+                axB.legend(handles=[analytical_sol, BEM_sol], loc = 'lower right')
+                axB.add_artist(leg1) # to consider the first legend too
+                pyplot.show() 
+                
+        else: # in this case no difference between if x, y or z is chosen
+            # coordinates of the points
+            coord = (FPcoord[:,0]**2 + FPcoord[:,1]**2)**(1/2)
+            
+            # 2D FP values
+            figName = 'Viscous velocity for ' + str(curFreq) + 'Hz at fieldpoints ('+coords[constPlane]+'='+str(constPos)+'m)'
+            figB, (axB) = pyplot.subplots(nrows=1, figsize=(9, 9))
+            axB.plot(coord,np.abs(v_fp_array[:,fIdx]),'g-*')
+            axB.plot(coord,np.abs(v_analytic_array[:,fIdx]),'go')    
+                
+            # legend of the axes
+            axB.set_title(figName,fontsize = fs)
+            axB.set_xlabel('Distance from the centre of the sphere [m]',fontsize = fs)
+            axB.set_ylabel('Magnitude [m/s]',fontsize = fs)
+            
+            # legend of the markers + real/imag/abs part
+            leg1 = axB.legend(['abs'], loc = 'upper right')
+            analytical_sol = mlines.Line2D([], [], color = None , marker='o', linestyle='None',
+                                      markersize=None, label='Analytical solution')
+            BEM_sol = mlines.Line2D([], [], color= None, marker='*', linestyle='None',
+                                      markersize=None, label='BEM solution')            
+            axB.legend(handles=[analytical_sol, BEM_sol], loc = 'lower right')
+            axB.add_artist(leg1) # to consider the first legend too
+            pyplot.show()
+    
+    else:
+        
+        FPcoord = np.concatenate(([FPcoord3D[0,:]],[FPcoord3D[1,:]],[FPcoord3D[2,:]]), axis=0).T
+        
+        # coordinates of the points
+        coord = (FPcoord[:,0]**2 + FPcoord[:,1]**2 + FPcoord[:,2]**2)**(1/2)
+        
+        # 2D FP values
+        figName = 'Viscous velocity for ' + str(curFreq) + 'Hz at fieldpoints'
+        figB, (axB) = pyplot.subplots(nrows=1, figsize=(9, 9))
+        axB.plot(coord,v_fp_array[:,fIdx].real,'r*',coord,v_fp_array[:,fIdx].imag,'b*',coord,np.abs(v_fp_array[:,fIdx]),'g*')
+        axB.plot(coord,v_analytic_array[:,fIdx].real,'ro',coord,v_analytic_array[:,fIdx].imag,'bo',coord,np.abs(v_analytic_array[:,fIdx]),'go')    
+       
+        # legend of the axes
+        axB.set_title(figName,fontsize = fs)
+        axB.set_xlabel('Distance from the centre of the sphere [m]',fontsize = fs)
+        axB.set_ylabel('Magnitude [m/s]',fontsize = fs)
+        
+        # legend of the markers + real/imag/abs part
+        leg1 = axB.legend(['real','imag','abs'], loc = 'upper right')
+        analytical_sol = mlines.Line2D([], [], color = None , marker='o', linestyle='None',
+                                  markersize=None, label='Analytical solution')
+        BEM_sol = mlines.Line2D([], [], color= None, marker='*', linestyle='None',
+                                  markersize=None, label='BEM solution')            
+        axB.legend(handles=[analytical_sol, BEM_sol], loc = 'lower right')
+        axB.add_artist(leg1) # to consider the first legend too
+        pyplot.show() 
+
+        
 
 def triSurf3DPlotFP(conf,FPcoord3D,fIdx,p_fp_array,constPlane,view):
     """

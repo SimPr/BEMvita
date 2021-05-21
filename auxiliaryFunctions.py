@@ -226,14 +226,26 @@ def pointsSurfaceSphere(conf,discMesh):
     r = np.sqrt(nodes[:,0]**2+nodes[:,1]**2+nodes[:,2]**2)
     
     # compute corresponding theta angle
-    theta = np.arccos(nodes[:,2]/r)*180/np.pi
+    theta = np.arccos(nodes[:,2]/r)
     
     # give the 'ideal' radius
     r = conf['radius']
     
     return theta,r
 
-def samplePolarCoords(conf,buffer):
+def transformationCartesianToSpherical(FPcoord):
+    # compute the radius of each surface node
+    r = np.sqrt(FPcoord[:,0]**2+FPcoord[:,1]**2+FPcoord[:,2]**2)
+    
+    # compute corresponding theta angle
+    theta = np.arccos(FPcoord[:,2]/r)
+    
+    # number of points
+    numPts = len(FPcoord)
+
+    return theta, r, numPts  
+
+def samplePolarCoords(conf,buffer,plotVelocity):
     """
     Generates a polar 2D grid of points to analytically/numerically analyze 
     the interior or exterior domain solution. The grid will be sampled according
@@ -241,36 +253,67 @@ def samplePolarCoords(conf,buffer):
     problems a maximum radius to span the field point domain must be given.
     If the number of tangential points is set to 1, the 2D grid collapses to a
     1D line of points.
+    Remark : the PHYSICS convention is used here. See : https://en.wikipedia.org/wiki/Spherical_coordinate_system
     Note: Only tested for sphere problem.
     
     [in]   conf         Dictionary including all model configuration parameters
     [in]   buffer       Minimum distance between model boundary and nearest fieldpoint
-    [in]   theta        Anglular coordinates of the evaluation points
-    [in]   radii        Radial coordinates of the evaluation points
-    [in]   numPts       Number of evaluation points
+    [in]   plotVelocity Boolean in order to choose if the (viscous) velocity has to be plotted
     
-    [out]  theta        Discretization of theta
-    [out]  radii        Discretization of the radius for a given angle theta
-    [out]  numPts       Number of points obtained after the generation 
+    [out]  phi          First angular coordinates of the evaluation points 
+    [out]  theta        Second angular coordinates of the evaluation points
+    [out]  radii        Radial coordinates of the evaluation points
+    [out]  numPts       Number of evaluation points
     """
-   
-    # calculate angle spacing
-    dtheta = 360./conf['numTangentialPts']		
-    theta = np.arange(0.,360.,dtheta)
-    theta = theta*np.pi/180.	
+    
+    # depending on the choosen constant coordinates, the angular discretization
+    # is not the same
+    if conf['constCoord'] == 0: # x is the constant coordinate
+        # calculate the corresponding angle which is constant
+        phi = 90*np.pi/180
+        
+        # calculate theta angle spacing
+        dtheta = 360./conf['numThetaPts']		
+        theta = np.arange(0.,360.,dtheta)
+        theta = theta*np.pi/180.
+        
+    elif conf['constCoord'] == 1: # y is the constant coordinate
+        # calculate the corresponding angle which is constant
+        phi = 0 
+
+        # calculate theta angle spacing
+        dtheta = 360./conf['numThetaPts']		
+        theta = np.arange(0.,360.,dtheta)
+        theta = theta*np.pi/180.
+    
+    else: # z is the constant coordinate
+        # calculate the corresponding angle which is constant
+        theta = 90*np.pi/180     
+
+        # calculate phi angle spacing
+        dphi = 360./conf['numPhiPts']		
+        phi = np.arange(0.,360.,dphi)
+        phi = phi*np.pi/180.	
     
     if conf['intExt'] == 1: # generate grid of FPs in interior domain
         dRadius = (conf['radius']-buffer)/conf['numRadialPts']
         radii = np.arange((conf['radius']-buffer),0.,-dRadius)
     else:
-        dRadius = (conf['maxRadius']-(conf['radius']+buffer))/conf['numRadialPts']
-        radii = np.arange(conf['radius']+buffer,conf['maxRadius'],dRadius)
-       
-    numPts = conf['numRadialPts']*conf['numTangentialPts']
+        if plotVelocity: # one has to be in the viscous boundary layer in order to see the effects
+            dRadius = (10*conf['delta_v']+conf['radius']-(conf['radius']+buffer))/conf['numRadialPts']
+            radii = np.arange(conf['radius']+buffer,conf['radius']+10*conf['delta_v'],dRadius)
+        else:
+            dRadius = (conf['maxRadius']-(conf['radius']+buffer))/conf['numRadialPts']
+            radii = np.arange(conf['radius']+buffer,conf['maxRadius'],dRadius)
+    
+    if conf['constCoord'] == 0 or conf['constCoord'] == 1:
+        numPts = conf['numRadialPts']*conf['numThetaPts']
+    else:
+        numPts = conf['numRadialPts']*conf['numPhiPts']
         
-    return theta,radii,numPts
+    return theta,phi,radii,numPts
 
-def createSphericalFieldPoints(conf,buffer):
+def createSphericalFieldPoints(conf,buffer,plotVelocity):
     """
     Generates a 2D grid of fieldpoints to analyze the interior or exterior domain solution. 
     While one coordinate will be set constant as the mid value between the minimum and maximum 
@@ -279,21 +322,30 @@ def createSphericalFieldPoints(conf,buffer):
     
     [in]   conf         Dictionary including all model configuration parameters
     [in]   buffer       Minimum distance between model boundary and nearest fieldpoint
+    [in]   plotVelocity Boolean in order to choose if the (viscous) velocity has to be plotted
     
     [out]  numFP        Number of fieldpoints in polar 2D grid
     [out]  FPcoord      3D real space coordinates of fieldpoints in polar 2D grid
     """
-    theta,radii,numFP = samplePolarCoords(conf,buffer)
+    
+    # get the evaluation points
+    theta,phi,radii,numFP = samplePolarCoords(conf,buffer,plotVelocity)
     	
     FPcoord = np.zeros((3,numFP),dtype=float)
     FPcoord[conf['constCoord'],:] = 0  
     remainingIdx = np.where(np.array([0,1,2]) != conf['constCoord'])[0]
     
-    # calculating coordinates of field points
-    for i in range(conf['numTangentialPts']):
-        FPcoord[remainingIdx[0],i*conf['numRadialPts']:(i+1)*conf['numRadialPts']] = radii*np.cos(theta[i])
-        FPcoord[remainingIdx[1],i*conf['numRadialPts']:(i+1)*conf['numRadialPts']] = radii*np.sin(theta[i])
-
+    if conf['constCoord'] == 0 or conf['constCoord'] == 1: # x or y is the constant coordinate        
+        # calculating coordinates of field points in the x-z or y-z plane
+        for i in range(conf['numThetaPts']):
+            FPcoord[remainingIdx[0],i*conf['numRadialPts']:(i+1)*conf['numRadialPts']] = radii*np.sin(theta[i])
+            FPcoord[remainingIdx[1],i*conf['numRadialPts']:(i+1)*conf['numRadialPts']] = radii*np.cos(theta[i])
+    else: # z is the constant coordinate
+        # calculating coordinates of field points in the x-y plane
+        for i in range(conf['numPhiPts']):
+            FPcoord[remainingIdx[0],i*conf['numRadialPts']:(i+1)*conf['numRadialPts']] = radii*np.cos(phi[i])
+            FPcoord[remainingIdx[1],i*conf['numRadialPts']:(i+1)*conf['numRadialPts']] = radii*np.sin(phi[i])
+        
     return numFP,FPcoord.T
 
 def shiftIntoSameOrigin(fpMesh,contMesh):
