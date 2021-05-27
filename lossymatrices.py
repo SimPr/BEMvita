@@ -10,6 +10,7 @@ import numpy as np
 from shapeIntFunc import get_dN, get_dNdisc, get_dNdisc_globCoord, get_dNdisc_tang
 from localCoordinates import evalDiscLocCoord
 from numba import njit
+from scipy import sparse
 from scipy.sparse import dok_matrix, diags
 
 def DT1_DT2_matrices(conf,contMesh,discMesh):
@@ -47,6 +48,9 @@ def DT1_DT2_matrices(conf,contMesh,discMesh):
         # store them in the DT1 and DT2 global matrices
         DT1_matrix[numPhysNodes*el:numPhysNodes*(el+1),numPhysNodes*el:numPhysNodes*(el+1)] = intFuncDeriv_tang[:,0,:]
         DT2_matrix[numPhysNodes*el:numPhysNodes*(el+1),numPhysNodes*el:numPhysNodes*(el+1)] = intFuncDeriv_tang[:,1,:]
+    
+    DT1_matrix = sparse.csr_matrix(DT1_matrix)
+    DT2_matrix = sparse.csr_matrix(DT2_matrix)
     
     return DT1_matrix,DT2_matrix
 
@@ -90,7 +94,7 @@ def corresponding_matrix(vec):
     [out]  D_vec        sparse diagonal matrix
     """
 
-    D_vec = dok_matrix(diags(vec,0), dtype=np.float16)
+    D_vec = sparse.csr_matrix(diags(vec,0))
     
     return D_vec
 

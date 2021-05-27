@@ -50,10 +50,10 @@ def readMesh(file,intExt):
     ## CENTERPOINTS AND NODAL NORMAL VECTORS ##
     
     # initalize tangential vectors, normal vectors and centerpoint matrices
-    elcenterpoint = np.zeros((numElements,3),dtype=np.float16)
-    elnodalnormals = np.zeros((numNodPerEl, 3, numElements),dtype=np.float16) # elementwise nodal normals
-    elnodalt1 = np.zeros((numNodPerEl, 3, numElements),dtype=np.float16) # elementwise nodal tangential vectors in etaX direction
-    elnodalt2 = np.zeros((numNodPerEl, 3, numElements),dtype=np.float16) # elementwise nodal tangential vectors in etaY direction
+    elcenterpoint = np.zeros((numElements,3),dtype=float)
+    elnodalnormals = np.zeros((numNodPerEl, 3, numElements),dtype=float) # elementwise nodal normals
+    elnodalt1 = np.zeros((numNodPerEl, 3, numElements),dtype=float) # elementwise nodal tangential vectors in etaX direction
+    elnodalt2 = np.zeros((numNodPerEl, 3, numElements),dtype=float) # elementwise nodal tangential vectors in etaY direction
     
     # parameter space coordinates
     etaCont = evalContLocCoord(elTypes[0])
@@ -121,10 +121,10 @@ def discMeshConversion(contMesh,conf):
     
     nodes = np.zeros((numNodes, 3),dtype=float) 
     nodeTags = np.zeros(numNodes, dtype=np.int32)
-    elements = np.zeros((numElements, numNodPerEl),dtype=np.float32)
-    nodalnvec = np.zeros((numNodes,3),dtype=np.float32)
-    nodalt1vec = np.zeros((numNodes,3),dtype=np.float32)
-    nodalt2vec = np.zeros((numNodes,3),dtype=np.float32)
+    elements = np.zeros((numElements, numNodPerEl),dtype=float)
+    nodalnvec = np.zeros((numNodes,3),dtype=float)
+    nodalt1vec = np.zeros((numNodes,3),dtype=float)
+    nodalt2vec = np.zeros((numNodes,3),dtype=float)
     
     shapeFunc = get_N(contMesh['elementType'], etaDisc) # linear lagrangian polynomial 
     shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)
