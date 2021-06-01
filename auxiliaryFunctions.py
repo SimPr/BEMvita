@@ -7,6 +7,8 @@ Created on Wed Apr 15 12:02:50 2020
 """
 import numpy as np
 
+##### ELEMENT TYPE  ###########################################################
+
 def getElementType(elementShape,numPhysNodes):
     """
     Determines the equivalent element type of the discontinous physical mesh (for use in 
@@ -28,6 +30,8 @@ def getElementType(elementShape,numPhysNodes):
     elif (elementShape,numPhysNodes) == ('triangular',6): equivElementType = 'triangle6'   
     
     return equivElementType
+
+##### INDICES FOR BOUNDARY CONDITIONS #########################################
 
 def evaluateModelDimensions(discCoord):
     """
@@ -120,6 +124,8 @@ def getUnique1DIndices (coordDir,evaluationSurf,discCoord):
     numPts = len(evalCoord)
 
     return evalCoord,evalIdx,numPts
+
+##### GRID/LINE FOR POST-PROCESSING ###########################################
 
 def createCartesianFieldPointGrid(conf,discCoord):
     """
@@ -219,6 +225,7 @@ def pointsSurfaceSphere(conf,discMesh):
     [out]  r            Distance of the points from the center (should be the same. The values depend on the geometrical discretization of the sphere) 
     
     """
+    
     # get the global coordinates of the surface nodes
     nodes = discMesh['nodes']
     
@@ -234,6 +241,17 @@ def pointsSurfaceSphere(conf,discMesh):
     return theta,r
 
 def transformationCartesianToSpherical(FPcoord):
+    """
+    Transform the points written in the global coordinate system into the 
+    spherical coordinate systems (r, theta, phi)
+    
+    [in]   FPcoord      Field point coordinates writen in the global coordinate system (x/y/z)
+    
+    [out]  theta        Angles of the surface points
+    [out]  r            Distance of the points from the center (should be the same. The values depend on the geometrical discretization of the sphere) 
+    [out]  numPts       Number of points
+    """
+    
     # compute the radius of each surface node
     r = np.sqrt(FPcoord[:,0]**2+FPcoord[:,1]**2+FPcoord[:,2]**2)
     
@@ -371,6 +389,8 @@ def shiftIntoSameOrigin(fpMesh,contMesh):
     
     return fpMesh
 
+##### HANKEL FUNCTIONS FOR ANALYTICAL SOLUTION WITH LOSSES ####################
+
 def hankel_firstkind(X):
     """
     Compute the value of the Hankel function of first kind and first order and
@@ -402,3 +422,21 @@ def hankel_firstkind_mod(X,Xn):
     dh1 = np.exp(1j*(X-Xn))/X*(-1j+2./X+2*1j/(X**2));
 
     return h1,dh1
+
+##### PRODUCT DENSE MATRIX WITH SPARSE MATRIX #################################
+
+def product_dense_sparse(A,S,D):
+    """
+    Perform the product between a sparse matrix S and a dense matrix D and write
+    the result into a given matrix A
+    
+    [in]   A             Matrix where to write the result
+    [in]   S             Sparse matrix
+    [in]   D             Dense matrix
+    """
+    
+    # perform row by row product 
+    for i in range(len(A)):
+        indices = S[i,:].nonzero() # indices of the row where the elements are non equal to 0
+        A[i,:] += (S[i,indices[1]].dot(D[indices[1],:]))[0] # choose only the relevant terms
+    
