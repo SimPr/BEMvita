@@ -8,6 +8,7 @@ Created on Fri Mar 26 15:18:25 2021
 from kernel import matrixAssembly
 from shapeIntFunc import get_dN
 from localCoordinates import evalDiscLocCoord
+from errorMeasures import discreteErrorNorm
 import numpy as np
 from matplotlib import pyplot
 from scipy.io import savemat
@@ -106,19 +107,33 @@ def dNiDisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
                              [lengthEqualizer/alphaFac2,0*lengthEqualizer,0*lengthEqualizer],
                              [0*lengthEqualizer,lengthEqualizer/alphaFac2,0*lengthEqualizer]]) # 3-node triangle
     elif elementType == "quadrilateral" and polynomialOrder == 1:
-        dNDisc = np.array([[(-1/(2*alphaFac1))*(1/2-etaY/(2*alphaFac1)),(-1/(2*alphaFac1))*(1/2-etaX/(2*alphaFac1)),0*lengthEqualizer],
-                          [(1/(2*alphaFac1))*(1/2-etaY/(2*alphaFac1)),(1/2+etaX/(2*alphaFac1))*(-1/(2*alphaFac1)),0*lengthEqualizer],
-                          [(1/(2*alphaFac1))*(1/2+etaY/(2*alphaFac1)),(1/2+etaX/(2*alphaFac1))*(1/(2*alphaFac1)),0*lengthEqualizer],
-                          [(-1/(2*alphaFac1))*(1/2+etaY/(2*alphaFac1)),(1/2-etaX/(2*alphaFac1))*(1/(2*alphaFac1)),0*lengthEqualizer]]) # 4-node quadrangle
+        dNDisc = np.array([[-1/(2*alphaFac1)*(1/2-etaY/(2*alphaFac1)),
+                           -1/(2*alphaFac1)*(1/2-etaX/(2*alphaFac1)), 0*lengthEqualizer],
+                          [1/(2*alphaFac1)*(1/2-etaY/(2*alphaFac1)),
+                           -1/(2*alphaFac1)*(1/2+etaX/(2*alphaFac1)), 0*lengthEqualizer],
+                          [1/(2*alphaFac1)*(1/2+etaY/(2*alphaFac1)),
+                           1/(2*alphaFac1)*(1/2+etaX/(2*alphaFac1)), 0*lengthEqualizer],
+                          [-1/(2*alphaFac1)*(1/2+etaY/(2*alphaFac1)),
+                           1/(2*alphaFac1)*(1/2-etaX/(2*alphaFac1)), 0*lengthEqualizer]]) 
     elif elementType == "triangular" and polynomialOrder == 2:
-        dNDisc = np.array([[-4*(1-etaX-etaY-alpha)/(alphaFac2*(alphaFac2-1)),
-                            -4*(1-etaX-etaY-alpha)/(alphaFac2*(alphaFac2-1)),
+        dNDisc  = np.array([[-4*(1-etaX-etaY-alpha)/alphaFac2**2 + 1/alphaFac2, 
+                            -4*(1-etaX-etaY-alpha)/alphaFac2**2 + 1/alphaFac2,
                             0*lengthEqualizer],
-                          [4*(etaX-alpha)/(alphaFac2*(alphaFac2-1)),0*lengthEqualizer,0*lengthEqualizer],
-                          [0*lengthEqualizer,4*(etaY-alpha)/(alphaFac2*(alphaFac2-1)),0*lengthEqualizer],
-                          [(-4*(etaX-alpha)/alphaFac2**2)*(4*(1-etaX-alpha-etaY/alphaFac2**2)),-4*(etaX-alpha/alphaFac2**2),0*lengthEqualizer],
-                          [4*(etaY-alpha)/alphaFac2**2,4*(etaX-alpha)/alphaFac2**2,0*lengthEqualizer],
-                          [-4*(etaY-alpha)/alphaFac2**2,(-4*(etaY-alpha)/alphaFac2**2)*(4*(1-etaX-alpha-etaY/alphaFac2**2)),0*lengthEqualizer]]) # 6-node second order triangle
+                          [(4/alphaFac2**2)*(etaX-alpha) - 1/alphaFac2,
+                           0*lengthEqualizer,
+                           0*lengthEqualizer],
+                          [0*lengthEqualizer,
+                           (4/alphaFac2**2)*(etaY-alpha) - 1/alphaFac2*lengthEqualizer,
+                           0*lengthEqualizer],
+                          [4/alphaFac2**2*(1-2*etaX-etaY),
+                           (-4/alphaFac2**2)*(etaX - alpha),
+                           0*lengthEqualizer],
+                          [(4/alphaFac2**2)*(etaY-alpha),
+                           (4/alphaFac2**2)*(etaX-alpha),
+                           0*lengthEqualizer],
+                          [(-4/alphaFac2**2)*(etaY-alpha),
+                           (4/alphaFac2**2)*(1-etaX-2*etaY),
+                           0*lengthEqualizer]]) # 6-node second order triangle
     # elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 8:
     #     Ndisc = np.array([[]])  # 8-node second order quadrangle
     elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 9:
@@ -230,9 +245,7 @@ def lossyassembly(conf,discMesh,contMesh,veloIdx,admIdx):
     # Viscous matrix
     B_v,A_v,C0_v   = matrixAssembly(conf['k_v'],conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],True)
     A_v += np.diag(C0_v[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
-     
-    #Normal, tangential1 tangential2 vector 
-    N,T1,T2 = discMesh['nodalnvec'],discMesh['nodaltvec1'],discMesh['nodaltvec2']  
+    
     #DT Matrix 
     DT1, DT2 = DTmatrix(conf,discMesh,contMesh)  
     
@@ -245,13 +258,10 @@ def lossyassembly(conf,discMesh,contMesh,veloIdx,admIdx):
     # Velocity in local coordinates
     vs = np.zeros((discMesh['numNodes'],1),dtype=float)
     vs[veloIdx,0] = conf['vBC'] # column vector for velocity
-    #vs_n = N[:,[0]]*vs[:,[0]] + N[:,[1]]*vs[:,[1]] + N[:,[2]]*vs[:,[2]]
-    #vs_t1= T1[:,[0]]*vs[:,[0]] + T1[:,[1]]*vs[:,[1]] + T1[:,[2]]*vs[:,[2]]
-    #vs_t2= T2[:,[0]]*vs[:,[0]] + T2[:,[1]]*vs[:,[1]] + T2[:,[2]]*vs[:,[2]]
-    vs_n = N[:,[2]]*conf['vBC']*conf['intExt']
-    vs_t1= T1[:,[2]]*conf['vBC']*conf['intExt']
-    vs_t2= T2[:,[2]]*conf['vBC']*conf['intExt']
-
+   
+    #Normal, tangential1 tangential2 vector 
+    N,T1,T2 = discMesh['nodalnvec'],discMesh['nodaltvec1'],discMesh['nodaltvec2']  
+           
     ###Matrix assembly 
     #constant multiplication
     c1 = conf['tau_a']/conf['tau_h']
@@ -290,10 +300,9 @@ def lossyassembly(conf,discMesh,contMesh,veloIdx,admIdx):
     
     
     A = np.row_stack((A1,A2,A3,A4))
-    b = np.row_stack((vs_n,np.zeros((discMesh['numNodes'],1),dtype=float),vs_t1,vs_t2))
+
     
-    
-    return A,b,BAv,BAa,BAh
+    return A,BAv,BAa,BAh
 
 ### Post-processing ###
 ##Analytical
@@ -307,7 +316,6 @@ def sph_hankel(z):
 
     h1 = np.exp(1j*z)/z*(1./(1j*z)-1)
     dh1 = np.exp(1j*z)/z*(-1j+2./z+2*1j/(z**2))
-
 
     return h1,dh1
 
@@ -434,6 +442,7 @@ def Errorsphere(discMesh,p,p_AN,v_nvAN,v_tvAN):
       
         #Error determination
         err_pa =np.mean((np.abs(p_AN-p_a))/np.max(np.abs(p_AN)))
+        eps, epsRel =  discreteErrorNorm(p_AN,p_a,size)
         err_vn =np.mean((np.abs(v_nvAN-vecn))/np.max(np.abs(v_nvAN)))
         err_vt =np.mean((np.abs(v_tvAN-vect_s))/np.max(np.abs(v_tvAN)))
         
@@ -443,5 +452,6 @@ def Errorsphere(discMesh,p,p_AN,v_nvAN,v_tvAN):
         print("Acoustic pressure error: "+ str(err_pa))
         print("Normal viscous velocity error: "+ str(err_vn))
         print("Tangential viscous velocity error: "+ str(err_vt))
+        print("Absolute and relative L2 error of acoustic pressure: "+ str(eps)+", "+str(epsRel)) 
     
         return vecn,vect_s

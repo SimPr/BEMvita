@@ -126,19 +126,28 @@ def BEM3D():
             DT1,DT2 = DTmatrix(conf,discMesh,contMesh)
             
             ###calculate and assemble global system matrices
-            A,b,BAv,BAa,BAh = lossyassembly(conf,discMesh,contMesh,veloIdx,admIdx)
+            A,BAv,BAa,BAh = lossyassembly(conf,discMesh,contMesh,veloIdx,admIdx)
+            
+            #Normal, tangential1 tangential2 vector 
+            N,T1,T2 = discMesh['nodalnvec'],discMesh['nodaltvec1'],discMesh['nodaltvec2']  
+            # Velocity in local coordinates
+            vs = np.zeros((discMesh['numNodes'],1),dtype=float)
+            vs[veloIdx,0] = conf['vBC'] # column vector for velocity
+            #Duct along the x-axis
+            vs_n = N[:,[0]]*conf['vBC']*conf['intExt']
+            vs_t1= T1[:,[0]]*conf['vBC']*conf['intExt']
+            vs_t2= T2[:,[0]]*conf['vBC']*conf['intExt']
+            b = np.row_stack((vs_n,np.zeros((discMesh['numNodes'],1),dtype=float),vs_t1,vs_t2))
+            
             p = np.linalg.solve(A,b)
             
-           # save results
+            # save results
             nodes = discMesh['nodes']
             size = np.shape(nodes)[0] 
             
             p_1 = p[0:size]
             p_array[:,f] = p_1.flatten()
-            v_vx = p[size:size*2]
-            v_vy = p[size*2:size*3]
-            v_vz = p[size*3:size*4]
-            plotsurface(discMesh,p,conf)
+            
             
             print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz successful!") 
         
@@ -173,11 +182,15 @@ def BEM3D():
         
             # load frequency dependend material and model properties
             freqDependConfig(conf,f)
-                      
+            if answer == 'y':
+                vs = BAa*p_1
+                k = conf['k_a']
+            elif answer == 'n':
+                k = conf['k']
             # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
-            g,h,c0 = matrixAssembly(conf['k'],conf,discMesh,contMesh,numFP,FPcoord,False)
+            g,h,c0 = matrixAssembly(k,conf,discMesh,contMesh,numFP,FPcoord,integrateSingular)
             g = conf['sk']*g
-            
+                      
             # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
             p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p_array[:,f][:,None])
             if np.all(np.abs(c0) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
@@ -207,7 +220,7 @@ def BEM3D():
             freqDependConfig(conf,f)
             
             # calculate analytic acoustic sound pressure
-            p_analytic = planeWave1Dduct(conf,evalCoords)
+            p_analytic = planeWave1Dduct(answer,conf,evalCoords)
             
             # save results
             try: p_analytic_array[:,f] = p_analytic[:,0]
@@ -242,7 +255,8 @@ def BEM3D():
         # swap sign of real part to equal COMSOL solution (not sure if this is valid)
         #p_array = -np.conjugate(p_array)
         #p_fp_array = -np.conjugate(p_fp_array)
-        
+        savemat('p_array.mat',{'p_array':p_array}) 
+        savemat('p_analytic_array.mat',{'p_analytic_array':p_analytic_array})  
         # plotting calls
         coordPlotFP(conf,FPcoord.T,conf['constCoord'])
         #valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'])

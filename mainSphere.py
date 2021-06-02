@@ -122,7 +122,20 @@ def BEM3D():
             DT1,DT2 = DTmatrix(conf,discMesh,contMesh) #DT > shape- numNodes x numNodes
             
             ###calculate and assemble global system matrices
-            A,b,BAv,BAa,BAh = lossyassembly(conf,discMesh,contMesh,veloIdx,admIdx) #Shape A,BA_ - 4*numNodes x 4*numNodes, b - 4*numNodes x numNodes
+            A,BAv,BAa,BAh = lossyassembly(conf,discMesh,contMesh,veloIdx,admIdx) #Shape A,BA_ - 4*numNodes x 4*numNodes, b - 4*numNodes x numNodes
+            
+            #Normal, tangential1 tangential2 vector 
+            N,T1,T2 = discMesh['nodalnvec'],discMesh['nodaltvec1'],discMesh['nodaltvec2']  
+            # Velocity in local coordinates
+            vs = np.zeros((discMesh['numNodes'],1),dtype=float)
+            vs[veloIdx,0] = conf['vBC'] # column vector for velocity
+   
+            #Sphere oscillating along the z-axis
+            vs_n = N[:,[2]]*conf['vBC']*conf['intExt']
+            vs_t1= T1[:,[2]]*conf['vBC']*conf['intExt']
+            vs_t2= T2[:,[2]]*conf['vBC']*conf['intExt']
+            b = np.row_stack((vs_n,np.zeros((discMesh['numNodes'],1),dtype=float),vs_t1,vs_t2))
+            
             p = np.linalg.solve(A,b) #Shape p - 4*numNodes x 4*numNodes
             
             # save results
@@ -149,7 +162,6 @@ def BEM3D():
         
         # sampled spherical line/grid
         numFP, FPcoord = createSphericalFieldPoints(conf,0.05*conf['radius'])
-        
         # use nodes of continous mesh or it prior calculated center nodes as field points
         #numFP, FPcoord = contMesh['numNodes'], contMesh['nodes'] # use continous element nodes as fieldpoints to visualize boundary solution
         #numFP, FPcoord = contMesh['numElements'],contMesh['elcenterpoint'] # use continous element center points as fieldpoints to visualize boundary solution
@@ -158,7 +170,7 @@ def BEM3D():
         #fpMesh = readMesh(fpGeometry,conf['intExt'])
         #fpMesh = shiftIntoSameOrigin(fpMesh,contMesh)
         #numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
-        
+        savemat('FPcoord.mat',{'FPcoord':FPcoord}) 
         # initialize solution array
         p_fp_array = np.zeros((numFP,len(conf['freqList'])),dtype=complex)
         
@@ -169,20 +181,22 @@ def BEM3D():
             # load frequency dependend material and model properties
             freqDependConfig(conf,f)
             if answer == 'y':
-                vs = BAa*p_1
                 k = conf['k_a']
+                c = conf['c']
+                rho = conf['rho']
+                sk = 1j*rho*c*k
             elif answer == 'n':
                 k = conf['k']
+                sk = conf['sk']
             # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
             g,h,c0 = matrixAssembly(k,conf,discMesh,contMesh,numFP,FPcoord,integrateSingular)
-            g = conf['sk']*g
+            g = sk*g
             
             # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
             p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p_array[:,f][:,None])
             if np.all(np.abs(c0) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
-                p_fp = p_fp/c0.T 
+                p_fp = p_fp/c0.T
             
-                
             else: print("Due to some points in complementary domain no division by c0!")
             
            
@@ -212,31 +226,37 @@ def BEM3D():
        
             # load frequency dependend material and model properties
             freqDependConfig(conf,f)
-            
+            if answer == 'y':
+                k = conf['k_a']
+            elif answer == 'n':
+                k = conf['k']
             # calculate analytic acoustic sound pressure
-            p_analytic = pulsatingSphereRadiation(conf,theta,radii,numAnPts,4)
+            p_analytic = pulsatingSphereRadiation(answer,k,conf,theta,radii,numAnPts,4)
             #p_analytic = pulsatingSphereSurf_abs(conf)
-            #p_analytic,_,_= SphereFirstOrder(conf,numAnPts,np.arccos(conf['radius']/radii))
-            #p_analytic = p_analytic*np.exp(-1j*conf['k']*(radii-radii[0]))
+            #p_analytic,_,_= SphereFirstOrder(conf,numAnPts,np.arccos(1/radii))
+            #p_analytic = p_analytic*np.exp(1j*k*(radii-radii[0])) 
             # save results
             try: p_analytic_array[:,f] = p_analytic[:,0]
             except IndexError: p_analytic_array[:,f] = p_analytic
             
             print("Calculation of analytic solution for "+ str(conf['freqList'][f])+" Hz successful!")  
-    
+            
+           
     else: p_analytic_array = 0 # define solution array anyways to avoid errors in plotting calls   
 
 ##### ERROR EVALUATION ########################################################
    
     if evaluateError:
-        
         eps, epsRel = discreteErrorNorm(p_analytic_array,p_fp_array,conf['errorNorm']) # compare fieldpoint and analytic solution (e.g. sphere radiation on line)
         #eps2, epsRel2 = discreteErrorNorm(p_array[:,f],p_AN,conf['errorNorm'])
         #eps, epsRel = discreteErrorNorm(p_analytic_array,p_array[evalIdx,:],conf['errorNorm']) # compare boundary and analytic solution (e.g. unique coords on duct side)
         #eps, epsRel = discreteErrorNorm(p_analytic_array,np.mean(np.absolute(p_array), axis=0)[None,:],conf['errorNorm']) # compare mean value of boundary solution to analytical solution (e.g. surface pressure on sphere)
         
         print("Absolute and relative L2 error: "+ str(eps)+", "+str(epsRel)) 
-         
+        
+        savemat('p_fp_array.mat',{'p_fp_array':p_fp_array}) 
+        savemat('p_analytic_array.mat',{'p_analytic_array':p_analytic_array})  
+        
         
         if plotError: 
             errorFreqPlot(conf['freqList'],eps,epsRel)  

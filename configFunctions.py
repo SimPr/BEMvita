@@ -33,7 +33,7 @@ def configSphere():
     # integration properties
     elementShape =  'quadrilateral' # element type: triangular/quadrilateral
     polynomialOrder = 2  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
-    numPhysNodes = 9 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
+    numPhysNodes =9 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
     
     # frequencies 
     freqList = np.array([100])
@@ -98,7 +98,7 @@ def configDuct():
     ## MAIN OPTIONS ##
     
     # model
-    testcase = 'ductTriMeshLin_wGroups.msh'
+    testcase = 'ductQuadMeshLin_wGroups.msh'
     
     # field point sampling/analytic evaluation/plotting
     evalCoord, evalLocation,   = 0,'zMax'  # coordinate direction and unique position for analytic evaluation
@@ -108,9 +108,9 @@ def configDuct():
     intExt = 1 # 1/-1 for interior/exterior problem
     
     # integration properties
-    elementShape =  'triangular' # element type: triangular/quadrilateral
-    polynomialOrder = 1  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
-    numPhysNodes = 3 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
+    elementShape =  'quadrilateral' # element type: triangular/quadrilateral
+    polynomialOrder = 2 # order for pressure approximation: 0/1/2 for constant/linear/quadratic
+    numPhysNodes = 9# number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
     
     # frequencies 
     freqList = np.array([100]) # for various freq ranges: np.concatenate((np.arange(),np.arange()))

@@ -132,7 +132,7 @@ def discMeshConversion(contMesh,conf):
         discCoord = np.matmul(shapeFunc,elCoord) # discontinous nodal coordinates of the mapped element 4x1x9 x 9x3 = 4x1x3
         
         nVecDisc_unit,tVec1Disc_unit,tVec2Disc_unit = calcnormvec(shapeFuncDeriv,elCoord,conf['intExt'])
-        
+        nVecDisc_unit = np.cross(tVec1Disc_unit,tVec2Disc_unit)
         # fill matrices
         nodes[numNodPerEl*el:numNodPerEl*(el+1),:] = discCoord[:,0,:]
         nodalnvec[numNodPerEl*el:numNodPerEl*(el+1),:] = nVecDisc_unit

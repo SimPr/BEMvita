@@ -8,7 +8,7 @@ Created on Tue Apr 14 17:03:20 2020
 import numpy as np
 from scipy import special as sp
 
-def planeWave1Dduct(conf,evalx):
+def planeWave1Dduct(answer,conf,evalx):
     """
     Evaluates the analytic solution of the complex acoustic pressure 
     for quasi onedimensional wave propagation at given 1D coordinates 
@@ -27,13 +27,20 @@ def planeWave1Dduct(conf,evalx):
     Y0 = 0
     Yl = conf['rho']*conf['c']*conf['YBC']
     v0 = conf['vBC']
-    vl = 0
-
-    for x in range(len(evalx)):
-        A[x,0] = -conf['rho']*conf['c']*(v0*(1+Yl)*np.exp(-1j*conf['k']*evalx[x] + vl*(1-Y0)))/((1+Y0+Yl+Y0*Yl)*np.exp(-1j*conf['k']*evalx[x])-(1-Y0-Yl+Y0*Yl)*np.exp(1j*conf['k']*evalx[x]))
-        B[x,0] = -conf['rho']*conf['c']*(v0*(1-Yl)*np.exp(1j*conf['k']*evalx[x]+ vl*(1+Y0)))/((1+Y0+Yl+Y0*Yl)*np.exp(-1j*conf['k']*evalx[x])-(1-Y0-Yl+Y0*Yl)*np.exp(1j*conf['k']*evalx[x]))
-        p_analytic[x,0] = A[x,0]*np.exp(1j*conf['k']*evalx[x])+B[x,0]*np.exp(-1j*conf['k']*evalx[x])
-    
+    vl = 0    
+    if answer == 'y':
+        for x in range(len(evalx)):
+            A[x,0] = v0/1-np.exp(2j*conf['k_a']*evalx[x]) + 1/2*conf['rho']*conf['c']*v0/-1+np.exp(2j*conf['k_a']*evalx[x])
+            B[x,0] = v0/1-np.exp(-2j*conf['k_a']*evalx[x]) - 1/2*conf['rho']*conf['c']*v0/-1+np.exp(-2j*conf['k_a']*evalx[x])
+            p_analytic[x,0] = A[x,0]*np.exp(1j*conf['k_a']*evalx[x])+B[x,0]*np.exp(-1j*conf['k_a']*evalx[x])
+            #p_analytic[x,0] = -conf['rho']*conf['c']*v0*np.exp(1j*conf['k']*evalx[x])
+       
+    elif answer == 'n':
+        for x in range(len(evalx)):
+            A[x,0] = -conf['rho']*conf['c']*(v0*(1+Yl)*np.exp(-1j*conf['k']*evalx[x] + vl*(1-Y0)))/((1+Y0+Yl+Y0*Yl)*np.exp(-1j*conf['k']*evalx[x])-(1-Y0-Yl+Y0*Yl)*np.exp(1j*conf['k']*evalx[x]))
+            B[x,0] = -conf['rho']*conf['c']*(v0*(1-Yl)*np.exp(1j*conf['k']*evalx[x]+ vl*(1+Y0)))/((1+Y0+Yl+Y0*Yl)*np.exp(-1j*conf['k']*evalx[x])-(1-Y0-Yl+Y0*Yl)*np.exp(1j*conf['k']*evalx[x]))
+            p_analytic[x,0] = A[x,0]*np.exp(1j*conf['k']*evalx[x])+B[x,0]*np.exp(-1j*conf['k']*evalx[x])
+       
     return p_analytic
 
 def pulsatingSphereSurf_abs(conf):
@@ -88,7 +95,7 @@ def pulsatingSphereScattering(conf,theta,radii,numAnPts,nMax,p0):
     
     return p_analytic
 
-def pulsatingSphereRadiation(conf,theta,radii,numAnPts,nMax):
+def pulsatingSphereRadiation(answer,k,conf,theta,radii,numAnPts,nMax):
     """
     Evaluates the analytical solution of the complex acoustic pressure radiated by
     a pulsating sphere.
@@ -103,9 +110,12 @@ def pulsatingSphereRadiation(conf,theta,radii,numAnPts,nMax):
     """
     
     p_analytic = np.zeros((numAnPts,1),dtype=complex)
-    R = radii[0]    
-    p = R**2/radii*(-1j)*conf['rho']*conf['omega']/(1-1j*conf['k_a']*R)*np.exp(1j*conf['k_a']*(radii-R))
-    p_analytic [:,0] = -conf['vBC']*p # for exterior problem v points in neg. normal direction
+    R = radii[0]
+    if answer == 'y':
+        p = R**2/radii*(-1j)*conf['rho']*conf['omega']/((-1/conf['rho'])-1j*k*R)*np.exp(1j*k*(radii-R))    
+    elif answer == 'n':
+        p = R**2/radii*(-1j)*conf['rho']*conf['omega']/(1-1j*k*R)*np.exp(1j*k*(radii-R))
+    p_analytic [:,0] = conf['intExt']*conf['vBC']*p # for exterior problem v points in neg. normal direction
     
     return p_analytic
 
