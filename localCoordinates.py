@@ -42,30 +42,64 @@ def evalDiscLocCoord(elementShape,polynomialOrder,numPhysNodes,alpha):
     [out]  etaDisc              Discontinous local node coordinates
     """
     
-    etaDiscBasis =[-1.+alpha,0.,1.-alpha]
-    etaDiscBasisTri = [alpha,1./2-alpha/2,1.-2*alpha]
+    
+    # choice of the parameter for the computation of the discontinuous coordinates
+    if elementShape == "quadrilateral":
+        etaDiscBasis = [-1.+alpha,0.,1.-alpha]
+    else:
+        if polynomialOrder == 1:
+            a = 0.4226
+        else:
+            a = 0.22
+
+        etaDiscBasisTri = [alpha,1./2-alpha/2,1.-2*alpha]
 
     # 2D
     if elementShape == "triangular" and polynomialOrder == 0:
        etaDisc = np.array([[etaDiscBasisTri[0],etaDiscBasisTri[0]]])
+       
     elif elementShape == "quadrilateral" and polynomialOrder == 0:
        etaDisc = np.array([[etaDiscBasis[0],etaDiscBasis[0]]]) 
-    elif elementShape == "triangular" and polynomialOrder == 1:
-        etaDisc = np.array([[etaDiscBasisTri[0],etaDiscBasisTri[0]],
-                          [etaDiscBasisTri[2],etaDiscBasisTri[0]],
-                          [etaDiscBasisTri[0],etaDiscBasisTri[2]]]) # 3-node triangle
-    elif elementShape == "quadrilateral" and polynomialOrder == 1: 
+       
+    elif elementShape == "triangular" and polynomialOrder == 1:       
+        # older version
+        # etaDisc = np.array([[etaDiscBasisTri[0],etaDiscBasisTri[0]],
+        #                   [etaDiscBasisTri[2],etaDiscBasisTri[0]],
+        #                   [etaDiscBasisTri[0],etaDiscBasisTri[2]]]) # 3-node triangle
+
+        etaDisc = np.array([[1/4*a*(2-a),1/4*a**2],
+                            [(2-a)**2/4,a*(2-a)/4],
+                            [a*(2-a)/4,(2-a)**2/4]]) # 3-node triangle
+        
+    elif elementShape == "quadrilateral" and polynomialOrder == 1:         
         etaDisc = np.array([[etaDiscBasis[0],etaDiscBasis[0]],
                           [etaDiscBasis[2],etaDiscBasis[0]],
                           [etaDiscBasis[2],etaDiscBasis[2]],
                           [etaDiscBasis[0],etaDiscBasis[2]]]) # 4-node quadrangle
-    elif elementShape == "triangular" and polynomialOrder == 2: 
-        etaDisc = np.array([[etaDiscBasisTri[0],etaDiscBasisTri[0]],
-                          [etaDiscBasisTri[2],etaDiscBasisTri[0]],
-                          [etaDiscBasisTri[0],etaDiscBasisTri[2]],
-                          [etaDiscBasisTri[1],etaDiscBasisTri[0]],
-                          [etaDiscBasisTri[1],etaDiscBasisTri[1]],
-                          [etaDiscBasisTri[0],etaDiscBasisTri[1]]]) # 6-node second order triangle
+        
+    elif elementShape == "triangular" and polynomialOrder == 2:               
+        # etaDisc = np.array([[etaDiscBasisTri[0],etaDiscBasisTri[0]],
+        #                   [etaDiscBasisTri[2],etaDiscBasisTri[0]],
+        #                   [etaDiscBasisTri[0],etaDiscBasisTri[2]],
+        #                   [etaDiscBasisTri[1],etaDiscBasisTri[0]],
+        #                   [etaDiscBasisTri[1],etaDiscBasisTri[1]],
+        #                   [etaDiscBasisTri[0],etaDiscBasisTri[1]]]) # 6-node second order triangle
+        
+        etaDisc = np.array([[(2-a)**2/4,a*(2-a)/4],                            
+                            [1/4*a*(2-a),1/4*a**2],                            
+                            [a*(2-a)/4,(2-a)**2/4],
+                            [1/4,1/4],                            
+                            [1/4*(2-a),1/4*(2-a)],
+                            [1/4*(2-a),1/4*a]]) # 6-node second order triangle
+    
+        
+        # etaDisc = np.array([[1/4*a,1/4*a],
+        #                   [(2-a)**2/4,a*(2-a)/4],
+        #                   [a*(2-a)/4,(2-a)**2/4],
+        #                   [1/4*(2-a),1/4*a],
+        #                   [1/4*(2-a),1/4*(2-a)],
+        #                   [1/4*a,1/4*(2-a)]]) # 6-node second order triangle
+            
     elif elementShape == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 8: #check
         etaDisc = np.array([[etaDiscBasis[0],etaDiscBasis[0]],
                            [etaDiscBasis[2],etaDiscBasis[0]],
@@ -75,6 +109,7 @@ def evalDiscLocCoord(elementShape,polynomialOrder,numPhysNodes,alpha):
                            [etaDiscBasis[2],etaDiscBasis[1]],
                            [etaDiscBasis[1],etaDiscBasis[2]],
                            [etaDiscBasis[0],etaDiscBasis[1]]])   # 8-node second order quadrangle
+        
     elif elementShape == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 9: 
         etaDisc = np.array([[etaDiscBasis[0],etaDiscBasis[0]],
                            [etaDiscBasis[2],etaDiscBasis[0]],
@@ -85,7 +120,8 @@ def evalDiscLocCoord(elementShape,polynomialOrder,numPhysNodes,alpha):
                            [etaDiscBasis[1],etaDiscBasis[2]],
                            [etaDiscBasis[0],etaDiscBasis[1]],
                            [etaDiscBasis[1],etaDiscBasis[1]]]) # 9-node second order quadrangle
-    else:   raise ValueError('Not supported element type!')
+    else:
+        raise ValueError('Not supported element type!')
 
     return etaDisc
 

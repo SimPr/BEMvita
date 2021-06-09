@@ -34,7 +34,7 @@ def BEM3D():
     evaluateFieldPoints, fpGeometry = True, 'ductIntTriMesh_yPlane.stl' # optionally use additional mesh file as field points
     exportResults, saveResults, exportName = True, False, 'ductIntTriMesh_yPlane'
     evaluateAnalytic = True
-    evaluateError, plotError = True, True
+    evaluateError, plotError = True, False
     plotMesh = True
     plotResults = True
   
@@ -199,8 +199,8 @@ def BEM3D():
     
     if plotMesh:
     
-        contMeshPlot(contMesh,conf['elementShape'],True,True,True,70,0.07) # inputs: nodeNumOn,centerPteNumOn,NormOn
-        discMeshPlot(contMesh,discMesh,conf['elementShape'],False,True,True,70,0.07) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
+        contMeshPlot(contMesh,conf['elementShape'],True,False,False,True,70,0.25) # inputs: nodeNumOn,centerPteNumOn,NormOn
+        discMeshPlot(contMesh,discMesh,conf['elementShape'],False,True,False,True,70,0.5) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
         #contMeshPlotDuct(contMesh,conf['elementShape'],True,False,True,0.07) # inputs: nodeNumOn,centerPteNumOn,NormOn
         #discMeshPlotDuct(contMesh,discMesh,conf['elementShape'],True,False,True,0.12) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
    
@@ -211,7 +211,7 @@ def BEM3D():
         #p_fp_array = -np.conjugate(p_fp_array)
         
         # plotting calls
-        coordPlotFP(conf,FPcoord.T,conf['constCoord'])
+        #coordPlotFP(conf,FPcoord.T,conf['constCoord'])
         #valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'])
         #linePlotDuct(conf,evalCoords,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
         #linePlotDuct(conf,evalCoords,evalIdx,FPcoord,0,p_analytic_array,p_fp_array)

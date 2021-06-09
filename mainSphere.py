@@ -62,7 +62,7 @@ def BEM3D():
     evaluateAnalytic = True
     
     # evaluation and plot of the error
-    evaluateError, plotError = True, False
+    evaluateError, plotError = False, False
     
     # plotting functions
     plotMesh = False
@@ -103,11 +103,10 @@ def BEM3D():
         
     # import and check physical mesh, calc normals and tangentials
     contMesh = readMesh(conf['testcase'],conf['intExt'])
-    vtkExport_contGeometry(contMesh) # export coordinates of continous geometry
     
     # convert to discontinous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf) # returns dic
-         
+    
     # get indices for boundary conditions
     try: veloIdx,admIdx = getCartesianBoundaryIndices(conf['locationVeloBC'],conf['locationAdmBC'],discMesh['nodes']) # depending on useCoordOrTagBC in configSphere() one or the other command will work
     except KeyError: veloIdx,admIdx = getTaggedBoundaryIndices(conf['tagNameVeloBC'],conf['tagNameAdmBC'],discMesh)
@@ -159,8 +158,7 @@ def BEM3D():
         # add frequency dependend variables to conf (with or without lossy parameters)
         freqDependConfig(conf,f,lossy)
        
-        if lossy:   
-            
+        if lossy:                           
             # initialize lossy matrices for the inverse
             G_ainvH_a = np.memmap('./matrices/G_ainvH_a.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numNodes))
 
@@ -332,6 +330,7 @@ def BEM3D():
                 Ay = dok_matrix((numNodes,numNodes), dtype=np.complex64)
                 Az = dok_matrix((numNodes,numNodes), dtype=np.complex64)
                 
+                ### loop over non-zeros elements
                 for j,h in zip(*(G_vinvH_v).nonzero()):
                     Ax[j,h] = G_vinvH_v[j,h]*nx[j] + DT1[j,h]*t1x[j] + DT2[j,h]*t2x[j]
                     Ay[j,h] = G_vinvH_v[j,h]*ny[j] + DT1[j,h]*t1y[j] + DT2[j,h]*t2y[j]
@@ -347,14 +346,14 @@ def BEM3D():
                 
                 Int_Mat_A_part1  = Az @ (coef * Inv_diag_t1x @ (Diag_t2z @ DT1_DT2 - Diag_nz @ Diag_nx @ DT1)) +  Ay @ (coef * ((Inv_diag_nz + Inv_diag_nz @ Diag_ny @ Inv_diag_t1x @ Diag_t2z) @ DT1_DT2 - Diag_ny @ Inv_diag_t1x @ Diag_nx @ DT1))                  
                 Int_Mat_A_part1 += Ax @ (coef * (Inv_diag_t1x @ DT1 +  Inv_diag_t1x @ (- Diag_t1y @ ((Inv_diag_nz + Inv_diag_nz @ Diag_ny @ Inv_diag_t1x @ Diag_t2z) @ (Diag_t1x @ DT2 - Diag_t2x @ DT1))) + Inv_diag_t1x @ (- Diag_t1y @ (- Diag_ny @ Inv_diag_t1x @ Diag_nx @ DT1)) + Inv_diag_t1x @ (- Diag_t1z @ Inv_diag_t1x @ (Diag_t2z @ DT1_DT2 - Diag_nz @ Diag_nx @ DT1))))
-          
+                
                 Int_Mat_A_part2 = Az @ Diag_nz + Ay @ Diag_ny + Ax @ (- Inv_diag_t1x @  (Diag_t1y @ Diag_ny + Diag_t1z @ Diag_nz))
 
                 Int_Mat_A_part3 = Int_Mat_A_part2 @ (- phi_h*tau_a/tau_h*G_hinvH_h)
                 
                 ### delete useless matrix
                 del DT1_DT2
-                
+                                
                 # Creation of the boundary vector
                 ### vz contribution
                 b += (Az @ (- Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx) @ (v0*t1z) + Diag_t2z @ (v0*t2z) + Diag_nz @ (v0*nz)))
@@ -395,7 +394,7 @@ def BEM3D():
                 del Int_Mat_A_part2
                 
                 # solve BEM equation 
-                sol = cgs(A,b, x0=None, tol=1e-5)[0]
+                sol = cgs(A,b, x0=None, tol=1e-6)[0]
                 #sol = np.linalg.solve(A,b)                
                 #sol = gmres(A,b, x0=None, tol=1e-6)[0]
 
@@ -465,10 +464,7 @@ def BEM3D():
         
             # save results
             p_array[:,f] = p[:,0]
-            
-            # convert matrix
-            p_array = p_array.toarray()
-            
+                    
             
         print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz successful!")
     

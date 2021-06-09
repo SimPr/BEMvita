@@ -33,7 +33,7 @@ def DT1_DT2_matrices(conf,contMesh,discMesh):
     # get the discontinuous coordinates and derivatives of shape and interpolation functions at the discontinuous nodes
     etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha']) # isoparametric space coord
     shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)   
-    intFuncDeriv = get_dNdisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaDisc)    
+    intFuncDeriv = get_dNdisc(conf,conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaDisc)    
 
     for el in range(contMesh['numElements']): # element loop
     

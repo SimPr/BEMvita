@@ -404,7 +404,7 @@ def integrationKernelLossy(conf,pCoord,elCoord,weightGP,D,Telles,isSingular,shap
     # When we're outside the element where the collocation point is we consider that regarding the huge complex thermal and
     # viscous wavenumbers the integrals are equal to 0.
     
-    if (D<0.0004) or isSingular:
+    if (D<20*conf['delta_v']) or isSingular:
         ### Thermal part
         ik_hr = 1j*conf['k_h']*r
         G_h = 1./(4.*np.pi*r)*np.exp(ik_hr)
@@ -512,13 +512,13 @@ def regularIntegrationLossy(contMesh,conf,pCoord,el,isSingular,GP_dict,shapeInt_
         if conf['elementShape'] == 'quadrilateral':
             shapeFuncDeriv = get_dN(contMesh['elementType'], etaGP_trans)         
             shapeFunc = get_N(contMesh['elementType'], etaGP_trans)
-            intFunc = get_Ndisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaGP_trans)
+            intFunc = get_Ndisc(conf,conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaGP_trans)
         else:
             # if triangular mesh used, need to use the mapping
             shapeFuncDeriv = get_dN_mappedTriToQuad(contMesh['elementType'], etaGP_trans)
             etaGP_trans = mappingQuadToTri(etaGP_trans)
             shapeFunc = get_N(contMesh['elementType'], etaGP_trans)
-            intFunc = get_Ndisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaGP_trans)
+            intFunc = get_Ndisc(conf,conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaGP_trans)
     else:   
         # get shape functions, interpolation functions and shape functions derivatives depending on adaptive GP number      
         shapeFunc,intFunc,shapeFuncDeriv = shapeInt_dict[numGP_1D].values()
@@ -586,7 +586,7 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
             shapeFunc = get_N(contMesh['elementType'], etaTri)
             
             # interpolation function 
-            intFunc = get_Ndisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaTri)
+            intFunc = get_Ndisc(conf,conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaTri)
                        
             g_el_Tri,h_el_Tri,c_el_Tri = integrationKernel(conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv) 
 
@@ -657,7 +657,7 @@ def singularIntegrationLossy(contMesh,conf,cpCoord,el,DOF,isSingular,singGP_dict
             shapeFunc = get_N(contMesh['elementType'], etaTri)
             
             # interpolation function 
-            intFunc = get_Ndisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaTri)
+            intFunc = get_Ndisc(conf,conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaTri)
             
             g_el_a_Tri,h_el_a_Tri,g_el_h_Tri,h_el_h_Tri,g_el_v_Tri,h_el_v_Tri,c_el_Tri = integrationKernelLossy(conf,cpCoord,elCoord,weightGP,0,False,isSingular,shapeFunc,intFunc,shapeFuncDeriv)
 
