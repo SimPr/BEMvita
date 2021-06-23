@@ -20,7 +20,7 @@ def configSphere():
     ## MAIN OPTIONS ##
 
     # model
-    testcase = 'sphereQuad9_ref1.msh'
+    testcase = 'sphereQuad9_ref3.msh'
     
     # field point sampling / plotting
     radius = 1. # radius of sphere model

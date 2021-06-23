@@ -31,6 +31,9 @@ def BEM3D():
     # consideration of losses
     lossy = True
     
+    # save matrices
+    saveMatrices = True
+    
     # type of the problem
     fourUnknowns = False
     computeVelocityOnSurface = True
@@ -42,15 +45,15 @@ def BEM3D():
     iterativeSolvers = False
         
     # evaluation at field points
-    evaluateFieldPoints, fpGeometry = True , '....stl' # optionally use additional mesh file as field points
+    evaluateFieldPoints, fpGeometry = True , 'SphereExtMesh_fine_roundBL.stl' # optionally use additional mesh file as field points
 
     # choice of points for the evaluation at field points
     if evaluateFieldPoints: # only ONE parameter is possible
         ManualPoints = False
-        SurfacePoints = True
+        SurfacePoints = False
         SphericalPoints = False # sampled spherical line/grid -> the constant coordinate is chosen in configFunction
         CurrentMeshPoints = False
-        AdditionalMeshPoints = False
+        AdditionalMeshPoints = True
     
     if lossy: # only if SphericalPoints is chosen
         plotVelocity = False # choose if you want to plot the velocity or not when losses are considered
@@ -81,7 +84,7 @@ def BEM3D():
     from saveResults import saveAnalyticresults
     if evaluateAnalytic: from analytic import pulsatingSphereRadiation, pulsatingSphereSurf_abs, oscillatingSphere
     if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, coordPlotFP, valuePlotFP, triSurf3DPlotFP, plotResultsSurfaceLossy, plotResultsSurfaceLossless, valuePlotFP_velocity
-    if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry, vtkExport_nodalVec, vtkExport_BC
+    if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry, vtkExport_nodalVec, vtkExport_BC,vtkExport_viscous_velocity, vtkExport_DiscBoundaryValues, vtkExport_ContNodesBoundaryValues_velocity
     if evaluateError: from errorMeasures import discreteErrorNorm
     
     import os
@@ -105,7 +108,7 @@ def BEM3D():
     contMesh = readMesh(conf['testcase'],conf['intExt'])
     
     # convert to discontinous mesh by mapping into parameter space
-    discMesh = discMeshConversion(contMesh,conf) # returns dic
+    discMesh = discMeshConversion(contMesh,conf) # returns disc
     
     # get indices for boundary conditions
     try: veloIdx,admIdx = getCartesianBoundaryIndices(conf['locationVeloBC'],conf['locationAdmBC'],discMesh['nodes']) # depending on useCoordOrTagBC in configSphere() one or the other command will work
@@ -123,7 +126,7 @@ def BEM3D():
             print("The directory" , dirName ,  "already exists.")
         
         if not os.path.exists(dirName2):
-            os.mkdir(dirName)
+            os.mkdir(dirName2)
             print("The directory" , dirName2 ,  "is now created.")
         else:    
             print("The directory" , dirName2 ,  "already exists.")                        
@@ -158,10 +161,13 @@ def BEM3D():
         # add frequency dependend variables to conf (with or without lossy parameters)
         freqDependConfig(conf,f,lossy)
        
-        if lossy:                           
-            # initialize lossy matrices for the inverse
-            G_ainvH_a = np.memmap('./matrices/G_ainvH_a.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numNodes))
-
+        if lossy: 
+            if saveMatrices:
+                # initialize lossy matrices for the inverse
+                G_ainvH_a = np.memmap('./matrices/G_ainvH_a.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numNodes))
+                G_vinvH_v_save = np.memmap('./matrices/G_vinvH_v.mymemmap', dtype='complex', mode='w+', shape=(numNodes,numNodes))
+                G_hinvH_h = np.memmap('./matrices/G_hinvH_h.mymemmap', dtype='complex', mode='w+', shape=(numNodes,numNodes))
+                                
             # computation of the matrices    
             G_a,H_a,G_h,H_h,G_v,H_v,c0 = matrixAssemblyLossy(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)                        
             
@@ -178,11 +184,15 @@ def BEM3D():
             # computation of the inverse of matrices
             ### Thermal matrix
             G_hinvH_h = scipy.sparse.linalg.spsolve(G_h,H_h)
+            G_hinvH_h_save[:]=G_hinvH_h.A[:]
+            
             # delete useless matrices
             del G_h, H_h
             
             ### Viscous matrix
             G_vinvH_v = scipy.sparse.linalg.spsolve(G_v,H_v)
+            G_vinvH_v_save[:]=G_vinvH_v.A[:]
+            
             # delete useless matrices
             del G_v, H_v
             
@@ -195,7 +205,11 @@ def BEM3D():
                 #G_ainvH_a_temp = np.linalg.solve(G_a,H_a)
                 #G_ainvH_a_temp = lstsq(G_a,H_a,cond=None,overwrite_a=True,overwrite_b=True,check_finite=False)[0]
                 G_ainvH_a_temp = linalg.solve(G_a, H_a, sym_pos=False, lower=False, overwrite_a=True, overwrite_b=True, debug=None, check_finite=False)
-                G_ainvH_a[:] = G_ainvH_a_temp[:] # copy the obtained matrix into the memmap array
+                
+                if saveMatrices:
+                    G_ainvH_a[:] = G_ainvH_a_temp[:] # copy the obtained matrix into the memmap array
+                else:
+                    G_ainvH_a = G_ainvH_a_temp
                 
                 # delete useless matrix
                 del G_ainvH_a_temp
@@ -219,7 +233,8 @@ def BEM3D():
             # tangential matrices
             DT1, DT2 = DT1_DT2_matrices(conf, contMesh, discMesh)
                         
-            if fourUnknowns:            
+            if fourUnknowns:    
+                print('yo')
                 # initialize matrices for equations and write them on the hard disk
                 A = np.memmap('./matrices/A_4unknown.mymemmap', dtype='complex64', mode='w+', shape=(4*numNodes,4*numNodes))
                 # Initialize boundary vector. It is written on the hard disk
@@ -347,7 +362,7 @@ def BEM3D():
                 Int_Mat_A_part1  = Az @ (coef * Inv_diag_t1x @ (Diag_t2z @ DT1_DT2 - Diag_nz @ Diag_nx @ DT1)) +  Ay @ (coef * ((Inv_diag_nz + Inv_diag_nz @ Diag_ny @ Inv_diag_t1x @ Diag_t2z) @ DT1_DT2 - Diag_ny @ Inv_diag_t1x @ Diag_nx @ DT1))                  
                 Int_Mat_A_part1 += Ax @ (coef * (Inv_diag_t1x @ DT1 +  Inv_diag_t1x @ (- Diag_t1y @ ((Inv_diag_nz + Inv_diag_nz @ Diag_ny @ Inv_diag_t1x @ Diag_t2z) @ (Diag_t1x @ DT2 - Diag_t2x @ DT1))) + Inv_diag_t1x @ (- Diag_t1y @ (- Diag_ny @ Inv_diag_t1x @ Diag_nx @ DT1)) + Inv_diag_t1x @ (- Diag_t1z @ Inv_diag_t1x @ (Diag_t2z @ DT1_DT2 - Diag_nz @ Diag_nx @ DT1))))
                 
-                Int_Mat_A_part2 = Az @ Diag_nz + Ay @ Diag_ny + Ax @ (- Inv_diag_t1x @  (Diag_t1y @ Diag_ny + Diag_t1z @ Diag_nz))
+                Int_Mat_A_part2 = Az @ Diag_nz + Ay @ Diag_ny + Ax @ Diag_nx
 
                 Int_Mat_A_part3 = Int_Mat_A_part2 @ (- phi_h*tau_a/tau_h*G_hinvH_h)
                 
@@ -370,7 +385,7 @@ def BEM3D():
                 ### vx contribution
                 b += (Ax @ ((Inv_diag_t1x + Inv_diag_t1x @ Diag_t1y @ Inv_diag_nz @ (Diag_t2x + Diag_ny @ Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx))  + Inv_diag_t1x @ Diag_t1z @ Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx)) @ (v0*t1z)))
                 b += (Ax @ (Inv_diag_t1x @ (-Diag_t1y @ Inv_diag_nz @ (Diag_t1x + Diag_ny @ Diag_t2z) - Diag_t1z @ Diag_t2z) @ (v0*t2z)))
-                b += (Ax @ Inv_diag_t1x @ (- Diag_t1y @ Diag_ny - Diag_t1z @ Diag_nz) @ (v0*nz))  
+                b += (Ax @ Diag_nx @ (v0*nz))  
                 
                 ### delete useless matrices
                 del Ax
@@ -393,11 +408,11 @@ def BEM3D():
                 ### delete useless matrix
                 del Int_Mat_A_part2
                 
-                # solve BEM equation 
+                solve BEM equation 
                 sol = cgs(A,b, x0=None, tol=1e-6)[0]
-                #sol = np.linalg.solve(A,b)                
-                #sol = gmres(A,b, x0=None, tol=1e-6)[0]
-
+                #sol = np.linalg.solve(A,b)
+                #sol = gmres(A,b, x0=None, tol=1e-6, restart=100)[0]
+                
                 ### delete useless matrices
                 del A,b
   
@@ -420,7 +435,7 @@ def BEM3D():
                         # velocity along the y-axis
                         vy_array[j,f] += - (phi_a-tau_a/tau_h)*((1/nz[j]+1/nz[j]*ny[j]*1/t1x[j]*t2z[j])*(t1x[j]*DT2[j,h]-t2x[j]*DT1[j,h]) - ny[j]*1/t1x[j]*nx[j]*DT1[j,h])*p_array[h,f]
              
-                        # velocity along the x-axis
+                        # velocity along  the x-axis
                         vx_array[j,f] += - (phi_a-tau_a/tau_h)*1/t1x[j]*(DT1[j,h] - t1y[j]*((1/nz[j] + 1/nz[j]*ny[j]*1/t1x[j]*t2z[j])*(t1x[j]*DT2[j,h] - t2x[j]*DT1[j,h]) - ny[j]*1/t1x[j]*nx[j]*DT1[j,h]) - t1z[j]*1/t1x[j]*(t2z[j]*(t1x[j]*DT2[j,h] - t2x[j]*DT1[j,h]) - nz[j]*nx[j]*DT1[j,h])) * p_array[h,f]
                                                      
                         if j==h:
@@ -505,7 +520,7 @@ def BEM3D():
         if AdditionalMeshPoints:
             fpMesh = readMesh(fpGeometry,conf['intExt'])
             #fpMesh = shiftIntoSameOrigin(fpMesh,contMesh)
-            #numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
+            numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
             
         # initialize solution array
         p_fp_array = np.zeros((numFP,numFreq),dtype=complex)
@@ -636,7 +651,7 @@ def BEM3D():
 ##### ERROR EVALUATION ########################################################
    
     if evaluateError:        
-        if lossy:
+        if lossy: # works only for the surface
             # acoustic pressure
             eps, epsRel = discreteErrorNorm(p_analytic_array,p_array,conf['errorNorm']) # compare boundary and analytic solution (e.g. unique coords on duct side)
             print("Absolute and relative L2 error for the acoustic pressure: "+ str(eps)+", "+str(epsRel)) 
@@ -716,25 +731,41 @@ def BEM3D():
         else:    
             print("The directory" , dirName ,  "already exists.")
             
-        #vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in continous nodes of testcase geometry
-        #vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,exportName) # export fieldpoint results in continous nodes of fieldpoint geometry
-        #vtkExport_CellBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in center nodes of testcase geometry
-        vtkExport_CellBoundaryValues(contMesh,p_array,exportName) # export constant node values of testcase geometry
+        # export of geometry
         vtkExport_contGeometry(contMesh) # export coordinates of continous geometry
         vtkExport_discGeometry(discMesh,conf) # export coordinates of discontinous geometry
+        
+        # export acoustic pressure on the surface
+        vtkExport_DiscBoundaryValues(conf,discMesh,p_array,f,exportName)  
+        
+        # if additional mesh used export results
+        if AdditionalMeshPoints:
+            vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,'fieldpointevaluation_pressure') # export fieldpoint results in continous nodes of fieldpoint geometry
+            # if losses are considered export the viscous velocity
+            if lossy:
+                vtkExport_ContNodesBoundaryValues_velocity(fpMesh,v_x_array,v_y_array,v_z_array,f,'fieldpointevaluation_viscous_velocity')
+        
+        # if continuous mesh used as a "new" mesh for extrapolation
+        if CurrentMeshPoints:
+            vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in continous nodes of testcase geometry
+            vtkExport_CellBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in center nodes of testcase geometry
+     
+        # export results on surface when losses are considered
         if lossy:
             vtkExport_nodalVec(discMesh,conf,nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z) # export nodal vectors for discontinuous nodes
             vtkExport_BC(discMesh,conf,v0,nz,t1z,t2z) # export BCs for oscillating sphere
-        #vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx) # export values and coordinates of boundary conditions    
+            vtkExport_viscous_velocity(discMesh,conf,f,vx_array,vy_array,vz_array,t1x,t1y,t1z,t2x,t2y,t2z,nx,ny,nz) # export viscous velocity for discontinuous surface nodes
         
+        #vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx) # export values and coordinates of boundary conditions    
+                
     return #wd_dict
         
 ##### SYSTEM CALL #############################################################
 
 if __name__ == "__main__": # root process to call from terminal with arguments 
     import sys
-    #import cProfile
+    # import cProfile
     BEM3D()
-    #testcase = sys.argv[1] # if testcase should be given to BEM3D() as argument
+    # testcase = sys.argv[1] # if testcase should be given to BEM3D() as argument
     #BEM3D(testcase)
     #cProfile.run("BEM3D()",filename='BEMpyStats.prof') # to profile speed of code (visualize with conda snakeviz or pip tuna)

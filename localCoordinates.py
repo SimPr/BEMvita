@@ -17,6 +17,7 @@ def evalContLocCoord(elementType):
     (https://github.com/nschloe/meshio/blob/master/meshio/_common.py).
     
     [in]   elementType   Element type of continous geometry
+    
     [out]  etaCont       Continous local node coordinates
     """
     
@@ -39,10 +40,10 @@ def evalDiscLocCoord(elementShape,polynomialOrder,numPhysNodes,alpha):
     [in]   polynomialOrder      Order of Lagrangian polynomials for physics approximation
     [in]   numPhysNodes         Number of discontinous nodes, i.e. collocation points per element
     [in]   alpha                Discontinous mesh parameter
+    
     [out]  etaDisc              Discontinous local node coordinates
     """
-    
-    
+
     # choice of the parameter for the computation of the discontinuous coordinates
     if elementShape == "quadrilateral":
         etaDiscBasis = [-1.+alpha,0.,1.-alpha]
@@ -50,7 +51,7 @@ def evalDiscLocCoord(elementShape,polynomialOrder,numPhysNodes,alpha):
         if polynomialOrder == 1:
             a = 0.4226
         else:
-            a = 0.22
+            a = 0.4226
 
         etaDiscBasisTri = [alpha,1./2-alpha/2,1.-2*alpha]
 
@@ -85,12 +86,19 @@ def evalDiscLocCoord(elementShape,polynomialOrder,numPhysNodes,alpha):
         #                   [etaDiscBasisTri[1],etaDiscBasisTri[1]],
         #                   [etaDiscBasisTri[0],etaDiscBasisTri[1]]]) # 6-node second order triangle
         
-        etaDisc = np.array([[(2-a)**2/4,a*(2-a)/4],                            
-                            [1/4*a*(2-a),1/4*a**2],                            
+        etaDisc = np.array([[1/4*a*(2-a),1/4*a**2],
+                            [(2-a)**2/4,a*(2-a)/4],
                             [a*(2-a)/4,(2-a)**2/4],
-                            [1/4,1/4],                            
-                            [1/4*(2-a),1/4*(2-a)],
-                            [1/4*(2-a),1/4*a]]) # 6-node second order triangle
+                            [(1/4*a*(2-a)+(2-a)**2/4)/2,(1/4*a**2+a*(2-a)/4)/2],                            
+                            [((2-a)**2/4+a*(2-a)/4)/2,(a*(2-a)/4+(2-a)**2/4)/2],
+                            [(1/4*a*(2-a)+a*(2-a)/4)/2,(1/4*a**2+(2-a)**2/4)/2]]) # 6-node second order triangle
+        
+        # etaDisc = np.array([[1/4*a*(2-a),1/4*a**2],
+        #                     [(2-a)**2/4,a*(2-a)/4],
+        #                     [a*(2-a)/4,(2-a)**2/4],
+        #                     [1/4*(2-a),1/4*a],
+        #                     [1/4,1/4],
+        #                     [1/4*(2-a),1/4*(2-a)]]) # 6-node second order triangle
     
         
         # etaDisc = np.array([[1/4*a,1/4*a],
@@ -133,12 +141,13 @@ def mappingTriToQuad(gamma):
     Taken from doRegoSilva1994, ISBN: 1853122939
     
     [in]   gamma    2D local triangular coordinates of single point
+    
     [out]  eta      Mapped 2D local quadrilateral coordinates of single point
     """
     gammaX = gamma[0]
     gammaY = gamma[1]
     
-    if gammaX+gammaY==0: # in this case etaX is set equal to 1. 
+    if gammaX+gammaY==0: # in this case etaX is set equal to -1. 
         etaX = -1
     else:
         etaX = (gammaY-gammaX)/(gammaY+gammaX)
@@ -155,6 +164,7 @@ def mappingQuadToTri(eta):
     Taken from doRegoSilva1994, ISBN: 1853122939
     
     [in]   eta    2D local quadrilatral coordinates of multiple points
+   
     [out]  gamma  Mapped 2D local triangular coordinates of multiple points
     """
 
@@ -179,6 +189,7 @@ def polarTrafoTriangle(etaCP,etaGP,numTri):
     [in]   etaCP     Discontinous local coordinates of singular collocation point
     [in]   etaGP     Local gauss point coordinates on quadrilateral element
     [in]   numTri    Number of current triangle
+    
     [out]  etaTri    Mapped local gauss point coordinates
     [out]  JdetTri   Jacobian determinant of coordinate transformations
     """

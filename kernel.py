@@ -142,7 +142,7 @@ def CompGrad(elementShape,grad):
     """
     Determine the point after the computation of the gradient according to the element shape.
     Optimized with njit.
-    See for getting an idea about the determination of the gradient : https://math.stackexchange.com/questions/3226936/projected-gradient-descent
+    See for getting an idea about the determination of the gradient: https://math.stackexchange.com/questions/3226936/projected-gradient-descent
     
     [in]  elementShape    Shape of the element
     [in]  grad            Gradient previously computed

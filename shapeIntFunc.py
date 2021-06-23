@@ -122,6 +122,7 @@ def get_dN_mappedTriToQuad(elementType, eta):
 
     [in]    elementType        Element type of continous geometry
     [in]    eta                Local quadr. gauss point coordinates
+    
     [out]   dN_mapped          Evaluated first derivatives of the continuous shape functions with mapped coordinates
                                1st column: dN_mapped_dEta1, 2nd column: dN_mapped_dEta2
     """
@@ -153,6 +154,16 @@ def get_dN_mappedTriToQuad(elementType, eta):
     return dN_mapped.T
 
 def computeCoefficentTriangularInterFunction(conf,polynomialOrder):
+    """
+    Evaluates the coefficients of the interpolation functions for the
+    triangular mesh
+
+    [in]    conf               Configuration dictionary including properties for discontinous physics approximation
+    [in]    polynomialOrder    Order or Lagrange polynomials for physics approetaXmation
+    
+    [out]   sol                Coefficients of the functions
+
+    """
     # get the discontinuous coordinates of triangular element
     etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'])
    
@@ -415,6 +426,7 @@ def getAllShapeIntFunctions(conf,elementType,GP_dict):
     [in]    elementType        Element type of continous geometry
     [in]    conf               Configuration dictionary including properties for discontinous physics approximation
     [in]    GPdict             Dictionary including the local 2D quadrilateral coordinates for all gauss integration orders
+    
     [out]   shapeInt_ dict     Dictionary including the shape, interpolation and shape function derivates for all gauss integration order
     """
     
