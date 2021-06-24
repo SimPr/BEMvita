@@ -51,7 +51,7 @@ def evalDiscLocCoord(elementShape,polynomialOrder,numPhysNodes,alpha):
         if polynomialOrder == 1:
             a = 0.4226
         else:
-            a = 0.4226
+            a = 0.2254
 
         etaDiscBasisTri = [alpha,1./2-alpha/2,1.-2*alpha]
 
@@ -78,7 +78,8 @@ def evalDiscLocCoord(elementShape,polynomialOrder,numPhysNodes,alpha):
                           [etaDiscBasis[2],etaDiscBasis[2]],
                           [etaDiscBasis[0],etaDiscBasis[2]]]) # 4-node quadrangle
         
-    elif elementShape == "triangular" and polynomialOrder == 2:               
+    elif elementShape == "triangular" and polynomialOrder == 2:   
+        # older version            
         # etaDisc = np.array([[etaDiscBasisTri[0],etaDiscBasisTri[0]],
         #                   [etaDiscBasisTri[2],etaDiscBasisTri[0]],
         #                   [etaDiscBasisTri[0],etaDiscBasisTri[2]],
@@ -92,21 +93,6 @@ def evalDiscLocCoord(elementShape,polynomialOrder,numPhysNodes,alpha):
                             [(1/4*a*(2-a)+(2-a)**2/4)/2,(1/4*a**2+a*(2-a)/4)/2],                            
                             [((2-a)**2/4+a*(2-a)/4)/2,(a*(2-a)/4+(2-a)**2/4)/2],
                             [(1/4*a*(2-a)+a*(2-a)/4)/2,(1/4*a**2+(2-a)**2/4)/2]]) # 6-node second order triangle
-        
-        # etaDisc = np.array([[1/4*a*(2-a),1/4*a**2],
-        #                     [(2-a)**2/4,a*(2-a)/4],
-        #                     [a*(2-a)/4,(2-a)**2/4],
-        #                     [1/4*(2-a),1/4*a],
-        #                     [1/4,1/4],
-        #                     [1/4*(2-a),1/4*(2-a)]]) # 6-node second order triangle
-    
-        
-        # etaDisc = np.array([[1/4*a,1/4*a],
-        #                   [(2-a)**2/4,a*(2-a)/4],
-        #                   [a*(2-a)/4,(2-a)**2/4],
-        #                   [1/4*(2-a),1/4*a],
-        #                   [1/4*(2-a),1/4*(2-a)],
-        #                   [1/4*a,1/4*(2-a)]]) # 6-node second order triangle
             
     elif elementShape == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 8: #check
         etaDisc = np.array([[etaDiscBasis[0],etaDiscBasis[0]],
@@ -148,10 +134,10 @@ def mappingTriToQuad(gamma):
     gammaY = gamma[1]
     
     if gammaX+gammaY==0: # in this case etaX is set equal to -1. 
-        etaX = -1
+        etaY = -1
     else:
-        etaX = (gammaY-gammaX)/(gammaY+gammaX)
-    etaY = 2*(gammaX+gammaY)-1
+        etaY = (gammaY-gammaX)/(gammaY+gammaX)
+    etaX = 2*(gammaX+gammaY)-1
     eta = np.array([etaX,etaY])
     
     return eta

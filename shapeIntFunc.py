@@ -133,21 +133,23 @@ def get_dN_mappedTriToQuad(elementType, eta):
     lengthEqualizer = np.ones_like(etaX)
     
     # 2D
-    if elementType =="triangle": dN_mapped = np.array([[-0.5*lengthEqualizer,0*lengthEqualizer],
-                                                  [0.25*(1-etaY),-0.25*(1+etaX)],
-                                                  [0.25*(1+etaY),0.25*(1+etaX)]]) # 3-node triangle
+    if elementType =="triangle":        
+        dN_mapped = np.array([[-0.5*lengthEqualizer,0*lengthEqualizer],
+                              [0.25*(1-etaY),-0.25*(1+etaX)],
+                              [0.25*(1+etaY),0.25*(1+etaX)]]) # 3-node triangle
     # elif elementType =="triangle6": dN_mapped = np.array([[etaX-0.5,0*lengthEqualizer],
     #                                                  [0.25*(1-etaY)*(etaX-etaY-etaX*etaY),-0.25*(1+etaX)*(etaX-etaY-etaX*etaY)],
     #                                                  [0.25*(1+etaY)*(etaX+etaY+etaX*etaY),0.25*(1+etaX)*(etaX+etaY+etaX*etaY)],
     #                                                  [-etaX*(1-etaY),-0.5*(1-etaX*etaX)],
     #                                                  [0.25*(1+etaY)*(1-etaY)*(2*etaX+2),-0.5*(1+etaX)*(1+etaX)*etaY],
     #                                                  [-etaX*(1+etaY),0.5*(1-etaX*etaX)]]) # 6-node second order triangle
-    elif elementType =="triangle6": dN_mapped = np.array([[etaX-0.5,0*lengthEqualizer],
-                                                     [0.25*(etaX*(1-etaY)**2+etaY**2-etaY),0.25*(etaX**2*(etaY-1)+etaX*(2*etaY-1)+etaY)],
-                                                     [0.25*(etaX*(1+etaY)**2+etaY**2+etaY),0.25*(etaX**2*(etaY+1)+etaX*(2*etaY+1)+etaY)],
-                                                     [etaX*(etaY-1),0.5*(etaX**2-1)],
-                                                     [-0.5*(etaX+1)*(etaY-1)*(etaY+1),-0.5*(etaX+1)**2*etaY],
-                                                     [etaX*(-1-etaY),0.5*(1-etaX**2)]]) # 6-node second order triangle
+    elif elementType =="triangle6":
+        dN_mapped = np.array([[etaX-0.5,0*lengthEqualizer],
+                              [0.25*(etaX*(1-etaY)**2+etaY**2-etaY),0.25*(etaX**2*(etaY-1)+etaX*(2*etaY-1)+etaY)],
+                              [0.25*(etaX*(1+etaY)**2+etaY**2+etaY),0.25*(etaX**2*(etaY+1)+etaX*(2*etaY+1)+etaY)],
+                              [etaX*(etaY-1),0.5*(etaX**2-1)],
+                              [-0.5*(etaX+1)*(etaY-1)*(etaY+1),-0.5*(etaX+1)**2*etaY],
+                              [etaX*(-1-etaY),0.5*(1-etaX**2)]]) # 6-node second order triangle
     
     else: raise ValueError('Not supported element type!')
         
