@@ -166,7 +166,7 @@ def BEM3D():
                 # initialize lossy matrices for the inverse
                 G_ainvH_a = np.memmap('./matrices/G_ainvH_a.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numNodes))
                 G_vinvH_v_save = np.memmap('./matrices/G_vinvH_v.mymemmap', dtype='complex', mode='w+', shape=(numNodes,numNodes))
-                G_hinvH_h = np.memmap('./matrices/G_hinvH_h.mymemmap', dtype='complex', mode='w+', shape=(numNodes,numNodes))
+                G_hinvH_h_save = np.memmap('./matrices/G_hinvH_h.mymemmap', dtype='complex', mode='w+', shape=(numNodes,numNodes))
                                 
             # computation of the matrices    
             G_a,H_a,G_h,H_h,G_v,H_v,c0 = matrixAssemblyLossy(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)                        
@@ -408,7 +408,7 @@ def BEM3D():
                 ### delete useless matrix
                 del Int_Mat_A_part2
                 
-                solve BEM equation 
+                #solve BEM equation 
                 sol = cgs(A,b, x0=None, tol=1e-6)[0]
                 #sol = np.linalg.solve(A,b)
                 #sol = gmres(A,b, x0=None, tol=1e-6, restart=100)[0]
