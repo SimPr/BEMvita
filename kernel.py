@@ -640,7 +640,6 @@ def singularIntegrationLossy(contMesh,conf,cpCoord,el,DOF,isSingular,singGP_dict
     c_el = np.zeros((numGP_2D,),dtype=float)
     numTri = 4 # number triangles on (quadrilaterial) element
 
-
     for tri in range(numTri): # triangle loop
             
             etaTri,JdetTri = polarTrafoTriangle(etaCP_sing,etaGP,tri) # polar transformation on triangle elements  

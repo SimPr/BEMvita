@@ -6,6 +6,7 @@ Created on Wed Apr 15 12:02:50 2020
 @author: Simone Preuss <simone.preuss@tum.de>
 """
 import numpy as np
+from localCoordinates import evalDiscLocCoord
 
 def configSphere():
     """
@@ -20,7 +21,7 @@ def configSphere():
     ## MAIN OPTIONS ##
 
     # model
-    testcase = 'sphereTri6_ref1.msh'
+    testcase = 'sphereTri6_ref2.msh'
     
     # field point sampling / plotting
     radius = 1. # radius of sphere model
@@ -34,6 +35,7 @@ def configSphere():
     elementShape =  'triangular' # element type: triangular/quadrilateral
     polynomialOrder = 2 # order for pressure approximation: 0/1/2 for constant/linear/quadratic
     numPhysNodes = 6 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
+
     
     # frequencies 
     freqList = np.array([100]) #np.arange(10,12,50)
@@ -52,7 +54,8 @@ def configSphere():
     norm = 2
 
     ##  REMAINING OPTIONS (automatically evaluated) ##
-    alpha = getDiscAlpha(polynomialOrder,elementShape) 
+    alpha = getDiscAlpha(polynomialOrder,elementShape) # discontinuous parameters
+    coefs = computeCoefficentsInterFunction(elementShape,polynomialOrder,numPhysNodes,alpha) # coefficients of the interpolation functions
     
     conf = {'testcase':testcase,
             'radius':radius,
@@ -64,6 +67,7 @@ def configSphere():
             'intExt':intExt,
             'elementShape':elementShape,
             'polynomialOrder':polynomialOrder,
+            'coefficientsInterFunc':coefs,
             'discAlpha':alpha,
             'errorNorm':norm,
             'numPhysNodes':numPhysNodes,
@@ -153,7 +157,8 @@ def getDiscAlpha(polynomialOrder,elementShape):
     Note: Optimal positioning in zeros of Lagrangian polynomials only valid for pure 
     Neumann problem, tbd: freq dependent alpha
     
-    [out]  alpha   discontinous mesh parameter
+    [out]  alpha   First discontinous mesh parameter
+    [out]  alpha1  Second discontinuous mesh parameter
     """
     
     if polynomialOrder == 0 and elementShape == "triangular":
@@ -168,9 +173,99 @@ def getDiscAlpha(polynomialOrder,elementShape):
         alpha = 0.196/2 # optimal position on tri isoparametric element in zeros of quadr. lagrangian polynomials (to be exact 2 values required: node 1-3 0.1832/2, node 4-6 0.2162/2)
     elif polynomialOrder == 2 and elementShape == "quadrilateral":
         alpha = 0.2254 # optimal position on quad isoparametric element in zeros of quadr. lagrangian polynomials
-    else: raise ValueError('Not supported element type!')
+    else: 
+        raise ValueError('Not supported element type!')
     
     return alpha
+
+def computeCoefficentsInterFunction(elementShape,polynomialOrder,numPhysNodes,alpha):
+    """
+    Evaluates the coefficients of the interpolation functions
+
+    [in]    elementShape       Shape of the element
+    [in]    polynomialOrder    Order or Lagrange polynomials for physics approetaXmation
+    [in]    numPhysNodes       Number of discontinuous/physical nodes
+    [in]    alpha              Parameter used for the computation of the positions of the discontinuous nodes
+    
+    [out]   sol                Coefficients of the interpolation functions
+
+    """
+    # get the discontinuous coordinates
+    etaDisc = evalDiscLocCoord(elementShape,polynomialOrder,numPhysNodes,alpha)
+   
+    if elementShape == 'quadrilateral':
+        # computation of the coefficients for the discontinuous interpolation functions for the 4-nodes quadrangle
+        if polynomialOrder == 1:
+            A = np.array([[1, etaDisc[0][0], etaDisc[0][1], etaDisc[0][0]*etaDisc[0][1]],
+                          [1, etaDisc[1][0], etaDisc[1][1], etaDisc[1][0]*etaDisc[1][1]],
+                          [1, etaDisc[2][0], etaDisc[2][1], etaDisc[2][0]*etaDisc[2][1]],
+                          [1, etaDisc[3][0], etaDisc[3][1], etaDisc[3][0]*etaDisc[3][1]]])
+            b = np.array([[1,0,0,0],
+                          [0,1,0,0],
+                          [0,0,1,0],
+                          [0,0,0,1]])
+            
+            sol = np.linalg.solve(A,b).T
+            
+        # computation of the coefficients for the discontinuous interpolation functions for the 9-nodes quadrangle
+        elif polynomialOrder == 2:
+            A = np.array([[1, etaDisc[0][0], etaDisc[0][1], etaDisc[0][0]*etaDisc[0][1], etaDisc[0][0]**2, etaDisc[0][1]**2, etaDisc[0][0]**2*etaDisc[0][1], etaDisc[0][0]*etaDisc[0][1]**2, etaDisc[0][0]**2*etaDisc[0][1]**2],
+                          [1, etaDisc[1][0], etaDisc[1][1], etaDisc[1][0]*etaDisc[1][1], etaDisc[1][0]**2, etaDisc[1][1]**2, etaDisc[1][0]**2*etaDisc[1][1], etaDisc[1][0]*etaDisc[1][1]**2, etaDisc[1][0]**2*etaDisc[1][1]**2],
+                          [1, etaDisc[2][0], etaDisc[2][1], etaDisc[2][0]*etaDisc[2][1], etaDisc[2][0]**2, etaDisc[2][1]**2, etaDisc[2][0]**2*etaDisc[2][1], etaDisc[2][0]*etaDisc[2][1]**2, etaDisc[2][0]**2*etaDisc[2][1]**2],
+                          [1, etaDisc[3][0], etaDisc[3][1], etaDisc[3][0]*etaDisc[3][1], etaDisc[3][0]**2, etaDisc[3][1]**2, etaDisc[3][0]**2*etaDisc[3][1], etaDisc[3][0]*etaDisc[3][1]**2, etaDisc[3][0]**2*etaDisc[3][1]**2],
+                          [1, etaDisc[4][0], etaDisc[4][1], etaDisc[4][0]*etaDisc[4][1], etaDisc[4][0]**2, etaDisc[4][1]**2, etaDisc[4][0]**2*etaDisc[4][1], etaDisc[4][0]*etaDisc[4][1]**2, etaDisc[4][0]**2*etaDisc[4][1]**2],
+                          [1, etaDisc[5][0], etaDisc[5][1], etaDisc[5][0]*etaDisc[5][1], etaDisc[5][0]**2, etaDisc[5][1]**2, etaDisc[5][0]**2*etaDisc[5][1], etaDisc[5][0]*etaDisc[5][1]**2, etaDisc[5][0]**2*etaDisc[5][1]**2],
+                          [1, etaDisc[6][0], etaDisc[6][1], etaDisc[6][0]*etaDisc[6][1], etaDisc[6][0]**2, etaDisc[6][1]**2, etaDisc[6][0]**2*etaDisc[6][1], etaDisc[6][0]*etaDisc[6][1]**2, etaDisc[6][0]**2*etaDisc[6][1]**2],
+                          [1, etaDisc[7][0], etaDisc[7][1], etaDisc[7][0]*etaDisc[7][1], etaDisc[7][0]**2, etaDisc[7][1]**2, etaDisc[7][0]**2*etaDisc[7][1], etaDisc[7][0]*etaDisc[7][1]**2, etaDisc[7][0]**2*etaDisc[7][1]**2],
+                          [1, etaDisc[8][0], etaDisc[8][1], etaDisc[8][0]*etaDisc[8][1], etaDisc[8][0]**2, etaDisc[8][1]**2, etaDisc[8][0]**2*etaDisc[8][1], etaDisc[8][0]*etaDisc[8][1]**2, etaDisc[8][0]**2*etaDisc[8][1]**2]])
+            b = np.array([[1,0,0,0,0,0,0,0,0],
+                          [0,1,0,0,0,0,0,0,0],
+                          [0,0,1,0,0,0,0,0,0],
+                          [0,0,0,1,0,0,0,0,0],
+                          [0,0,0,0,1,0,0,0,0],
+                          [0,0,0,0,0,1,0,0,0],
+                          [0,0,0,0,0,0,1,0,0],
+                          [0,0,0,0,0,0,0,1,0],
+                          [0,0,0,0,0,0,0,0,1]])
+            
+            sol = np.linalg.solve(A,b).T
+            
+        else:
+            raise ValueError('High order quad element type not available yet')
+        
+    else:
+        # computation of the coefficients for the discontinuous interpolation functions for the 3-nodes triangle
+        if polynomialOrder == 1:
+            A = np.array([[1, etaDisc[0][0], etaDisc[0][1]],
+                          [1, etaDisc[1][0], etaDisc[1][1]],
+                          [1, etaDisc[2][0], etaDisc[2][1]]])
+            b = np.array([[1,0,0],
+                          [0,1,0],
+                          [0,0,1]])
+            
+            sol = np.linalg.solve(A,b).T
+            
+        # computation of the coefficients for the discontinuous interpolation functions for the 6-nodes triangle
+        elif polynomialOrder == 2:
+            A = np.array([[1, etaDisc[0][0], etaDisc[0][1], etaDisc[0][0]*etaDisc[0][1], etaDisc[0][0]**2, etaDisc[0][1]**2],
+                          [1, etaDisc[1][0], etaDisc[1][1], etaDisc[1][0]*etaDisc[1][1], etaDisc[1][0]**2, etaDisc[1][1]**2],
+                          [1, etaDisc[2][0], etaDisc[2][1], etaDisc[2][0]*etaDisc[2][1], etaDisc[2][0]**2, etaDisc[2][1]**2],
+                          [1, etaDisc[3][0], etaDisc[3][1], etaDisc[3][0]*etaDisc[3][1], etaDisc[3][0]**2, etaDisc[3][1]**2],
+                          [1, etaDisc[4][0], etaDisc[4][1], etaDisc[4][0]*etaDisc[4][1], etaDisc[4][0]**2, etaDisc[4][1]**2],
+                          [1, etaDisc[5][0], etaDisc[5][1], etaDisc[5][0]*etaDisc[5][1], etaDisc[5][0]**2, etaDisc[5][1]**2]])
+            b = np.array([[1,0,0,0,0,0],
+                          [0,1,0,0,0,0],
+                          [0,0,1,0,0,0],
+                          [0,0,0,1,0,0],
+                          [0,0,0,0,1,0],
+                          [0,0,0,0,0,1]])
+            
+            sol = np.linalg.solve(A,b).T
+    
+        else:
+            raise ValueError('High order tri element type not available yet')
+            
+    return sol
 
 def materialProp(conf,Lossy):
     """
@@ -179,7 +274,7 @@ def materialProp(conf,Lossy):
     /!\ The definition of the second coefficient of viscosity or bulk viscosity is ambiguous.
     For this study the bulk viscosity follows the definition from https://arxiv.org/pdf/1707.05876.pdf (page 2)
     
-    [in]   conf     Disctionary containing all testcase specific frequency independend configuration parameters
+    [in]   conf     Dictionary containing all testcase specific frequency independend configuration parameters
     
     [out]  conf     Updated dictionary containing the material properties
 

@@ -50,10 +50,10 @@ def BEM3D():
     # choice of points for the evaluation at field points
     if evaluateFieldPoints: # only ONE parameter is possible
         ManualPoints = False
-        SurfacePoints = False
+        SurfacePoints = True
         SphericalPoints = False # sampled spherical line/grid -> the constant coordinate is chosen in configFunction
         CurrentMeshPoints = False
-        AdditionalMeshPoints = True
+        AdditionalMeshPoints = False
     
     if lossy: # only if SphericalPoints is chosen
         plotVelocity = False # choose if you want to plot the velocity or not when losses are considered
@@ -65,7 +65,7 @@ def BEM3D():
     evaluateAnalytic = True
     
     # evaluation and plot of the error
-    evaluateError, plotError = False, False
+    evaluateError, plotError = True, False
     
     # plotting functions
     plotMesh = False
@@ -408,7 +408,7 @@ def BEM3D():
                 ### delete useless matrix
                 del Int_Mat_A_part2
                 
-                #solve BEM equation 
+                # solve BEM equation 
                 sol = cgs(A,b, x0=None, tol=1e-6)[0]
                 #sol = np.linalg.solve(A,b)
                 #sol = gmres(A,b, x0=None, tol=1e-6, restart=100)[0]

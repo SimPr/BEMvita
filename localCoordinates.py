@@ -22,12 +22,23 @@ def evalContLocCoord(elementType):
     """
     
     # 2D
-    if elementType =="triangle": etaCont = np.array([[0.,0.],[1.,0.],[0.,1.]]) # 3-node triangle
-    elif elementType =="quad": etaCont = np.array([[-1.,-1.],[1.,-1.],[1.,1.],[-1.,1.]]) # 4-node quadrangle
-    elif elementType =="triangle6": etaCont = np.array([[0.,0.],[1.,0.],[0.,1.],[0.5,0.],[0.5,0.5],[0.,0.5]]) # 6-node second order triangle
-    elif elementType =="quad8": etaCont = np.array([[-1.,-1.],[1.,-1.],[1.,1.],[-1.,1.],[0.,-1.],[1.,0.],[0.,1.],[-1.,0.]])  # 8-node second order quadrangle
-    elif elementType =="quad9": etaCont = np.array([[-1.,-1.],[1.,-1.],[1.,1.],[-1.,1.],[0.,-1.],[1.,0.],[0.,1.],[-1.,0.],[0.,0.]]) # 9-node second order quadrangle
-    else: raise ValueError('Not supported element type!')
+    if elementType =="triangle": 
+        etaCont = np.array([[0.,0.],[1.,0.],[0.,1.]]) # 3-node triangle
+        
+    elif elementType =="quad": 
+        etaCont = np.array([[-1.,-1.],[1.,-1.],[1.,1.],[-1.,1.]]) # 4-node quadrangle
+        
+    elif elementType =="triangle6": 
+        etaCont = np.array([[0.,0.],[1.,0.],[0.,1.],[0.5,0.],[0.5,0.5],[0.,0.5]]) # 6-node second order triangle
+        
+    elif elementType =="quad8": 
+        etaCont = np.array([[-1.,-1.],[1.,-1.],[1.,1.],[-1.,1.],[0.,-1.],[1.,0.],[0.,1.],[-1.,0.]])  # 8-node second order quadrangle
+        
+    elif elementType =="quad9": 
+        etaCont = np.array([[-1.,-1.],[1.,-1.],[1.,1.],[-1.,1.],[0.,-1.],[1.,0.],[0.,1.],[-1.,0.],[0.,0.]]) # 9-node second order quadrangle
+    
+    else: 
+        raise ValueError('Not supported element type!')
     
     return etaCont
 
@@ -48,12 +59,20 @@ def evalDiscLocCoord(elementShape,polynomialOrder,numPhysNodes,alpha):
     if elementShape == "quadrilateral":
         etaDiscBasis = [-1.+alpha,0.,1.-alpha]
     else:
+        # for triangular mesh collocation points are meshed into the zeros of Legendre polynomials
         if polynomialOrder == 1:
+            # first version: position with the alpha parameter
+            etaDiscBasisTri = [alpha,1./2-alpha/2,1.-2*alpha]
+            
+            # second version: with the zeros of Legendre polynomials for quadrilaterals
             a = 0.4226
+            
         else:
+            # first version : position of the nodes of the quadratic triangle with alpha                   
+            etaDiscBasisTri = [alpha,1./2-alpha/2,1.-2*alpha]            
+            
+            # second version: with the zeros of Legendre polynomials for quadrilaterals
             a = 0.2254
-
-        etaDiscBasisTri = [alpha,1./2-alpha/2,1.-2*alpha]
 
     # 2D
     if elementShape == "triangular" and polynomialOrder == 0:
@@ -63,14 +82,13 @@ def evalDiscLocCoord(elementShape,polynomialOrder,numPhysNodes,alpha):
        etaDisc = np.array([[etaDiscBasis[0],etaDiscBasis[0]]]) 
        
     elif elementShape == "triangular" and polynomialOrder == 1:       
-        # older version
-        # etaDisc = np.array([[etaDiscBasisTri[0],etaDiscBasisTri[0]],
-        #                   [etaDiscBasisTri[2],etaDiscBasisTri[0]],
-        #                   [etaDiscBasisTri[0],etaDiscBasisTri[2]]]) # 3-node triangle
-
-        etaDisc = np.array([[1/4*a*(2-a),1/4*a**2],
-                            [(2-a)**2/4,a*(2-a)/4],
-                            [a*(2-a)/4,(2-a)**2/4]]) # 3-node triangle
+        etaDisc = np.array([[etaDiscBasisTri[0],etaDiscBasisTri[0]],
+                          [etaDiscBasisTri[2],etaDiscBasisTri[0]],
+                          [etaDiscBasisTri[0],etaDiscBasisTri[2]]]) # 3-node triangle
+        
+        # etaDisc = np.array([[1/4*a*(2-a),1/4*a**2],
+        #                     [(2-a)**2/4,a*(2-a)/4],
+        #                     [a*(2-a)/4,(2-a)**2/4]]) # 3-node triangle
         
     elif elementShape == "quadrilateral" and polynomialOrder == 1:         
         etaDisc = np.array([[etaDiscBasis[0],etaDiscBasis[0]],
@@ -78,21 +96,20 @@ def evalDiscLocCoord(elementShape,polynomialOrder,numPhysNodes,alpha):
                           [etaDiscBasis[2],etaDiscBasis[2]],
                           [etaDiscBasis[0],etaDiscBasis[2]]]) # 4-node quadrangle
         
-    elif elementShape == "triangular" and polynomialOrder == 2:   
-        # older version            
-        # etaDisc = np.array([[etaDiscBasisTri[0],etaDiscBasisTri[0]],
-        #                   [etaDiscBasisTri[2],etaDiscBasisTri[0]],
-        #                   [etaDiscBasisTri[0],etaDiscBasisTri[2]],
-        #                   [etaDiscBasisTri[1],etaDiscBasisTri[0]],
-        #                   [etaDiscBasisTri[1],etaDiscBasisTri[1]],
-        #                   [etaDiscBasisTri[0],etaDiscBasisTri[1]]]) # 6-node second order triangle
-        
-        etaDisc = np.array([[1/4*a*(2-a),1/4*a**2],
-                            [(2-a)**2/4,a*(2-a)/4],
-                            [a*(2-a)/4,(2-a)**2/4],
-                            [(1/4*a*(2-a)+(2-a)**2/4)/2,(1/4*a**2+a*(2-a)/4)/2],                            
-                            [((2-a)**2/4+a*(2-a)/4)/2,(a*(2-a)/4+(2-a)**2/4)/2],
-                            [(1/4*a*(2-a)+a*(2-a)/4)/2,(1/4*a**2+(2-a)**2/4)/2]]) # 6-node second order triangle
+    elif elementShape == "triangular" and polynomialOrder == 2: 
+        etaDisc = np.array([[etaDiscBasisTri[0],etaDiscBasisTri[0]],
+                          [etaDiscBasisTri[2],etaDiscBasisTri[0]],
+                          [etaDiscBasisTri[0],etaDiscBasisTri[2]],
+                          [etaDiscBasisTri[1],etaDiscBasisTri[0]],
+                          [etaDiscBasisTri[1],etaDiscBasisTri[1]],
+                          [etaDiscBasisTri[0],etaDiscBasisTri[1]]]) # 6-node second order triangle   
+
+        # etaDisc = np.array([[1/4*a*(2-a),1/4*a**2],
+        #                     [(2-a)**2/4,a*(2-a)/4],
+        #                     [a*(2-a)/4,(2-a)**2/4],
+        #                     [1/4*a**2, 1/4*a*(2-a)],
+        #                     [1/4*(2-a),1/4*a],
+        #                     [1/4*(2-a),1/4*(2-a)]]) # 6-node second order triangle
             
     elif elementShape == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 8: #check
         etaDisc = np.array([[etaDiscBasis[0],etaDiscBasis[0]],
@@ -133,11 +150,16 @@ def mappingTriToQuad(gamma):
     gammaX = gamma[0]
     gammaY = gamma[1]
     
-    if gammaX+gammaY==0: # in this case etaX is set equal to -1. 
+    # mapping onto the first coordinate etaX
+    etaX = 2*(gammaX+gammaY)-1
+    
+    # mapping onto the second coordinate etaY    
+    if gammaX+gammaY==0: # in this case etaY is set equal to -1. 
         etaY = -1
     else:
         etaY = (gammaY-gammaX)/(gammaY+gammaX)
-    etaX = 2*(gammaX+gammaY)-1
+
+    # new mapped coordinates (forthtransformation)
     eta = np.array([etaX,etaY])
     
     return eta
@@ -157,8 +179,13 @@ def mappingQuadToTri(eta):
     etaX = eta[:,0]
     etaY = eta[:,1]
         
+    # mapping onto the first coordinate gammaX
     gammaX = 0.25*(1+etaX)*(1-etaY)
+    
+    # mapping onto the second coordinate gammaY
     gammaY = 0.25*(1+etaX)*(1+etaY)
+    
+    # new mapped coordinates (backtransformation)
     gamma = np.array([gammaX,gammaY])
     
     return gamma.T
@@ -185,6 +212,7 @@ def polarTrafoTriangle(etaCP,etaGP,numTri):
     
     # height of triangles (=distances of the singular point to the edges of quad.)
     H = 1 + etaCPy,1 - etaCPx,1 - etaCPy,1 + etaCPx
+    
     # angles in the corner of the triangle
     theta = [- np.pi + np.arctan(H[0]/H[3]),-np.arctan(H[0]/H[1]),np.arctan(H[2]/H[1]),np.pi - np.arctan(H[2]/H[3])]
     theta.append(theta[0] + 2*np.pi) # additional 5th angle to describe triangles

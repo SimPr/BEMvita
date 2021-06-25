@@ -5,7 +5,7 @@ Created on Tue Sep 22 14:43:44 2020
 
 @author: simonep
 """
-from localCoordinates import mappingQuadToTri, evalDiscLocCoord
+from localCoordinates import mappingQuadToTri
 
 import numpy as np
 from numba import njit
@@ -83,30 +83,40 @@ def get_dN(elementType, eta):
     lengthEqualizer = np.ones_like(etaX)
     
     # 2D
-    if elementType == "triangle": dN = np.array([[-lengthEqualizer,-lengthEqualizer],
-                                            [lengthEqualizer,0*lengthEqualizer],
-                                            [0*lengthEqualizer,lengthEqualizer]]) # 3-node triangle
-    elif elementType == "quad": dN = np.array([[etaY/4-1/4,etaX/4-1/4],
-                                          [1/4-etaY/4,-etaX/4-1/4],
-                                          [etaY/4+1/4,etaX/4+1/4],
-                                          [-etaY/4-1/4,1/4-etaX/4]]) # 4-node quadrangle
-    elif elementType == "triangle6": dN = np.array([[4*etaY+4*etaX-3,4*etaY+4*etaX-3],
-                                               [4*etaX-1,0*lengthEqualizer],
-                                               [0*lengthEqualizer,4*etaY-1],
-                                               [4-8*etaX-4*etaY,-4*etaX],
-                                               [4*etaY,4*etaX],
-                                               [-4*etaY,4-4*etaX-8*etaY]]) # 6-node second order triangle
+    if elementType == "triangle":
+        dN = np.array([[-lengthEqualizer,-lengthEqualizer],
+                       [lengthEqualizer,0*lengthEqualizer],
+                       [0*lengthEqualizer,lengthEqualizer]]) # 3-node triangle
+        
+    elif elementType == "quad": 
+        dN = np.array([[etaY/4-1/4,etaX/4-1/4],
+                       [1/4-etaY/4,-etaX/4-1/4],
+                       [etaY/4+1/4,etaX/4+1/4],
+                       [-etaY/4-1/4,1/4-etaX/4]]) # 4-node quadrangle
+        
+    elif elementType == "triangle6": 
+        dN = np.array([[4*etaY+4*etaX-3,4*etaY+4*etaX-3],
+                       [4*etaX-1,0*lengthEqualizer],
+                       [0*lengthEqualizer,4*etaY-1],
+                       [4-8*etaX-4*etaY,-4*etaX],
+                       [4*etaY,4*etaX],
+                       [-4*etaY,4-4*etaX-8*etaY]]) # 6-node second order triangle
+        
     # elif elementType == "quad8": dN = np.array([[]])  # 8-node second order quadrangle
-    elif elementType == "quad9": dN = np.array([[etaY*(etaY/2-1/2)*(etaX/2-1/2)+(etaY*etaX*(etaY/2-1/2))/2,etaX*(etaY/2-1/2)*(etaX/2-1/2)+(etaY*etaX*(etaX/2-1/2))/2],
-                                           [etaY*(etaY/2-1/2)*(etaX/2+1/2)+(etaY*etaX*(etaY/2-1/2))/2,etaX*(etaY/2-1/2)*(etaX/2+1/2)+(etaY*etaX*(etaX/2+1/2))/2],
-                                           [etaY*(etaY/2+1/2)*(etaX/2+1/2)+(etaY*etaX*(etaY/2+1/2))/2,etaX*(etaY/2+1/2)*(etaX/2+1/2)+(etaY*etaX*(etaX/2+1/2))/2],
-                                           [etaY*(etaY/2+1/2)*(etaX/2-1/2)+(etaY*etaX*(etaY/2+1/2))/2,etaX*(etaY/2+1/2)*(etaX/2-1/2)+(etaY*etaX*(etaX/2-1/2))/2],
-                                           [-etaY*(etaY/2-1/2)*(etaX-1)-etaY*(etaY/2-1/2)*(etaX+1),-(etaY/2-1/2)*(etaX-1)*(etaX+1)-(etaY*(etaX-1)*(etaX+1))/2],
-                                           [-(etaX/2+1/2)*(etaY-1)*(etaY+1)-(etaX*(etaY-1)*(etaY+1))/2,-etaX*(etaX/2+1/2)*(etaY-1)-etaX*(etaX/2+1/2)*(etaY+1)],
-                                           [-etaY*(etaY/2+1/2)*(etaX-1)-etaY*(etaY/2+1/2)*(etaX+1),-(etaY/2+1/2)*(etaX-1)*(etaX+1)-(etaY*(etaX-1)*(etaX+1))/2],
-                                           [-(etaX/2-1/2)*(etaY-1)*(etaY+1)-(etaX*(etaY-1)*(etaY+1))/2,-etaX*(etaX/2-1/2)*(etaY-1)-etaX*(etaX/2-1/2)*(etaY+1)],
-                                           [(etaY-1)*(etaY+1)*(etaX-1)+(etaY-1)*(etaY+1)*(etaX+1),(etaY-1)*(etaX-1)*(etaX+1)+(etaY+1)*(etaX-1)*(etaX+1)]]) # 9-node second order quadrangle
-    else: raise ValueError('Not supported element type!')
+    
+    elif elementType == "quad9": 
+        dN = np.array([[etaY*(etaY/2-1/2)*(etaX/2-1/2)+(etaY*etaX*(etaY/2-1/2))/2,etaX*(etaY/2-1/2)*(etaX/2-1/2)+(etaY*etaX*(etaX/2-1/2))/2],
+                       [etaY*(etaY/2-1/2)*(etaX/2+1/2)+(etaY*etaX*(etaY/2-1/2))/2,etaX*(etaY/2-1/2)*(etaX/2+1/2)+(etaY*etaX*(etaX/2+1/2))/2],
+                       [etaY*(etaY/2+1/2)*(etaX/2+1/2)+(etaY*etaX*(etaY/2+1/2))/2,etaX*(etaY/2+1/2)*(etaX/2+1/2)+(etaY*etaX*(etaX/2+1/2))/2],
+                       [etaY*(etaY/2+1/2)*(etaX/2-1/2)+(etaY*etaX*(etaY/2+1/2))/2,etaX*(etaY/2+1/2)*(etaX/2-1/2)+(etaY*etaX*(etaX/2-1/2))/2],
+                       [-etaY*(etaY/2-1/2)*(etaX-1)-etaY*(etaY/2-1/2)*(etaX+1),-(etaY/2-1/2)*(etaX-1)*(etaX+1)-(etaY*(etaX-1)*(etaX+1))/2],
+                       [-(etaX/2+1/2)*(etaY-1)*(etaY+1)-(etaX*(etaY-1)*(etaY+1))/2,-etaX*(etaX/2+1/2)*(etaY-1)-etaX*(etaX/2+1/2)*(etaY+1)],
+                       [-etaY*(etaY/2+1/2)*(etaX-1)-etaY*(etaY/2+1/2)*(etaX+1),-(etaY/2+1/2)*(etaX-1)*(etaX+1)-(etaY*(etaX-1)*(etaX+1))/2],
+                       [-(etaX/2-1/2)*(etaY-1)*(etaY+1)-(etaX*(etaY-1)*(etaY+1))/2,-etaX*(etaX/2-1/2)*(etaY-1)-etaX*(etaX/2-1/2)*(etaY+1)],
+                       [(etaY-1)*(etaY+1)*(etaX-1)+(etaY-1)*(etaY+1)*(etaX+1),(etaY-1)*(etaX-1)*(etaX+1)+(etaY+1)*(etaX-1)*(etaX+1)]]) # 9-node second order quadrangle
+    
+    else: 
+        raise ValueError('Not supported element type!')
     
     return dN.T
 
@@ -132,17 +142,12 @@ def get_dN_mappedTriToQuad(elementType, eta):
         
     lengthEqualizer = np.ones_like(etaX)
     
-    # 2D
+    # derivative of shape functions after mapping
     if elementType =="triangle":        
         dN_mapped = np.array([[-0.5*lengthEqualizer,0*lengthEqualizer],
                               [0.25*(1-etaY),-0.25*(1+etaX)],
                               [0.25*(1+etaY),0.25*(1+etaX)]]) # 3-node triangle
-    # elif elementType =="triangle6": dN_mapped = np.array([[etaX-0.5,0*lengthEqualizer],
-    #                                                  [0.25*(1-etaY)*(etaX-etaY-etaX*etaY),-0.25*(1+etaX)*(etaX-etaY-etaX*etaY)],
-    #                                                  [0.25*(1+etaY)*(etaX+etaY+etaX*etaY),0.25*(1+etaX)*(etaX+etaY+etaX*etaY)],
-    #                                                  [-etaX*(1-etaY),-0.5*(1-etaX*etaX)],
-    #                                                  [0.25*(1+etaY)*(1-etaY)*(2*etaX+2),-0.5*(1+etaX)*(1+etaX)*etaY],
-    #                                                  [-etaX*(1+etaY),0.5*(1-etaX*etaX)]]) # 6-node second order triangle
+  
     elif elementType =="triangle6":
         dN_mapped = np.array([[etaX-0.5,0*lengthEqualizer],
                               [0.25*(etaX*(1-etaY)**2+etaY**2-etaY),0.25*(etaX**2*(etaY-1)+etaX*(2*etaY-1)+etaY)],
@@ -154,41 +159,6 @@ def get_dN_mappedTriToQuad(elementType, eta):
     else: raise ValueError('Not supported element type!')
         
     return dN_mapped.T
-
-def computeCoefficentTriangularInterFunction(conf,polynomialOrder):
-    """
-    Evaluates the coefficients of the interpolation functions for the
-    triangular mesh
-
-    [in]    conf               Configuration dictionary including properties for discontinous physics approximation
-    [in]    polynomialOrder    Order or Lagrange polynomials for physics approetaXmation
-    
-    [out]   sol                Coefficients of the functions
-
-    """
-    # get the discontinuous coordinates of triangular element
-    etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'])
-   
-    # computation of the coefficients for the discontinuous interpolation functions for the 3-nodes triangle
-    if polynomialOrder == 1:
-        A = np.array([[1,etaDisc[0][0],etaDisc[0][1]],[1,etaDisc[1][0],etaDisc[1][1]],[1,etaDisc[2][0],etaDisc[2][1]]])
-        b = np.array([[1,0,0],[0,1,0],[0,0,1]])
-        
-        sol = np.linalg.solve(A,b).T
-        
-    # computation of the coefficients for the discontinuous interpolation functions for the 6-nodes triangle
-    else:
-        A = np.array([[1,etaDisc[0][0],etaDisc[0][1],etaDisc[0][0]*etaDisc[0][1],etaDisc[0][0]**2,etaDisc[0][1]**2],
-                      [1,etaDisc[1][0],etaDisc[1][1],etaDisc[1][0]*etaDisc[1][1],etaDisc[1][0]**2,etaDisc[1][1]**2],
-                      [1,etaDisc[2][0],etaDisc[2][1],etaDisc[2][0]*etaDisc[2][1],etaDisc[2][0]**2,etaDisc[2][1]**2],
-                      [1,etaDisc[3][0],etaDisc[3][1],etaDisc[3][0]*etaDisc[3][1],etaDisc[3][0]**2,etaDisc[3][1]**2],
-                      [1,etaDisc[4][0],etaDisc[4][1],etaDisc[4][0]*etaDisc[4][1],etaDisc[4][0]**2,etaDisc[4][1]**2],
-                      [1,etaDisc[5][0],etaDisc[5][1],etaDisc[5][0]*etaDisc[5][1],etaDisc[5][0]**2,etaDisc[5][1]**2]])
-        b = np.array([[1,0,0,0,0,0],[0,1,0,0,0,0],[0,0,1,0,0,0],[0,0,0,1,0,0],[0,0,0,0,1,0],[0,0,0,0,0,1]])
-        
-        sol = np.linalg.solve(A,b).T
-    
-    return sol
     
 def get_Ndisc(conf,elementType,polynomialOrder,numPhysNodes,alpha,eta):
     """
@@ -198,6 +168,7 @@ def get_Ndisc(conf,elementType,polynomialOrder,numPhysNodes,alpha,eta):
     [-1,1] x [-1,1] for quadrangular and on [0,1] x [0,1] for triangular elements.     
     Taken from [].
     
+    [in]    sol                Coefficients of the interpolation functions     
     [in]    elementType        Element type of continous geometry
     [in]    polynomialOrder    Order or Lagrange polynomials for physics approetaXmation
     [in]    numPhysNodes       Number of discontinous nodes, i.e. collocation points per element
@@ -210,50 +181,48 @@ def get_Ndisc(conf,elementType,polynomialOrder,numPhysNodes,alpha,eta):
     etaX = eta[:,0]
     etaY = eta[:,1]
     
-    # parameter for the coefficients of the interpolation function    
-    if elementType == "quadrilateral":
-        alphaFac1 = 1-alpha
-    else:
-        sol = computeCoefficentTriangularInterFunction(conf,polynomialOrder)
+    # get the (already computed) coefficients of the interpolation functions
+    sol = conf['coefficientsInterFunc']
     
+    # for equalization of the shape in case of constant derivatives
     lengthEqualizer = np.ones_like(etaX)
     
-    # 2D
+    # Discontinuous interpolation function
     if polynomialOrder == 0:
         Ndisc = np.array([[1*lengthEqualizer]]) # 1-node triangle or quadrangle
         
     elif elementType == "triangular" and polynomialOrder == 1:
-        Ndisc = np.array([[sol[0][0]+sol[0][1]*etaX+sol[0][2]*etaY],
-                             [sol[1][0]+sol[1][1]*etaX+sol[1][2]*etaY],
-                             [sol[2][0]+sol[2][1]*etaX+sol[2][2]*etaY]]) # 3-node triangle
+        Ndisc = np.array([[sol[0][0] + sol[0][1]*etaX + sol[0][2]*etaY],
+                          [sol[1][0] + sol[1][1]*etaX + sol[1][2]*etaY],
+                          [sol[2][0] + sol[2][1]*etaX + sol[2][2]*etaY]]) # 3-node triangle
         
-    elif elementType == "quadrilateral" and polynomialOrder == 1:
-        Ndisc = np.array([[(1/2-etaX/(2*alphaFac1))*(1/2-etaY/(2*alphaFac1))],
-                          [(1/2+etaX/(2*alphaFac1))*(1/2-etaY/(2*alphaFac1))],
-                          [(1/2+etaX/(2*alphaFac1))*(1/2+etaY/(2*alphaFac1))],
-                          [(1/2-etaX/(2*alphaFac1))*(1/2+etaY/(2*alphaFac1))]]) # 4-node quadrangle
+    elif elementType == "quadrilateral" and polynomialOrder == 1:        
+        Ndisc = np.array([[sol[0][0] + sol[0][1]*etaX + sol[0][2]*etaY + sol[0][3]*etaX*etaY],
+                          [sol[1][0] + sol[1][1]*etaX + sol[1][2]*etaY + sol[1][3]*etaX*etaY],
+                          [sol[2][0] + sol[2][1]*etaX + sol[2][2]*etaY + sol[2][3]*etaX*etaY],
+                          [sol[3][0] + sol[3][1]*etaX + sol[3][2]*etaY + sol[3][3]*etaX*etaY]]) # 4-node quadrangle
         
     elif elementType == "triangular" and polynomialOrder == 2:
-        Ndisc = np.array([[sol[0][0]+sol[0][1]*etaX+sol[0][2]*etaY+sol[0][3]*etaX*etaY+sol[0][4]*etaX**2+sol[0][5]*etaY**2],
-                          [sol[1][0]+sol[1][1]*etaX+sol[1][2]*etaY+sol[1][3]*etaX*etaY+sol[1][4]*etaX**2+sol[1][5]*etaY**2],
-                          [sol[2][0]+sol[2][1]*etaX+sol[2][2]*etaY+sol[2][3]*etaX*etaY+sol[2][4]*etaX**2+sol[2][5]*etaY**2],
-                          [sol[3][0]+sol[3][1]*etaX+sol[3][2]*etaY+sol[3][3]*etaX*etaY+sol[3][4]*etaX**2+sol[3][5]*etaY**2],
-                          [sol[4][0]+sol[4][1]*etaX+sol[4][2]*etaY+sol[4][3]*etaX*etaY+sol[4][4]*etaX**2+sol[4][5]*etaY**2],
-                          [sol[5][0]+sol[5][1]*etaX+sol[5][2]*etaY+sol[5][3]*etaX*etaY+sol[5][4]*etaX**2+sol[5][5]*etaY**2]]) # 3-node triangle  
+        Ndisc = np.array([[sol[0][0] + sol[0][1]*etaX + sol[0][2]*etaY + sol[0][3]*etaX*etaY + sol[0][4]*etaX**2 + sol[0][5]*etaY**2],
+                          [sol[1][0] + sol[1][1]*etaX + sol[1][2]*etaY + sol[1][3]*etaX*etaY + sol[1][4]*etaX**2 + sol[1][5]*etaY**2],
+                          [sol[2][0] + sol[2][1]*etaX + sol[2][2]*etaY + sol[2][3]*etaX*etaY + sol[2][4]*etaX**2 + sol[2][5]*etaY**2],
+                          [sol[3][0] + sol[3][1]*etaX + sol[3][2]*etaY + sol[3][3]*etaX*etaY + sol[3][4]*etaX**2 + sol[3][5]*etaY**2],
+                          [sol[4][0] + sol[4][1]*etaX + sol[4][2]*etaY + sol[4][3]*etaX*etaY + sol[4][4]*etaX**2 + sol[4][5]*etaY**2],
+                          [sol[5][0] + sol[5][1]*etaX + sol[5][2]*etaY + sol[5][3]*etaX*etaY + sol[5][4]*etaX**2 + sol[5][5]*etaY**2]]) # 3-node triangle  
     
     # elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 8:
     #     Ndisc = np.array([[]])  # 8-node second order quadrangle
     
     elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 9:
-        Ndisc = np.array([[(etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1))],
-                          [(etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1))],
-                          [(etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1))],
-                          [(etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1))],
-                          [(1-(etaX**2/alphaFac1**2))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1))],
-                          [(etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(1-(etaY**2/alphaFac1**2))],
-                          [(1-(etaX**2/alphaFac1**2))*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1))],
-                          [(etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(1-(etaY**2/alphaFac1**2))],
-                          [(1-(etaX**2/alphaFac1**2))*(1-(etaY**2/alphaFac1**2))]]) # 9-node second order quadrangle
+        Ndisc = np.array([[sol[0][0] + sol[0][1]*etaX + sol[0][2]*etaY + sol[0][3]*etaX*etaY + sol[0][4]*etaX**2 + sol[0][5]*etaY**2 + sol[0][6]*etaX**2*etaY + sol[0][7]*etaX*etaY**2 + sol[0][8]*etaX**2*etaY**2],
+                          [sol[1][0] + sol[1][1]*etaX + sol[1][2]*etaY + sol[1][3]*etaX*etaY + sol[1][4]*etaX**2 + sol[1][5]*etaY**2 + sol[1][6]*etaX**2*etaY + sol[1][7]*etaX*etaY**2 + sol[1][8]*etaX**2*etaY**2],
+                          [sol[2][0] + sol[2][1]*etaX + sol[2][2]*etaY + sol[2][3]*etaX*etaY + sol[2][4]*etaX**2 + sol[2][5]*etaY**2 + sol[2][6]*etaX**2*etaY + sol[2][7]*etaX*etaY**2 + sol[2][8]*etaX**2*etaY**2],
+                          [sol[3][0] + sol[3][1]*etaX + sol[3][2]*etaY + sol[3][3]*etaX*etaY + sol[3][4]*etaX**2 + sol[3][5]*etaY**2 + sol[3][6]*etaX**2*etaY + sol[3][7]*etaX*etaY**2 + sol[3][8]*etaX**2*etaY**2],
+                          [sol[4][0] + sol[4][1]*etaX + sol[4][2]*etaY + sol[4][3]*etaX*etaY + sol[4][4]*etaX**2 + sol[4][5]*etaY**2 + sol[4][6]*etaX**2*etaY + sol[4][7]*etaX*etaY**2 + sol[4][8]*etaX**2*etaY**2],
+                          [sol[5][0] + sol[5][1]*etaX + sol[5][2]*etaY + sol[5][3]*etaX*etaY + sol[5][4]*etaX**2 + sol[5][5]*etaY**2 + sol[5][6]*etaX**2*etaY + sol[5][7]*etaX*etaY**2 + sol[5][8]*etaX**2*etaY**2],
+                          [sol[6][0] + sol[6][1]*etaX + sol[6][2]*etaY + sol[6][3]*etaX*etaY + sol[6][4]*etaX**2 + sol[6][5]*etaY**2 + sol[6][6]*etaX**2*etaY + sol[6][7]*etaX*etaY**2 + sol[6][8]*etaX**2*etaY**2],
+                          [sol[7][0] + sol[7][1]*etaX + sol[7][2]*etaY + sol[7][3]*etaX*etaY + sol[7][4]*etaX**2 + sol[7][5]*etaY**2 + sol[7][6]*etaX**2*etaY + sol[7][7]*etaX*etaY**2 + sol[7][8]*etaX**2*etaY**2],
+                          [sol[8][0] + sol[8][1]*etaX + sol[8][2]*etaY + sol[8][3]*etaX*etaY + sol[8][4]*etaX**2 + sol[8][5]*etaY**2 + sol[8][6]*etaX**2*etaY + sol[8][7]*etaX*etaY**2 + sol[8][8]*etaX**2*etaY**2]]) # 6-node quadrangle      
     
     else: 
         raise ValueError('Not supported element type!')
@@ -278,34 +247,23 @@ def get_dNdisc(conf,elementType,polynomialOrder,numPhysNodes,alpha,eta):
     etaX = eta[:,0]
     etaY = eta[:,1]
     
-    if elementType == "quadrilateral":
-        alphaFac1 = 1-alpha
-    else:
-         sol = computeCoefficentTriangularInterFunction(conf,polynomialOrder)
+    # computation of the coefficents for the interpolation functions
+    sol = conf['coefficientsInterFunc']
     
+    # for equalization of the shape in case of constant derivatives
     lengthEqualizer = np.ones_like(etaX)
     
     # 2D
-    if polynomialOrder == 0:
-        dNdisc = np.array([[0*lengthEqualizer,0*lengthEqualizer,0*lengthEqualizer]]) # 1-node triangle or quadrangle
-   
-    elif elementType == "triangular" and polynomialOrder == 1:
-        dNdisc = np.array([[sol[0][1]*lengthEqualizer,sol[0][2]*lengthEqualizer,
-                            0*lengthEqualizer],
-                            [sol[1][1]*lengthEqualizer,sol[1][2]*lengthEqualizer,
-                            0*lengthEqualizer],
-                            [sol[2][1]*lengthEqualizer,sol[2][2]*lengthEqualizer,
-                            0*lengthEqualizer]]) # 3-node triangle
+    if elementType == "triangular" and polynomialOrder == 1:
+        dNdisc = np.array([[sol[0][1]*lengthEqualizer, sol[0][2]*lengthEqualizer, 0*lengthEqualizer],
+                           [sol[1][1]*lengthEqualizer, sol[1][2]*lengthEqualizer, 0*lengthEqualizer],
+                           [sol[2][1]*lengthEqualizer, sol[2][2]*lengthEqualizer, 0*lengthEqualizer]]) # 3-node triangle
 
-    elif elementType == "quadrilateral" and polynomialOrder == 1:
-        dNdisc = np.array([[-1/(2*alphaFac1)*(1/2-etaY/(2*alphaFac1)),
-                           -1/(2*alphaFac1)*(1/2-etaX/(2*alphaFac1)), 0*lengthEqualizer],
-                          [1/(2*alphaFac1)*(1/2-etaY/(2*alphaFac1)),
-                           -1/(2*alphaFac1)*(1/2+etaX/(2*alphaFac1)), 0*lengthEqualizer],
-                          [1/(2*alphaFac1)*(1/2+etaY/(2*alphaFac1)),
-                           1/(2*alphaFac1)*(1/2+etaX/(2*alphaFac1)), 0*lengthEqualizer],
-                          [-1/(2*alphaFac1)*(1/2+etaY/(2*alphaFac1)),
-                           1/(2*alphaFac1)*(1/2-etaX/(2*alphaFac1)), 0*lengthEqualizer]]) 
+    elif elementType == "quadrilateral" and polynomialOrder == 1:        
+        dNdisc = np.array([[sol[0][1] + sol[0][3]*etaY, sol[0][2] + sol[0][3]*etaX, 0*lengthEqualizer],
+                           [sol[1][1] + sol[1][3]*etaY, sol[1][2] + sol[1][3]*etaX, 0*lengthEqualizer],
+                           [sol[2][1] + sol[2][3]*etaY, sol[2][2] + sol[2][3]*etaX, 0*lengthEqualizer],
+                           [sol[3][1] + sol[3][3]*etaY, sol[3][2] + sol[3][3]*etaX, 0*lengthEqualizer]]) 
         
     elif elementType == "triangular" and polynomialOrder == 2:       
         dNdisc = np.array([[sol[0][1]*lengthEqualizer + sol[0][3]*etaY + 2*sol[0][4]*etaX, 
@@ -331,33 +289,35 @@ def get_dNdisc(conf,elementType,polynomialOrder,numPhysNodes,alpha,eta):
     #     Ndisc = np.array([[]])  # 8-node second order quadrangle
     
     elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 9:
-        dNdisc = np.array([[(etaX/alphaFac1**2-1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1)),
-                            (etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(etaY/alphaFac1**2-1/(2*alphaFac1)),
+        dNdisc = np.array([[sol[0][1] + sol[0][3]*etaY + 2*sol[0][4]*etaX + 2*sol[0][6]*etaX*etaY + sol[0][7]*etaY**2 + 2*sol[0][8]*etaX*etaY**2,
+                            sol[0][2] + sol[0][3]*etaX + 2*sol[0][5]*etaY + sol[0][6]*etaX**2 + 2*sol[0][7]*etaX*etaY + 2*sol[0][8]*etaX**2*etaY,
                             0*lengthEqualizer],
-                          [(etaX/alphaFac1**2+1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1)),
-                           (etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(etaY/alphaFac1**2-1/(2*alphaFac1)),
-                           0*lengthEqualizer],
-                          [(etaX/alphaFac1**2+1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1)),
-                           (etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(etaY/alphaFac1**2+1/(2*alphaFac1)),
-                           0*lengthEqualizer],
-                          [(etaX/alphaFac1**2-1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1)),
-                            (etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(etaY/alphaFac1**2+1/(2*alphaFac1)),
+                           [sol[1][1] + sol[1][3]*etaY + 2*sol[1][4]*etaX + 2*sol[1][6]*etaX*etaY + sol[1][7]*etaY**2 + 2*sol[1][8]*etaX*etaY**2,
+                            sol[1][2] + sol[1][3]*etaX + 2*sol[1][5]*etaY + sol[1][6]*etaX**2 + 2*sol[1][7]*etaX*etaY + 2*sol[1][8]*etaX**2*etaY,
                             0*lengthEqualizer],
-                          [-2*etaX/alphaFac1**2*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1)),
-                           (1-etaX**2/alphaFac1**2)*(etaY/alphaFac1**2-1/(2*alphaFac1)),
-                           0*lengthEqualizer],
-                          [(etaX/alphaFac1**2+1/(2*alphaFac1))*(1-etaY**2/alphaFac1**2),
-                           (etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(-2*etaY/alphaFac1**2),
-                           0*lengthEqualizer],
-                          [-2*etaX/alphaFac1**2*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1)),
-                           (1-etaX**2/alphaFac1**2)*(etaY/alphaFac1**2+1/(2*alphaFac1)),
-                           0*lengthEqualizer],
-                          [(etaX/alphaFac1**2-1/(2*alphaFac1))*(1-etaY**2/alphaFac1**2),
-                           (etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(-2*etaY/alphaFac1**2),
-                           0*lengthEqualizer],
-                          [-2*etaX/alphaFac1**2*(1-etaY**2/alphaFac1**2),
-                           (1-etaX**2/alphaFac1**2)*(-2*etaY/alphaFac1**2),
-                           0*lengthEqualizer]]) # 9-node second order quadrangle
+                           [sol[2][1] + sol[2][3]*etaY + 2*sol[2][4]*etaX + 2*sol[2][6]*etaX*etaY + sol[2][7]*etaY**2 + 2*sol[2][8]*etaX*etaY**2,
+                            sol[2][2] + sol[2][3]*etaX + 2*sol[2][5]*etaY + sol[2][6]*etaX**2 + 2*sol[2][7]*etaX*etaY + 2*sol[2][8]*etaX**2*etaY,
+                            0*lengthEqualizer],
+                           [sol[3][1] + sol[3][3]*etaY + 2*sol[3][4]*etaX + 2*sol[3][6]*etaX*etaY + sol[3][7]*etaY**2 + 2*sol[3][8]*etaX*etaY**2,
+                            sol[3][2] + sol[3][3]*etaX + 2*sol[3][5]*etaY + sol[3][6]*etaX**2 + 2*sol[3][7]*etaX*etaY + 2*sol[3][8]*etaX**2*etaY,
+                            0*lengthEqualizer],
+                           [sol[4][1] + sol[4][3]*etaY + 2*sol[4][4]*etaX + 2*sol[4][6]*etaX*etaY + sol[4][7]*etaY**2 + 2*sol[4][8]*etaX*etaY**2,
+                            sol[4][2] + sol[4][3]*etaX + 2*sol[4][5]*etaY + sol[4][6]*etaX**2 + 2*sol[4][7]*etaX*etaY + 2*sol[4][8]*etaX**2*etaY,
+                            0*lengthEqualizer],
+                           [sol[5][1] + sol[5][3]*etaY + 2*sol[5][4]*etaX + 2*sol[5][6]*etaX*etaY + sol[5][7]*etaY**2 + 2*sol[5][8]*etaX*etaY**2,
+                            sol[5][2] + sol[5][3]*etaX + 2*sol[5][5]*etaY + sol[5][6]*etaX**2 + 2*sol[5][7]*etaX*etaY + 2*sol[5][8]*etaX**2*etaY,
+                            0*lengthEqualizer],
+                           [sol[6][1] + sol[6][3]*etaY + 2*sol[6][4]*etaX + 2*sol[6][6]*etaX*etaY + sol[6][7]*etaY**2 + 2*sol[6][8]*etaX*etaY**2,
+                            sol[6][2] + sol[6][3]*etaX + 2*sol[6][5]*etaY + sol[6][6]*etaX**2 + 2*sol[6][7]*etaX*etaY + 2*sol[6][8]*etaX**2*etaY,
+                            0*lengthEqualizer],
+                           [sol[7][1] + sol[7][3]*etaY + 2*sol[7][4]*etaX + 2*sol[7][6]*etaX*etaY + sol[7][7]*etaY**2 + 2*sol[7][8]*etaX*etaY**2,
+                            sol[7][2] + sol[7][3]*etaX + 2*sol[7][5]*etaY + sol[7][6]*etaX**2 + 2*sol[7][7]*etaX*etaY + 2*sol[7][8]*etaX**2*etaY,
+                            0*lengthEqualizer],
+                           [sol[8][1] + sol[8][3]*etaY + 2*sol[8][4]*etaX + 2*sol[8][6]*etaX*etaY + sol[8][7]*etaY**2 + 2*sol[8][8]*etaX*etaY**2,
+                            sol[8][2] + sol[8][3]*etaX + 2*sol[8][5]*etaY + sol[8][6]*etaX**2 + 2*sol[8][7]*etaX*etaY + 2*sol[8][8]*etaX**2*etaY,
+                            0*lengthEqualizer]]) # 9-node second order quadrangle   
+
+
     else: raise ValueError('Not supported element type!')
         
     return dNdisc.T
@@ -478,7 +438,7 @@ def JacobianMatrix(shapeFuncDeriv,elCoord):
 def norm_jit(vec):
     """
     Calculate the norm of arrays. Necessary in order to use njit.
-    Adapted from : https://github.com/numba/numba/issues/2558
+    Adapted from: https://github.com/numba/numba/issues/2558
 
     [in]    vec             Vector
     
