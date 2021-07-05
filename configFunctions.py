@@ -21,24 +21,24 @@ def configSphere():
     ## MAIN OPTIONS ##
 
     # model
-    testcase = 'sphereTri6_ref2.msh'
+    testcase = 'sphereQuad9.msh'
     
     # field point sampling / plotting
     radius = 1. # radius of sphere model
     maxRadius, numRadialPts, numThetaPts, numPhiPts = 20*radius, 80, 1, 1 # properties for spherical FP sampling  
-    constCoord = 1 # constant coordinate for 2D plots of 3D model: 0/1/2 for x/y/z
+    constCoord = 2 # constant coordinate for 2D plots of 3D model: 0/1/2 for x/y/z
     
     # analysis type
     intExt = -1 # 1/-1 for interior/exterior problem
     
     # integration properties
-    elementShape =  'triangular' # element type: triangular/quadrilateral
+    elementShape =  'quadrilateral' # element type: triangular/quadrilateral
     polynomialOrder = 2 # order for pressure approximation: 0/1/2 for constant/linear/quadratic
-    numPhysNodes = 6 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
+    numPhysNodes = 9 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
 
     
     # frequencies 
-    freqList = np.array([100]) #np.arange(10,12,50)
+    freqList = np.array([100]) #np.array([171.7]) #np.arange(10,12,50)
     #freqList = np.concatenate((np.arange(5,50,5),np.arange(50,160.1,25),np.arange(168,172.025,0.025),np.arange(180,330.1,25),np.arange(338,342.025,0.025),np.arange(350,670.1,25),np.arange(678,682.025,0.025),np.arange(690,750,25))) # for various freq ranges: np.concatenate((np.arange(),np.arange()))
     
     # boundary conditions
@@ -48,7 +48,7 @@ def configSphere():
     else:
         tagNameVeloBC, tagNameAdmBC = 'front', 'back' # name of geometrical element groups for BCs
     
-    vBC = .01 # [m/s] structural velocity
+    vBC = 1 # [m/s] structural velocity
     
     # error evaluation
     norm = 2

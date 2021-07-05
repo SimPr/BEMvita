@@ -65,7 +65,7 @@ def BEM3D():
     evaluateAnalytic = True
     
     # evaluation and plot of the error
-    evaluateError, plotError = True, False
+    evaluateError, plotError = False, True
     
     # plotting functions
     plotMesh = False
@@ -633,7 +633,9 @@ def BEM3D():
                 p_analytic,v_t_analytic,v_n_analytic = oscillatingSphere(conf,discMesh,v0,theta,radii,lossy)
                 ph_analytic = -(tau_a/tau_h)*p_analytic
             else:
-                p_analytic = pulsatingSphereRadiation(conf,radii,numAnPts,4,SphericalPoints)
+                #p_analytic = pulsatingSphereRadiation(conf,radii,numAnPts,4,SphericalPoints)
+                p_analytic = pulsatingSphereSurf_abs(conf)
+                
                 ph_analytic = 0
                 v_n_analytic = 0
                 v_t_analytic = 0
@@ -657,16 +659,22 @@ def BEM3D():
             print("Absolute and relative L2 error for the acoustic pressure: "+ str(eps)+", "+str(epsRel)) 
             
             # tangential and norma viscous velocity
-            vecn, vect1, vect2 = transGlobtoLoc(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,vx_array[:,f],vy_array[:,f],vz_array[:,f])
-            eps_v_t, epsRel_v_t = discreteErrorNorm(np.abs(v_t_analytic_array),np.abs(np.sqrt(vect1[:,None]**2+vect2[:,None]**2)),conf['errorNorm'])
+            v_t_array = np.zeros((numAnPts,numFreq),dtype=complex)
+            v_n_array = np.zeros((numAnPts,numFreq),dtype=complex) 
+            for f in range(numFreq):
+                vecn, vect1, vect2 = transGlobtoLoc(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,vx_array[:,f],vy_array[:,f],vz_array[:,f])
+                v_t_array[:,f] = np.sqrt(vect1**2+vect2**2)
+                v_n_array[:,f] = vecn
+                
+            eps_v_t, epsRel_v_t = discreteErrorNorm(np.abs(v_t_analytic_array),np.abs(v_t_array),conf['errorNorm'])
             print("Absolute and relative L2 error for the tangential viscous velocity (magnitude): "+ str(eps_v_t)+", "+str(epsRel_v_t)) 
 
-            eps_v_n, epsRel_v_n = discreteErrorNorm(np.abs(v_n_analytic_array),np.abs(vecn[:,None]),conf['errorNorm'])
+            eps_v_n, epsRel_v_n = discreteErrorNorm(np.abs(v_n_analytic_array),np.abs(v_n_array),conf['errorNorm'])
             print("Absolute and relative L2 error for the normal viscous velocity (magnitude): "+ str(eps_v_n)+", "+str(epsRel_v_n)) 
         else:
             #eps, epsRel = discreteErrorNorm(p_analytic_array,p_fp_array,conf['errorNorm']) # compare fieldpoint and analytic solution (e.g. sphere radiation on line)
-            eps, epsRel = discreteErrorNorm(p_analytic_array,p_array,conf['errorNorm']) # compare boundary and analytic solution (e.g. unique coords on duct side)
-            #eps, epsRel = discreteErrorNorm(p_analytic_array,np.mean(np.absolute(p_array), axis=0)[None,:],conf['errorNorm']) # compare mean value of boundary solution to analytical solution (e.g. surface pressure on sphere)
+            #eps, epsRel = discreteErrorNorm(p_analytic_array,p_array,conf['errorNorm']) # compare boundary and analytic solution (e.g. unique coords on duct side)
+            eps, epsRel = discreteErrorNorm(p_analytic_array,np.mean(np.absolute(p_array), axis=0)[None,:],conf['errorNorm']) # compare mean value of boundary solution to analytical solution (e.g. surface pressure on sphere)
             print("Absolute and relative L2 error for the acoustic pressure: "+ str(eps)+", "+str(epsRel)) 
         
         if plotError: 
@@ -702,10 +710,12 @@ def BEM3D():
             theta_surf,r = pointsSurfaceSphere(conf,discMesh)          
             theta_surf = theta_surf * 180/np.pi
             
-            if lossy:
-                plotResultsSurfaceLossy(conf, theta_surf, f, p_array, ph_array, vx_array, vy_array, vz_array, p_analytic_array, ph_analytic_array, v_t_analytic_array, v_n_analytic_array, nx, ny, nz, t1x, t1y, t1z, t2x, t2y, t2z)
-            else:
-                plotResultsSurfaceLossless(f, theta_surf, p_array)
+            # plot the solution + analytic formulation only for one frequency
+            if numFreq==1:
+                if lossy:
+                    plotResultsSurfaceLossy(conf, theta_surf, f, p_array, ph_array, vx_array, vy_array, vz_array, p_analytic_array, ph_analytic_array, v_t_analytic_array, v_n_analytic_array, nx, ny, nz, t1x, t1y, t1z, t2x, t2y, t2z)
+                else:
+                    plotResultsSurfaceLossless(f, theta_surf, p_array)
 
         else:
             coordPlotFP(conf,FPcoord.T,conf['constCoord'])
