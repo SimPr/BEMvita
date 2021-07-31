@@ -119,3 +119,115 @@ def vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx):
     pointsToVTK("./out/velocityBC", x[veloIdx], y[veloIdx], z[veloIdx], data = {"velocity_BC" : vs[veloIdx,0]})
     pointsToVTK("./out/admittanceBC", x[admIdx], y[admIdx], z[admIdx], data = {"admittance_BC" : Y.diagonal()[admIdx]})
             
+def vtkExport_DiscBoundaryValues(conf,discMesh,p_a,name):
+    """
+    Exports ".vtk" as pressure on discontinous nodes
+    """
+   
+    # find element type of discontinous mesh equivalent to meshio convention in readMesh()
+    equivDiscElementType = getElementType(conf['elementShape'],conf['numPhysNodes'])
+    
+    points = discMesh['nodes']
+    cells = [(equivDiscElementType,discMesh['elements'])]
+    meshio.write_points_cells(
+        "./out/"+name+".vtk",
+        points,
+        cells,
+        # Optionally provide extra data on points, cells, etc.
+        point_data={'real_pressure': np.real(p_a),
+                    'imag_pressure': np.imag(p_a),
+                    'abs_pressure': np.abs(p_a),
+                     }
+        )
+def vtkExport_velocity(discMesh,vs_n,vs_t1,vs_t2,name,conf,N,T1,T2):
+    """
+    Exports velocity on discontinous nodes of sphere case
+    """
+    vs_n = np.column_stack((vs_n,vs_n,vs_n))
+    vs_t1 = np.column_stack((T1[:,[0]]*0,T1[:,[1]]*0,vs_t1))
+    vs_t2 = np.column_stack((T2[:,[0]]*0,T2[:,[1]]*0,vs_t2))
+    #vs_n = np.column_stack((N[:,[0]]*0,N[:,[1]]*0,vs_n))
+    #vs_t1 = np.column_stack((T1[:,[0]]*0,T1[:,[1]]*0,vs_t1))
+    #vs_t2 = np.column_stack((T2[:,[0]]*0,T2[:,[1]]*0,vs_t2))
+    vs = np.sqrt(np.abs(vs_n)**2 + np.abs(vs_t1)**2 + np.abs(vs_t2)**2)
+    # find element type of discontinous mesh equivalent to meshio convention in readMesh()
+    equivDiscElementType = getElementType(conf['elementShape'],conf['numPhysNodes'])
+    points = discMesh['nodes']
+    cells = [(equivDiscElementType, discMesh['elements'])]
+    meshio.write_points_cells(
+        "./out/"+name+".vtk",
+        points,
+        cells,
+        # Optionally provide extra data on points, cells, etc.\
+        point_data= { "vs_n" : vs_n,
+                      "vs_t1" : vs_t1,
+                      "vs_t2" : vs_t2,
+                      "vs" : vs
+                     })
+def vtkExport_velocity_duct(discMesh,vs_n,vs_t1,vs_t2,name,conf,N,T1,T2):
+    """
+    Exports velocity on discontinous nodes of duct case
+    """
+    vs_n = np.column_stack((vs_n,N[:,[1]]*0,N[:,[2]]*0))
+    vs_t1 = np.column_stack((vs_t1,T1[:,[1]]*0,T1[:,[2]]*0))
+    vs_t2 = np.column_stack((vs_t2,T2[:,[1]]*0,T2[:,[2]]*0))
+    vs = np.sqrt(np.abs(vs_n)**2 + np.abs(vs_t1)**2 + np.abs(vs_t2)**2)
+    # find element type of discontinous mesh equivalent to meshio convention in readMesh()
+    equivDiscElementType = getElementType(conf['elementShape'],conf['numPhysNodes'])
+    points = discMesh['nodes']
+    cells = [(equivDiscElementType, discMesh['elements'])]
+    meshio.write_points_cells(
+        "./out/"+name+".vtk",
+        points,
+        cells,
+        # Optionally provide extra data on points, cells, etc.\
+        point_data= { "vs_n" : vs_n,
+                      "vs_t1" : vs_t1,
+                      "vs_t2" : vs_t2,
+                      "vs" : vs
+                     })
+
+def vtkExport_V_velocity(discMesh,conf,vecn, vect1, vect2,N,T1,T2):
+    """
+    Exports "v_v.vtk" as viscous velocity in x, y, z and abs on discontinous nodes
+    """
+    v_vx = vecn[:,None]*N # + vect1[:,None]*T1[:,[0]] + vect2[:,None]*T2[:,[0]]
+    v_vy = vect1[:,None]*T1 # + vect1[:,None]*T1[:,[1]] + vect2[:,None]*T2[:,[1]]
+    v_vz = vect2[:,None]*T2 #[:,[2] + vect1[:,None]*T1[:,[2]] + vect2[:,None]*T2[:,[2]]
+    v_v = v_vx + v_vy + v_vz #np.column_stack((v_vx,v_vy,v_vz))
+    equivDiscElementType = getElementType(conf['elementShape'],conf['numPhysNodes'])
+    points = discMesh['nodes']
+    cells = [(equivDiscElementType, discMesh['elements'])]
+    meshio.write_points_cells(
+        "./out/v_v.vtk",
+        points,
+        cells,
+       # Optionally provide extra data on points, cells, etc.
+        point_data={"v_vx_real":np.real(v_vx),
+                    "v_vx_imag":np.imag(v_vx),
+                    "v_vx_abs":np.abs(v_vx),
+                    "v_vy_real":np.real(v_vy),
+                    "v_vy_imag":np.imag(v_vy),
+                    "v_vy_abs":np.abs(v_vy),
+                    "v_vz_real":np.real(v_vz),
+                    "v_vz_imag":np.imag(v_vz),
+                    "v_vz_abs":np.abs(v_vz),
+                    "v_v_real":np.real(v_v),
+                    "v_v_imag":np.imag(v_v),
+                    "v_v_abs":np.abs(v_v)})
+
+def vtkExport_Locvector(discMesh,conf,N,T1,T2):
+    """
+    Exports "locvector.vtk" as vectors in n,T1,T2 
+    """
+    equivDiscElementType = getElementType(conf['elementShape'],conf['numPhysNodes'])
+    points = discMesh['nodes']
+    cells = [(equivDiscElementType, discMesh['elements'])]
+    meshio.write_points_cells(
+        "./out/locvector.vtk",
+        points,
+        cells,
+        # Optionally provide extra data on points, cells, etc.
+        point_data={"n":N,
+                    "t1":T1,
+                    "t2":T2})

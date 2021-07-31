@@ -20,7 +20,7 @@ def configSphere():
     ## MAIN OPTIONS ##
 
     # model
-    testcase = 'sphereQuadMeshQ.msh'
+    testcase = 'sphereQuadMesh_384.msh'
     
     # field point sampling / plotting
     radius = 1. # radius of sphere model
@@ -33,7 +33,7 @@ def configSphere():
     # integration properties
     elementShape =  'quadrilateral' # element type: triangular/quadrilateral
     polynomialOrder = 2  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
-    numPhysNodes =9 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
+    numPhysNodes = 9 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
     
     # frequencies 
     freqList = np.array([100])

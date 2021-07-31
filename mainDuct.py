@@ -45,7 +45,7 @@ def BEM3D():
     from lossy import addConfig,DTmatrix,lossyassembly,plotsurface
     if evaluateAnalytic: from analytic import planeWave1Dduct
     if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, contMeshPlotDuct, discMeshPlotDuct, linePlotDuct, contourPlotDuct, gridPlotFPDuct, contour2DPlotFPDuct,contour3DPlotFPDuct, coordPlotFP, valuePlotFP, triSurf3DPlotFP
-    if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
+    if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry, vtkExport_V_velocity,vtkExport_Locvector,vtkExport_DiscBoundaryValues,vtkExport_velocity_duct
     if evaluateError: from errorMeasures import discreteErrorNorm
     
     import numpy as np
@@ -87,7 +87,7 @@ def BEM3D():
             vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
             Y = np.zeros((1,discMesh['numNodes']),dtype=float)
             vs[veloIdx,0] = conf['vBC'] # column vector for velocity
-            Y[0,admIdx] = conf['YBC'] 
+            Y[0,admIdx] = conf['YBC']
             Y = np.diag(Y[0]) # diagonal matrix for admittance
         
             # initialize, calculate and assemble global system matrices
@@ -118,8 +118,9 @@ def BEM3D():
             vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
             Y = np.zeros((1,discMesh['numNodes']),dtype=float)
             vs[veloIdx,0] = conf['vBC'] # column vector for velocity
+            Y[0,admIdx] = 1./(conf['rho']*conf['c'])
             Y = np.diag(Y[0]) # diagonal matrix for admittance
-            
+        
             # Additional variable for lossy computation
             freqDependConfig(conf,f)
             conf = addConfig(conf)
@@ -133,22 +134,44 @@ def BEM3D():
             # Velocity in local coordinates
             vs = np.zeros((discMesh['numNodes'],1),dtype=float)
             vs[veloIdx,0] = conf['vBC'] # column vector for velocity
+            
             #Duct along the x-axis
-            vs_n = N[:,[0]]*conf['vBC']*conf['intExt']
-            vs_t1= T1[:,[0]]*conf['vBC']*conf['intExt']
-            vs_t2= T2[:,[0]]*conf['vBC']*conf['intExt']
+            vs_n = np.zeros((discMesh['numNodes'],1),dtype=float)
+            vs_n[veloIdx,0] = conf['vBC']
+            vs_t1= np.zeros((discMesh['numNodes'],1),dtype=float)*0
+            vs_t2= np.zeros((discMesh['numNodes'],1),dtype=float)*0
+            
+            #Duct along the x-axis
+            #vs_n = N[:,[0]]*vs*conf['intExt']
+            #vs_t1= T1[:,[0]]*vs*conf['intExt']
+            #vs_t2= T2[:,[0]]*vs*conf['intExt']
             b = np.row_stack((vs_n,np.zeros((discMesh['numNodes'],1),dtype=float),vs_t1,vs_t2))
             
             p = np.linalg.solve(A,b)
             
-            # save results
+            #Defined p results 
             nodes = discMesh['nodes']
             size = np.shape(nodes)[0] 
             
-            p_1 = p[0:size]
-            p_array[:,f] = p_1.flatten()
+            p_a = p[0:size]
+            p_array[:,f] = p_a.flatten()
             
+            #Thermal pressure
+            p_h = -p_a*conf['tau_a']/conf['tau_h']
+            p_h[:,f] = p_h.flatten()
             
+            #Velocity 
+            v_x = p[size:size*2]
+            v_y = p[size*2:size*3]
+            v_z = p[size*3:size*4]
+            
+            #local velocity vectors
+            vecn = N[:,[0]]*v_x + N[:,[1]]*v_y + N[:,[2]]*v_z
+            vecn = vecn.flatten()
+            vect1= T1[:,[0]]*v_x + T1[:,[1]]*v_y + T1[:,[2]]*v_z
+            vect1 = vect1.flatten()
+            vect2= T2[:,[0]]*v_x + T2[:,[1]]*v_y + T2[:,[2]]*v_z
+            vect2 = vect2.flatten()
             print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz successful!") 
         
 ##### PROCESSING: FIELD POINT EVALUATION ###################################### 
@@ -161,7 +184,7 @@ def BEM3D():
         #numFP, FPcoord = 4,np.array([0+0.01,0+0.01,0+0.01,1-0.01,0+0.01,0+0.01,2-0.01,0+0.01,0+0.01,3.4-0.01,0+0.01,0+0.01]).reshape(-1,3)
         
         # sampled cartesian field point line/grid
-        #numFP, FPcoord = createCartesianFieldPointLine(conf,evalCoords,conf['evalCoord'],discMesh['nodes']) # same 1D coords as analytical, remaining dimensions middle position
+        numFP, FPcoord = createCartesianFieldPointLine(conf,evalCoords,conf['evalCoord'],discMesh['nodes']) # same 1D coords as analytical, remaining dimensions middle position
         #numFP, FPcoord = createCartesianFieldPointGrid(conf,discMesh['nodes']) # default zero plane: z
         
         # use nodes of continous mesh or it prior calculated center nodes as field points
@@ -169,9 +192,9 @@ def BEM3D():
         #numFP, FPcoord = contMesh['numElements'],contMesh['elcenterpoint'] # use continous element center points as fieldpoints to visualize boundary solution
         
         # load extra mesh file for field points
-        fpMesh = readMesh(fpGeometry,conf['intExt'])
-        fpMesh = shiftIntoSameOrigin(fpMesh,contMesh)
-        numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
+        #fpMesh = readMesh(fpGeometry,conf['intExt'])
+        #fpMesh = shiftIntoSameOrigin(fpMesh,contMesh)
+        #numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
         
         # initialize solution array
         p_fp_array = np.zeros((numFP,len(conf['freqList'])),dtype=complex)
@@ -183,19 +206,26 @@ def BEM3D():
             # load frequency dependend material and model properties
             freqDependConfig(conf,f)
             if answer == 'y':
-                vs = BAa*p_1
                 k = conf['k_a']
+                c = conf['c']
+                rho = conf['rho']
+                sk = -1j*rho*c*k
+                vs = BAa*p_a
+                g,h,c0 = matrixAssembly(k,conf,discMesh,contMesh,numFP,FPcoord,integrateSingular)
+                p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p_a)
+                #p_fp = np.matmul(h,p_a)+ np.matmul(g,vs)
+                p_fp = p_fp/c0.T
             elif answer == 'n':
                 k = conf['k']
-            # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
-            g,h,c0 = matrixAssembly(k,conf,discMesh,contMesh,numFP,FPcoord,integrateSingular)
-            g = conf['sk']*g
+                # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
+                g,h,c0 = matrixAssembly(k,conf,discMesh,contMesh,numFP,FPcoord,integrateSingular)
+                g = conf['sk']*g
                       
-            # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
-            p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p_array[:,f][:,None])
-            if np.all(np.abs(c0) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
-                p_fp = p_fp/c0.T 
-            else: print("Due to some points in complementary domain no division by c0!")
+                # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
+                p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p_array[:,f][:,None])
+                if np.all(np.abs(c0) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
+                    p_fp = p_fp/c0.T 
+                else: print("Due to some points in complementary domain no division by c0!")
             
             # save results
             try: p_fp_array[:,f] = p_fp[:,0]
@@ -255,39 +285,55 @@ def BEM3D():
         # swap sign of real part to equal COMSOL solution (not sure if this is valid)
         #p_array = -np.conjugate(p_array)
         #p_fp_array = -np.conjugate(p_fp_array)
-        savemat('p_array.mat',{'p_array':p_array}) 
+        
+        #Save separate results as mat file
+        savemat('p_a.mat',{'p_a':p_a}) 
+        savemat('p_fp_array.mat',{'p_fp_array':p_fp_array}) 
         savemat('p_analytic_array.mat',{'p_analytic_array':p_analytic_array})  
+        savemat('p_h.mat',{'p_h':p_h}) 
+        savemat('v_v.mat',{'v_x':v_x,
+                           'v_y': v_y,
+                           'v_z': v_z
+                           })  
+        savemat('eval.mat',{'evalCoords':evalCoords,
+                           'evalIdx': evalIdx
+                           })  
+        
         # plotting calls
         coordPlotFP(conf,FPcoord.T,conf['constCoord'])
         #valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'])
         #linePlotDuct(conf,evalCoords,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
-        #linePlotDuct(conf,evalCoords,evalIdx,FPcoord,0,p_analytic_array,p_fp_array)
+        linePlotDuct(conf,evalCoords,evalIdx,FPcoord,0,p_analytic_array,p_fp_array)
         linePlotDuct(conf,evalCoords,evalIdx,0,p_array,p_analytic_array,0)
+        linePlotDuct(conf,evalCoords,evalIdx,0,p_h,0,0)
         contourPlotDuct(conf,f,evalCoords,evalIdx,20,p_array,discMesh['nodes'])
         triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,conf['constCoord'],-45)
         #gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
         #contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         #contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array)
-        
+       
         
         
 ##### POSTPROCESSING: EXPORT ##################################################
     
     #wd_dict = {"G": G, "H": H, "Y": Y, "vs": vs, "conf": conf,"p": p_array,"p_analytic":p_analytic_array,"p_fp":p_fp_array,"eps":eps,"epsRel":epsRel}
    
-    if saveResults:    
+    #if saveResults:    
         #np.save(exportName+".npy", wd_dict)
-        savemat (exportName+".mat",wd_dict)
+        #savemat (exportName+".mat",wd_dict)
     
     if exportResults:
         #vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in continous nodes of testcase geometry
-        vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,exportName) # export fieldpoint results in continous nodes of fieldpoint geometry
+        #vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,exportName) # export fieldpoint results in continous nodes of fieldpoint geometry
         #vtkExport_CellBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in center nodes of testcase geometry
-        #vtkExport_CellBoundaryValues(contMesh,p_array,exportName) # export constant node values of testcase geometry
+        vtkExport_CellBoundaryValues(contMesh,p_array,exportName) # export constant node values of testcase geometry
         vtkExport_contGeometry(contMesh) # export coordinates of continous geometry
         vtkExport_discGeometry(discMesh,conf) # export coordinates of discontinous geometry
-        vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx) # export values and coordinates of boundary conditions    
-        
+        #vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx) # export values and coordinates of boundary conditions    
+        vtkExport_V_velocity(discMesh,conf,vecn, vect1, vect2,N,T1,T2)
+        vtkExport_velocity_duct(discMesh,vs_n,vs_t1,vs_t2,'BC',conf,N,T1,T2)
+        vtkExport_Locvector(discMesh,conf,N,T1,T2)
+        vtkExport_DiscBoundaryValues(conf,discMesh,p_a,'Acoustic_Pressure')
     return #wd_dict
         
 ##### SYSTEM CALL #############################################################

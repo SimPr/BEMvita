@@ -30,10 +30,10 @@ def planeWave1Dduct(answer,conf,evalx):
     vl = 0    
     if answer == 'y':
         for x in range(len(evalx)):
-            A[x,0] = v0/1-np.exp(2j*conf['k_a']*evalx[x]) + 1/2*conf['rho']*conf['c']*v0/-1+np.exp(2j*conf['k_a']*evalx[x])
-            B[x,0] = v0/1-np.exp(-2j*conf['k_a']*evalx[x]) - 1/2*conf['rho']*conf['c']*v0/-1+np.exp(-2j*conf['k_a']*evalx[x])
-            p_analytic[x,0] = A[x,0]*np.exp(1j*conf['k_a']*evalx[x])+B[x,0]*np.exp(-1j*conf['k_a']*evalx[x])
-            #p_analytic[x,0] = -conf['rho']*conf['c']*v0*np.exp(1j*conf['k']*evalx[x])
+            #A[x,0] = conf['rho']*conf['c']*v0*(1/(-1 +np.exp(2j*conf['k_a']*evalx[x])) -1) 
+            #B[x,0] = conf['rho']*conf['c']*v0/(-1+ np.exp(2j*conf['k_a']*evalx[x]))
+            #p_analytic[x,0] = A[x,0]*np.exp(1j*conf['k_a']*evalx[x])+B[x,0]*np.exp(-1j*conf['k_a']*evalx[x])
+            p_analytic[x,0] = -conf['rho']*conf['c']*v0*np.exp(1j*conf['k']*evalx[x]) #wave equation solution
        
     elif answer == 'n':
         for x in range(len(evalx)):
@@ -112,7 +112,8 @@ def pulsatingSphereRadiation(answer,k,conf,theta,radii,numAnPts,nMax):
     p_analytic = np.zeros((numAnPts,1),dtype=complex)
     R = radii[0]
     if answer == 'y':
-        p = R**2/radii*(-1j)*conf['rho']*conf['omega']/((-1/conf['rho'])-1j*k*R)*np.exp(1j*k*(radii-R))    
+        p = R**2/radii*(-1j)*conf['rho']*conf['omega']/(1-1j*k*R)*np.exp(1j*k*(radii-R))
+        #p = R**2/radii*(-1j)*conf['rho']*conf['omega']/(1-1j*k*R)*np.exp(1j*k*(radii-R))
     elif answer == 'n':
         p = R**2/radii*(-1j)*conf['rho']*conf['omega']/(1-1j*k*R)*np.exp(1j*k*(radii-R))
     p_analytic [:,0] = conf['intExt']*conf['vBC']*p # for exterior problem v points in neg. normal direction

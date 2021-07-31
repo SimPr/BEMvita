@@ -231,7 +231,7 @@ def lossyassembly(conf,discMesh,contMesh,veloIdx,admIdx):
     """
     DT Matrix 
     [in]  conf     Dictionary including all testcase specific configuration parameters
-    [out]  conf     Dictionary including all testcase specific configuration parameters
+    [out]  conf    Assemblied matrix A, Matrix mulitipliaction between matrix A and b of parameters 
     """
     
     # Acoustic matrix conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing
@@ -309,7 +309,7 @@ def lossyassembly(conf,discMesh,contMesh,veloIdx,admIdx):
 
 def sph_hankel(z):
     """
-    [in]   z    
+    [in]   z    input; wave number/ wave number times radius
     [out]  h1,dh1   spherical hankel function 1st kind 1st order and its derivative
                     Shape (numnodes,1)
     """
@@ -321,8 +321,8 @@ def sph_hankel(z):
 
 def exp_sph_hankel(z,zn):
     """
-    [in]   z    
-    [in]   zn            
+    [in]   z    input; wave number/ wave number times radius
+    [in]   zn    input; wave number/ wave number times radius        
     [out]  h1,dh1   spherical hankel function 1st kind 1st order and its derivative
                     Shape (numnodes,1)
     """
@@ -336,7 +336,8 @@ def exp_sph_hankel(z,zn):
 
 def SphereFirstOrder(conf,numnodes,theta):
     ##Peter Møller Juhl & Vicente Cutanda Henriquez 03-2012
-    ##Follow Matlab
+    ##Follow Matlab code from DTU
+    #Reference solution with losses for sphere case
     
     rho = 1.204
     c = 343.
@@ -386,13 +387,14 @@ def SphereFirstOrder(conf,numnodes,theta):
     return p,v_nV,v_tV
 
 def plotsurface(discMesh,p_a,conf,p_fp_array,p_AN,v_nvAN,v_tvAN,vecn,vect_s):
-        
+    ##Follow Matlab code from DTU
+    #Result between numerical and analytical solution are plotted against angles
         nodes = discMesh['nodes']
 
         # computation of theta with the help of cartesian coordinates
         theta = np.arccos(nodes[:,2]/conf['radius'])*180/np.pi
+        savemat('theta.mat',{'theta':theta})
         # extract acoustic pressure and global viscous velocity
-        
         # plot of acoustic pressure
         pyplot.figure(0)
         pyplot.plot(theta,np.abs(p_a),'ro',theta,np.abs(p_AN),'go')
@@ -416,33 +418,25 @@ def plotsurface(discMesh,p_a,conf,p_fp_array,p_AN,v_nvAN,v_tvAN,vecn,vect_s):
         
         return 
 
-def Errorsphere(discMesh,p,p_AN,v_nvAN,v_tvAN):
-        
-        nodes = discMesh['nodes']
-        size = np.shape(nodes)[0]
-        # extract acoustic pressure and global viscous velocity
-        p_a = p[0:size]
-        p_a = p_a.flatten()
-        v_x = p[size:size*2]
-        v_y = p[size*2:size*3]
-        v_z = p[size*3:size*4]
-        
-        
+def Errorsphere(discMesh,size,p_a,v_x,v_y,v_z,p_AN,v_nvAN,v_tvAN):
+        #Simple Error between analytical and numerical results
         # computation of the local viscous vectors
         N,T1,T2 = discMesh['nodalnvec'],discMesh['nodaltvec1'],discMesh['nodaltvec2']
     
         vecn = N[:,[0]]*v_x + N[:,[1]]*v_y + N[:,[2]]*v_z
         vecn = vecn.flatten()
         vect1= T1[:,[0]]*v_x + T1[:,[1]]*v_y + T1[:,[2]]*v_z
+        vect1 = vect1.flatten()
         vect2= T2[:,[0]]*v_x + T2[:,[1]]*v_y + T2[:,[2]]*v_z
+        vect2 = vect2.flatten()
         vect_s = np.sqrt(np.abs(vect1)**2 + np.abs(vect2)**2)
-        vect_s = vect_s.flatten()
+        
         
         v_tvAN = np.abs(v_tvAN)
       
         #Error determination
         err_pa =np.mean((np.abs(p_AN-p_a))/np.max(np.abs(p_AN)))
-        eps, epsRel =  discreteErrorNorm(p_AN,p_a,size)
+        #eps, epsRel =  discreteErrorNorm(p_AN,p_a,size)
         err_vn =np.mean((np.abs(v_nvAN-vecn))/np.max(np.abs(v_nvAN)))
         err_vt =np.mean((np.abs(v_tvAN-vect_s))/np.max(np.abs(v_tvAN)))
         
@@ -452,6 +446,6 @@ def Errorsphere(discMesh,p,p_AN,v_nvAN,v_tvAN):
         print("Acoustic pressure error: "+ str(err_pa))
         print("Normal viscous velocity error: "+ str(err_vn))
         print("Tangential viscous velocity error: "+ str(err_vt))
-        print("Absolute and relative L2 error of acoustic pressure: "+ str(eps)+", "+str(epsRel)) 
+       
     
-        return vecn,vect_s
+        return vecn,vect1,vect2,vect_s
