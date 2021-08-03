@@ -110,10 +110,6 @@ def BEM3D():
     # convert to discontinous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf) # returns disc
     
-    # get indices for boundary conditions
-    try: veloIdx,admIdx = getCartesianBoundaryIndices(conf['locationVeloBC'],conf['locationAdmBC'],discMesh['nodes']) # depending on useCoordOrTagBC in configSphere() one or the other command will work
-    except KeyError: veloIdx,admIdx = getTaggedBoundaryIndices(conf['tagNameVeloBC'],conf['tagNameAdmBC'],discMesh)
-  
     # store the lossy matrices on the hard disk
     if lossy:
         # Create target Directory if non existent
@@ -153,6 +149,21 @@ def BEM3D():
         
         # vectors
         nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z = get_globalvectors(discMesh) # global coordinates of each nodal vector
+        
+        if not fourUnknowns:
+            # corresponding diagonal matrices of the vectors -> useful for the Schur formulation 
+            Diag_nx = corresponding_matrix(nx)
+            Diag_ny = corresponding_matrix(ny)
+            Diag_nz = corresponding_matrix(nz)
+            Diag_t1x = corresponding_matrix(t1x)
+            Diag_t1y = corresponding_matrix(t1y)
+            Diag_t1z = corresponding_matrix(t1z)
+            Diag_t2x = corresponding_matrix(t2x)
+            Diag_t2z = corresponding_matrix(t2z)
+            
+            # inverses of these matrices
+            Inv_diag_t1x = corresponding_matrix(1./t1x)
+            Inv_diag_nz = corresponding_matrix(1./nz)
     
     for f in range(numFreq): # frequency loop
     
@@ -161,13 +172,7 @@ def BEM3D():
         # add frequency dependend variables to conf (with or without lossy parameters)
         freqDependConfig(conf,f,lossy)
        
-        if lossy: 
-            if saveMatrices:
-                # initialize lossy matrices for the inverse
-                G_ainvH_a = np.memmap('./matrices/G_ainvH_a.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numNodes))
-                G_vinvH_v_save = np.memmap('./matrices/G_vinvH_v.mymemmap', dtype='complex', mode='w+', shape=(numNodes,numNodes))
-                G_hinvH_h_save = np.memmap('./matrices/G_hinvH_h.mymemmap', dtype='complex', mode='w+', shape=(numNodes,numNodes))
-                                
+        if lossy:                        
             # computation of the matrices    
             G_a,H_a,G_h,H_h,G_v,H_v,c0 = matrixAssemblyLossy(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)                        
             
@@ -182,17 +187,21 @@ def BEM3D():
             del c0
 
             # computation of the inverse of matrices
+            if saveMatrices:
+                # initialize lossy matrices for the inverse
+                G_ainvH_a = np.memmap('./matrices/G_ainvH_a.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numNodes))
+                G_vinvH_v_save = np.memmap('./matrices/G_vinvH_v.mymemmap', dtype='complex', mode='w+', shape=(numNodes,numNodes))
+                G_hinvH_h_save = np.memmap('./matrices/G_hinvH_h.mymemmap', dtype='complex', mode='w+', shape=(numNodes,numNodes))
+                     
             ### Thermal matrix
             G_hinvH_h = scipy.sparse.linalg.spsolve(G_h,H_h)
-            G_hinvH_h_save[:]=G_hinvH_h.A[:]
-            
+
             # delete useless matrices
             del G_h, H_h
             
             ### Viscous matrix
             G_vinvH_v = scipy.sparse.linalg.spsolve(G_v,H_v)
-            G_vinvH_v_save[:]=G_vinvH_v.A[:]
-            
+                        
             # delete useless matrices
             del G_v, H_v
             
@@ -206,8 +215,10 @@ def BEM3D():
                 #G_ainvH_a_temp = lstsq(G_a,H_a,cond=None,overwrite_a=True,overwrite_b=True,check_finite=False)[0]
                 G_ainvH_a_temp = linalg.solve(G_a, H_a, sym_pos=False, lower=False, overwrite_a=True, overwrite_b=True, debug=None, check_finite=False)
                 
-                if saveMatrices:
-                    G_ainvH_a[:] = G_ainvH_a_temp[:] # copy the obtained matrix into the memmap array
+                if saveMatrices: # copy the obtained matrix into the memmap array
+                    G_hinvH_h_save[:]=G_hinvH_h.A[:]
+                    G_vinvH_v_save[:]=G_vinvH_v.A[:]
+                    G_ainvH_a[:] = G_ainvH_a_temp[:] 
                 else:
                     G_ainvH_a = G_ainvH_a_temp
                 
@@ -216,7 +227,7 @@ def BEM3D():
                 
             # delete useless matrices
             del G_a, H_a
-            
+                        
             # lossy coefficients
             phi_a = conf['phi_a']
             phi_h = conf['phi_h']
@@ -322,23 +333,9 @@ def BEM3D():
                 ph_array[:,f] = -tau_a/tau_h*p_array[:,f]
                             
             else:
-                # initialize matrices and vectors for equations and write it on the hard disk
+                # initialize matrices and vectors for equations and write them on the hard disk
                 A = np.memmap('./matrices/A_1unknown.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numNodes))
                 b = np.memmap('./matrices/b_1unknown.mymemmap', dtype='complex', mode='w+', shape=(numNodes,))
-
-                # corresponding diagonal matrices of the vectors
-                Diag_nx = corresponding_matrix(nx)
-                Diag_ny = corresponding_matrix(ny)
-                Diag_nz = corresponding_matrix(nz)
-                Diag_t1x = corresponding_matrix(t1x)
-                Diag_t1y = corresponding_matrix(t1y)
-                Diag_t1z = corresponding_matrix(t1z)
-                Diag_t2x = corresponding_matrix(t2x)
-                Diag_t2z = corresponding_matrix(t2z)
-                
-                # inverses of these matrices
-                Inv_diag_t1x = corresponding_matrix(1./t1x)
-                Inv_diag_nz = corresponding_matrix(1./nz)
     
                 # creation of the matrices that occur in the divergence equation
                 Ax = dok_matrix((numNodes,numNodes), dtype=np.complex64)
@@ -357,35 +354,36 @@ def BEM3D():
                 Az = sparse.csr_matrix(Az)
                 
                 # intermediate sparse matrices
-                DT1_DT2 = Diag_t1x @ DT2 - Diag_t2x @ DT1
-                
+                DT1_DT2 = Diag_t1x @ DT2 - Diag_t2x @ DT1                
                 Int_Mat_A_part1  = Az @ (coef * Inv_diag_t1x @ (Diag_t2z @ DT1_DT2 - Diag_nz @ Diag_nx @ DT1)) +  Ay @ (coef * ((Inv_diag_nz + Inv_diag_nz @ Diag_ny @ Inv_diag_t1x @ Diag_t2z) @ DT1_DT2 - Diag_ny @ Inv_diag_t1x @ Diag_nx @ DT1))                  
                 Int_Mat_A_part1 += Ax @ (coef * (Inv_diag_t1x @ DT1 +  Inv_diag_t1x @ (- Diag_t1y @ ((Inv_diag_nz + Inv_diag_nz @ Diag_ny @ Inv_diag_t1x @ Diag_t2z) @ (Diag_t1x @ DT2 - Diag_t2x @ DT1))) + Inv_diag_t1x @ (- Diag_t1y @ (- Diag_ny @ Inv_diag_t1x @ Diag_nx @ DT1)) + Inv_diag_t1x @ (- Diag_t1z @ Inv_diag_t1x @ (Diag_t2z @ DT1_DT2 - Diag_nz @ Diag_nx @ DT1))))
-                
                 Int_Mat_A_part2 = Az @ Diag_nz + Ay @ Diag_ny + Ax @ Diag_nx
-
                 Int_Mat_A_part3 = Int_Mat_A_part2 @ (- phi_h*tau_a/tau_h*G_hinvH_h)
                 
                 ### delete useless matrix
                 del DT1_DT2
                                 
                 # Creation of the boundary vector
+                ### vectors of the boundary
+                v_b_t1 = v0*t1z
+                v_b_t2 = v0*t2z
+                v_b_n = v0*nz
                 ### vz contribution
-                b += (Az @ (- Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx) @ (v0*t1z) + Diag_t2z @ (v0*t2z) + Diag_nz @ (v0*nz)))
+                b += (Az @ (- Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx) @ v_b_t1 + Diag_t2z @ v_b_t2 + Diag_nz @ v_b_n))
                 
                 ### delete useless matrix
                 del Az
                 
                 ### vy contribution
-                b += (Ay @ (- Inv_diag_nz @ (Diag_t2x + Diag_ny @ Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx)) @ (v0*t1z) + Inv_diag_nz @ (Diag_t1x + Diag_ny @ Diag_t2z) @ (v0*t2z) + Diag_ny @ (v0*nz)))
+                b += (Ay @ (- Inv_diag_nz @ (Diag_t2x + Diag_ny @ Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx)) @ v_b_t1 + Inv_diag_nz @ (Diag_t1x + Diag_ny @ Diag_t2z) @ v_b_t2 + Diag_ny @ v_b_n))
                 
                 ### delete useless matrix
                 del Ay
                 
                 ### vx contribution
-                b += (Ax @ ((Inv_diag_t1x + Inv_diag_t1x @ Diag_t1y @ Inv_diag_nz @ (Diag_t2x + Diag_ny @ Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx))  + Inv_diag_t1x @ Diag_t1z @ Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx)) @ (v0*t1z)))
-                b += (Ax @ (Inv_diag_t1x @ (-Diag_t1y @ Inv_diag_nz @ (Diag_t1x + Diag_ny @ Diag_t2z) - Diag_t1z @ Diag_t2z) @ (v0*t2z)))
-                b += (Ax @ Diag_nx @ (v0*nz))  
+                b += (Ax @ ((Inv_diag_t1x + Inv_diag_t1x @ Diag_t1y @ Inv_diag_nz @ (Diag_t2x + Diag_ny @ Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx))  + Inv_diag_t1x @ Diag_t1z @ Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx)) @ v_b_t1))
+                b += (Ax @ (Inv_diag_t1x @ (-Diag_t1y @ Inv_diag_nz @ (Diag_t1x + Diag_ny @ Diag_t2z) - Diag_t1z @ Diag_t2z) @ v_b_t2))
+                b += (Ax @ Diag_nx @ v_b_n)  
                 
                 ### delete useless matrices
                 del Ax
@@ -404,7 +402,7 @@ def BEM3D():
                 
                 ### contribution that only involves fully populated matrix
                 product_dense_sparse(A, Int_Mat_A_part2, phi_a*G_ainvH_a) # perform the product Int_Mat @ (phi_a*G_ainvH_a) -> using @ leads to high consumption in RAM memory
-                
+
                 ### delete useless matrix
                 del Int_Mat_A_part2
                 
@@ -459,6 +457,10 @@ def BEM3D():
                 del G_hinvH_h
                 
         else:
+            # get indices for boundary conditions
+            try: veloIdx,admIdx = getCartesianBoundaryIndices(conf['locationVeloBC'],conf['locationAdmBC'],discMesh['nodes']) # depending on useCoordOrTagBC in configSphere() one or the other command will work
+            except KeyError: veloIdx,admIdx = getTaggedBoundaryIndices(conf['tagNameVeloBC'],conf['tagNameAdmBC'],discMesh)
+  
             # initialize Robin boundary condition and fill in vector entries
             vs = np.zeros((numNodes,1),dtype=float) 
             Y = np.zeros((1,numNodes),dtype=float)
