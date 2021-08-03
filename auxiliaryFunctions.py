@@ -33,6 +33,28 @@ def getElementType(elementShape,numPhysNodes):
 
 ##### INDICES FOR BOUNDARY CONDITIONS #########################################
 
+def transformationCoordinates(conf,discCoord):
+    """
+    If a transformation is applied this function compute the original coordinates
+    of the model from the transformed coordinates
+
+    [in]   discCoord                TRANSFORMED space coordinates of discontinous physical nodes
+    
+    [out]  discCoord_real           Real space coordinates of discontinous physical nodes (without any transformation)  
+
+    """
+    discCoord_real = np.zeros((len(discCoord),3),dtype=float)
+    
+    # get the applied transformation matrix    
+    transformation_matrix = conf['transformation_matrix']
+    transformation_matrix_inv = np.linalg.inv(transformation_matrix) 
+ 
+    # compute the real discontinuous coordinates i.e. the ones without any transformation
+    for i in range(len(discCoord)):
+        discCoord_real[i,:] = np.matmul(transformation_matrix_inv,discCoord[i,:]) 
+        
+    return discCoord_real
+
 def evaluateModelDimensions(discCoord):
     """
     Evaluates the three dimensional model dimensions in x, y and z coordinate
@@ -42,13 +64,13 @@ def evaluateModelDimensions(discCoord):
     
     [out]  xMinMax,yMinMax,zMinMax  List of minimum and maximum physical node positions in x,y,z direction                                 
     """
-    
+       
     bounds = [[discCoord[:,i].min(),discCoord[:,i].max()] for i in range(3)]
     xMinMax,yMinMax,zMinMax = [*bounds]
-
+    
     return xMinMax,yMinMax,zMinMax
 
-def getCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discCoord):
+def getCartesianBoundaryIndices(conf,locationVeloBC,locationAdmBC,discCoord):
     """
     Determines the indices of the discontinous nodes, which are positioned at a certain
     model boundary (for later application of Robin/Neumann boundary condition).
@@ -61,8 +83,13 @@ def getCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discCoord):
     [out]  admIdx           Discontinous node indices for admittance boundary condition               
     """
     
-    xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
+    # if a rotation is applied compute the real discontinuous coordinates
+    if conf['rotation_model'] == True:
+        discCoord = transformationCoordinates(conf,discCoord)
     
+    # evaluate of the characteristics of the model
+    xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
+
     BCindices = {
         'xMin': np.where(np.absolute(discCoord[:,0]- xMinMax[0])<10**(-8))[0], # node indices front side
         'xMax':  np.where(np.absolute(discCoord[:,0]- xMinMax[1])<10**(-8))[0], # node indices end side
@@ -84,7 +111,7 @@ def getTaggedBoundaryIndices(tagNameVeloBC,tagNameAdmBC,discMesh):
     Determines the indices of the discontinous nodes which belong to a tagged group of elements
     forming a model boundary (for later application of Robin/Neumann boundary condition).
     Note: The element groups and tags need to be created in the geometrical mesh generation process, 
-    e.g. in gsmh.
+    e.g. in gmsh.
     
     [in]   tagNameVeloBC   Tag of boundary element group for velocity boundary condition
     [in]   tagNameAdmBC    Tag of boundary element group for admittance boundary condition

@@ -28,27 +28,30 @@ def DT1_DT2_matrices(conf,contMesh,discMesh):
     DT1_matrix = dok_matrix((discMesh['numNodes'],discMesh['numNodes']), dtype=np.float32)
     DT2_matrix = dok_matrix((discMesh['numNodes'],discMesh['numNodes']), dtype=np.float32)
     
-    numPhysNodes = conf['numPhysNodes'] # Necessary because of get_dNdisc_tang that uses @njit
+    # useful parameter    
+    numPhysNodes = conf['numPhysNodes'] # necessary because of get_dNdisc_tang that uses @njit
     
     # get the discontinuous coordinates and derivatives of shape and interpolation functions at the discontinuous nodes
     etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha']) # isoparametric space coord
     shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)   
     intFuncDeriv = get_dNdisc(conf,conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaDisc)    
 
-    for el in range(contMesh['numElements']): # element loop
-    
+    for el in range(contMesh['numElements']): # element loop    
         # extract nodal information on physical continous mesh
         elindices = contMesh['elements'][el,:] # cont node ids of the current element
         elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
         
-        # get tangential vectors for the considered element
+        # get the global derivatives of the interpolation functions (i.e. w.r.t. x/y/z) for the considered element
         intFuncDeriv_glob,J = get_dNdisc_globCoord(conf,shapeFuncDeriv,elCoord,intFuncDeriv)
+        
+        # get the tangential derivatives (i.e. tangential vectors) for the considered element
         intFuncDeriv_tang = get_dNdisc_tang(conf,intFuncDeriv_glob,J,numPhysNodes)
         
         # store them in the DT1 and DT2 global matrices
         DT1_matrix[numPhysNodes*el:numPhysNodes*(el+1),numPhysNodes*el:numPhysNodes*(el+1)] = intFuncDeriv_tang[:,0,:]
         DT2_matrix[numPhysNodes*el:numPhysNodes*(el+1),numPhysNodes*el:numPhysNodes*(el+1)] = intFuncDeriv_tang[:,1,:]
     
+    # for better and faster arithmetic operations csr_matrix is more adapted
     DT1_matrix = sparse.csr_matrix(DT1_matrix)
     DT2_matrix = sparse.csr_matrix(DT2_matrix)
     

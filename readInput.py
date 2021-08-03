@@ -12,7 +12,7 @@ import meshio
 from localCoordinates import evalContLocCoord, evalDiscLocCoord
 from shapeIntFunc import get_N, get_dN, calcNvecJdet, JacobianMatrix, calcTvec, calcTvec_disc
 
-def readMesh(file,intExt):
+def readMesh(conf):
     """
     Imports the continous geometrical mesh from "./meshes" directory, reads and 
     stores its relevant properties (like number of nodes and elements, nodal indices 
@@ -21,9 +21,12 @@ def readMesh(file,intExt):
     the isoparametric space. Furthermore the element center points are evaluated 
     for plotting purposes.
     
-    [in]   file     filename of continous geometry mesh
-    [in]   intExt   direction of normal vector depending on analysis type (interior/exterior)
+    [in]    conf               Configuration dictionary including properties for discontinous physics approximation
     """
+    
+    # get the useful information from the conf
+    file = conf['testcase'] # name of the continuous geometry mesh
+    intExt = conf['intExt'] # type of the problem: needed for the computation of the normal vectors
     
     # read mesh file, extract necessary information
     file_path = os.path.join("meshes", file)
@@ -36,6 +39,16 @@ def readMesh(file,intExt):
     numElements = elements.shape[0] # total number of elements
     numNodPerEl = elements.shape[1] # number of nodes per element
     numNodes = mesh.points.shape[0] # total number of nodes   
+    
+    if conf['rotation_model'] == True:
+        # get the matrix that represents the transformation (i.e. the rotation)
+        transformation_matrix = conf['transformation_matrix']
+        
+        # computation of the transformed continuous nodes
+        for i in range(numNodes):
+            nodes_temp = nodes[i]
+            nodes_temp_trans = np.matmul(transformation_matrix,nodes_temp)
+            nodes[i] = nodes_temp_trans[0:3]
     
     try:
         elementTags = [*mesh.cell_data['gmsh:geometrical'][0]] # tags to identify physical groups of elements
@@ -77,9 +90,9 @@ def readMesh(file,intExt):
         tVec1Cont_unit, tVec2Cont_unit = calcTvec(J)
 
         # assemble
-        elnodalnormals[:, :, el] = nVecCont_unit
-        elnodalt1[:, :, el] = tVec1Cont_unit
-        elnodalt2[:, :, el] = tVec2Cont_unit
+        elnodalnormals[:,:,el] = nVecCont_unit
+        elnodalt1[:,:,el] = tVec1Cont_unit
+        elnodalt2[:,:,el] = tVec2Cont_unit
         
     contMesh = {'nodes':nodes,
             'elements':elements,
@@ -135,18 +148,20 @@ def discMeshConversion(contMesh,conf):
         elindices = contMesh['elements'][el,:] # cont node ids of the current element
         elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
         
+        
         elements[el,:] = range(numNodPerEl*el,numNodPerEl*(el+1)) # new sortet node ids for disc mesh
         nodeTags[elements[el,:].astype(int)] = contMesh['elementTags'][el] # tag according to physical group element belongs to
         
         # Get mapped local coordinate system in discontinous nodes
         discCoord = np.matmul(shapeFunc,elCoord) # discontinous nodal coordinates of the mapped element 4x1x9 x 9x3 = 4x1x3
-                        
+            
         # tangential and normal vectors
         J = JacobianMatrix(shapeFuncDeriv,elCoord)
         
         nVecDisc_unit, __ = calcNvecJdet(J,conf['intExt'])
         
         tVec1Disc_unit,tVec2Disc_unit = calcTvec_disc(J,nVecDisc_unit)
+        
 
         # fill matrices
         nodes[numNodPerEl*el:numNodPerEl*(el+1),:] = discCoord[:,0,:]

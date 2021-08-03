@@ -840,7 +840,7 @@ def matrixAssemblyLossy(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,
                 countReg += 1
             
             # fill matrices with element vectors
-            if (D<0.0004) or isSingular: # just fill the useful part of the lossy matrices
+            if (D<20*conf['delta_v']) or isSingular: # just fill the useful part of the lossy matrices
                 G_h[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = g_el_h
                 H_h[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = h_el_h
                 G_v[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = g_el_v

@@ -21,7 +21,8 @@ def configSphere():
     ## MAIN OPTIONS ##
 
     # model
-    testcase = 'sphereQuad9.msh'
+    testcase = 'sphereTri6_ref3.msh'
+    #waveguideDTU.stl # metamaterial
     
     # field point sampling / plotting
     radius = 1. # radius of sphere model
@@ -31,11 +32,14 @@ def configSphere():
     # analysis type
     intExt = -1 # 1/-1 for interior/exterior problem
     
+    # rotation of the model
+    rotation = False # the current lossy BEM requires some diagonal matrix inversions. For some reasons some coefficients
+                     # could be equal to 0. The rotation allows to obtain non-zeros coefficients
+    
     # integration properties
-    elementShape =  'quadrilateral' # element type: triangular/quadrilateral
+    elementShape =  'triangular' # element type: triangular/quadrilateral
     polynomialOrder = 2 # order for pressure approximation: 0/1/2 for constant/linear/quadratic
-    numPhysNodes = 9 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
-
+    numPhysNodes = 6 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
     
     # frequencies 
     freqList = np.array([100]) #np.array([171.7]) #np.arange(10,12,50)
@@ -58,6 +62,7 @@ def configSphere():
     coefs = computeCoefficentsInterFunction(elementShape,polynomialOrder,numPhysNodes,alpha) # coefficients of the interpolation functions
     
     conf = {'testcase':testcase,
+            'rotation_model':rotation,
             'radius':radius,
             'maxRadius':maxRadius,
             'numRadialPts':numRadialPts,
@@ -77,6 +82,82 @@ def configSphere():
     if useCoordOrTagBC == 0:
         conf['locationVeloBC'] = locationVeloBC 
         conf['locationAdmBC'] = locationAdmBC
+    else:
+        conf['tagNameVeloBC'] = tagNameVeloBC
+        conf['tagNameAdmBC'] = tagNameAdmBC
+    
+    return conf
+
+def configMetaMaterial():
+    """
+    Defines and stores all frequency independend model configuration properties.
+    The parameters given here are specific to a metamaterial (from DTU) as testcase.
+    Note: only triangular meshes of different order (for both, 
+    geometry and physics) can be used.
+    
+    [out]  conf     Dictionary including all testcase specific configuration parameters
+    """
+    
+    ## MAIN OPTIONS ##
+
+    # model
+    testcase = './metamaterial/waveguideDTU_normal_tri_quadr.msh'
+    
+    # field point sampling / plotting
+    constCoord = 0 # constant coordinate for 2D plots of 3D model: 0/1/2 for x/y/z
+    
+    # analysis type
+    intExt = 1 # 1/-1 for interior/exterior problem
+    
+    # rotation of the model
+    rotation = True # the current lossy BEM requires some diagonal matrix inversions. For some reasons some coefficients
+                    # could be equal to 0. The rotation allows to obtain non-zeros coefficients
+    if rotation == True: # compute the transformation matrix
+        # Transformation matrices
+        trans1 = np.array([[np.cos(np.pi/3),-np.sin(np.pi/3),0],[np.sin(np.pi/3),np.cos(np.pi/3),0],[0,0,1]])  
+        trans2 = np.array([[1,0,0],[0,np.cos(-np.pi/4),-np.sin(-np.pi/4)],[0, np.sin(-np.pi/4),np.cos(-np.pi/4)]])
+        transformation_matrix = np.matmul(trans1,trans2)
+        transformation_matrix = np.matmul(transformation_matrix,trans1)       
+    
+    # integration properties
+    elementShape =  'triangular' # element type: triangular/quadrilateral
+    polynomialOrder = 2 # order for pressure approximation: 0/1/2 for constant/linear/quadratic
+    numPhysNodes = 6 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
+
+    # frequencies 
+    freqList = np.array([2600]) #np.array([171.7]) #np.arange(10,12,50)
+    #freqList = np.concatenate((np.arange(5,50,5),np.arange(50,160.1,25),np.arange(168,172.025,0.025),np.arange(180,330.1,25),np.arange(338,342.025,0.025),np.arange(350,670.1,25),np.arange(678,682.025,0.025),np.arange(690,750,25))) # for various freq ranges: np.concatenate((np.arange(),np.arange()))
+    
+    # boundary conditions
+    useCoordOrTagBC = 0 # use coordinate values or mesh tags for application of boundary conditions, chose from 0 (coordinate)/ 1 (tags)
+    if useCoordOrTagBC == 0:
+        xMin, xMax = 'xMin', 'xMax'  # domains for boundary conditions, chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
+    else:
+        tagNameVeloBC, tagNameAdmBC = 'front', 'back' # name of geometrical element groups for BCs
+        
+    # error evaluation
+    norm = 2
+
+    ##  REMAINING OPTIONS (automatically evaluated) ##
+    alpha = getDiscAlpha(polynomialOrder,elementShape) # discontinuous parameters
+    coefs = computeCoefficentsInterFunction(elementShape,polynomialOrder,numPhysNodes,alpha) # coefficients of the interpolation functions
+    
+    conf = {'testcase':testcase,
+            'rotation_model':rotation,
+            'transformation_matrix':transformation_matrix,
+            'constCoord':constCoord,
+            'intExt':intExt,
+            'elementShape':elementShape,
+            'polynomialOrder':polynomialOrder,
+            'coefficientsInterFunc':coefs,
+            'discAlpha':alpha,
+            'errorNorm':norm,
+            'numPhysNodes':numPhysNodes,
+            'freqList':freqList}
+    
+    if useCoordOrTagBC == 0:
+        conf['xMin'] = xMin 
+        conf['xMax'] = xMax
     else:
         conf['tagNameVeloBC'] = tagNameVeloBC
         conf['tagNameAdmBC'] = tagNameAdmBC
@@ -319,35 +400,33 @@ def freqDependConfig(conf,curFreq,Lossy):
     # wavenumbers
     conf['k'] = conf['omega']/conf['c'] # [1/m] wave number
     
-    # computation of lossy paramaters
-    if Lossy:
-        # coefficient of beta
-        conf['beta'] = conf['rho']*conf['r'] # [Pa/K] increase in pressure per unit increase in temperature at constant density for an ideal gas
-        
-        # characteristic lengths
-        conf['l_v'] = (conf['eta'] + 4/3*conf['mu'])/(conf['rho']*conf['c']) # [m] viscous length 
-        conf['l_h'] = conf['lambda_tc']/(conf['rho']*conf['c']*conf['Cp']) # [m] thermal length
-        
-        # lossy wavenumbers
-        conf['k_a'] = (conf['k']**2/(1.-1j*conf['k']*(conf['l_v']+(conf['gamma']-1.)*conf['l_h'])-conf['k']**2*conf['l_h']*(conf['gamma']-1)*(conf['l_h']-conf['l_v'])))**(1/2) # [1/m] acoustic wavenumber
-        conf['k_h'] = (+1j*conf['k']/(conf['l_h']*(1.+1j*conf['k']*(conf['gamma']-1.)*(conf['l_h']-conf['l_v']))))**(1/2) # [1/m] thermal wavenumber
-        conf['k_v'] = (+1j*conf['rho']*conf['omega']/conf['mu'])**(1/2) # [1/m] viscous wavenumber
-        
-        # tau_a and tau_h
-        conf['tau_a'] = (conf['gamma']-1.)/(conf['beta']*conf['gamma'])*1./(1.+1j*1./conf['k']*conf['l_h']*conf['k_a']**2)
-        conf['tau_h'] = (conf['gamma']-1.)/(conf['beta']*conf['gamma'])*1./(1.+1j*1./conf['k']*conf['l_h']*conf['k_h']**2)
-        
-        # phi_a and phi_h
-        conf['phi_a'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_a']**2)
-        conf['phi_h'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_h']**2)
-        
-        # viscous boundary layer
-        conf['delta_v'] = np.sqrt(2*conf['mu']/(conf['rho']*conf['omega']))
+    # computation of paramaters
+    # coefficient of beta
+    conf['beta'] = conf['rho']*conf['r'] # [Pa/K] increase in pressure per unit increase in temperature at constant density for an ideal gas
+    
+    # characteristic lengths
+    conf['l_v'] = (conf['eta'] + 4/3*conf['mu'])/(conf['rho']*conf['c']) # [m] viscous length 
+    conf['l_h'] = conf['lambda_tc']/(conf['rho']*conf['c']*conf['Cp']) # [m] thermal length
+    
+    # lossy wavenumbers
+    conf['k_a'] = (conf['k']**2/(1.-1j*conf['k']*(conf['l_v']+(conf['gamma']-1.)*conf['l_h'])-conf['k']**2*conf['l_h']*(conf['gamma']-1)*(conf['l_h']-conf['l_v'])))**(1/2) # [1/m] acoustic wavenumber
+    conf['k_h'] = (+1j*conf['k']/(conf['l_h']*(1.+1j*conf['k']*(conf['gamma']-1.)*(conf['l_h']-conf['l_v']))))**(1/2) # [1/m] thermal wavenumber
+    conf['k_v'] = (+1j*conf['rho']*conf['omega']/conf['mu'])**(1/2) # [1/m] viscous wavenumber
+    
+    # tau_a and tau_h
+    conf['tau_a'] = (conf['gamma']-1.)/(conf['beta']*conf['gamma'])*1./(1.+1j*1./conf['k']*conf['l_h']*conf['k_a']**2)
+    conf['tau_h'] = (conf['gamma']-1.)/(conf['beta']*conf['gamma'])*1./(1.+1j*1./conf['k']*conf['l_h']*conf['k_h']**2)
+    
+    # phi_a and phi_h
+    conf['phi_a'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_a']**2)
+    conf['phi_h'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_h']**2)
+    
+    # viscous boundary layer
+    conf['delta_v'] = np.sqrt(2*conf['mu']/(conf['rho']*conf['omega']))        
 
-    else:
-        # other parameters    
-        conf['YBC'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance
-      
-        conf['sk'] = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
+    # other parameters    
+    conf['YBC'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance
+  
+    conf['sk'] = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
      
     return conf
