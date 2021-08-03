@@ -21,7 +21,7 @@ def configSphere():
     ## MAIN OPTIONS ##
 
     # model
-    testcase = 'sphereTri6_ref3.msh'
+    testcase = 'sphereQuad9.msh'
     #waveguideDTU.stl # metamaterial
     
     # field point sampling / plotting
@@ -37,9 +37,9 @@ def configSphere():
                      # could be equal to 0. The rotation allows to obtain non-zeros coefficients
     
     # integration properties
-    elementShape =  'triangular' # element type: triangular/quadrilateral
+    elementShape =  'quadrilateral' # element type: triangular/quadrilateral
     polynomialOrder = 2 # order for pressure approximation: 0/1/2 for constant/linear/quadratic
-    numPhysNodes = 6 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
+    numPhysNodes = 9 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
     
     # frequencies 
     freqList = np.array([100]) #np.array([171.7]) #np.arange(10,12,50)

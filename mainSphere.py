@@ -105,7 +105,7 @@ def BEM3D():
     materialProp(conf,lossy)
         
     # import and check physical mesh, calc normals and tangentials
-    contMesh = readMesh(conf['testcase'],conf['intExt'])
+    contMesh = readMesh(conf)
     
     # convert to discontinous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf) # returns disc
