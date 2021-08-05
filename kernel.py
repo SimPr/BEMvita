@@ -722,8 +722,8 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
     
     ## INITIALIZE ##
     print("Start assembly G, H matrices ...") 
-    G = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential
-    H = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential
+    G = np.memmap('./matrices/G_lossless.mymemmap', dtype='complex64', mode='w+', shape=(numCollocFieldPoints,discMesh['numNodes'])) # single layer potential
+    H = np.memmap('./matrices/H_lossless.mymemmap', dtype='complex64', mode='w+', shape=(numCollocFieldPoints,discMesh['numNodes'])) # double layer potential
     c0 = np.zeros((1,numCollocFieldPoints),dtype=float) # integral free term (one for every cp)
     countSing = 0 # counter to check total number of regular/singular integrations
     countReg = 0

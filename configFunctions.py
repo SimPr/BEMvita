@@ -101,7 +101,7 @@ def configMetaMaterial():
     ## MAIN OPTIONS ##
 
     # model
-    testcase = './metamaterial/waveguideDTU_normal_tri_quadr.msh'
+    testcase = './metamaterial/waveguideDTU_coarse_tri_quadr.msh'
     
     # field point sampling / plotting
     constCoord = 0 # constant coordinate for 2D plots of 3D model: 0/1/2 for x/y/z
@@ -400,33 +400,35 @@ def freqDependConfig(conf,curFreq,Lossy):
     # wavenumbers
     conf['k'] = conf['omega']/conf['c'] # [1/m] wave number
     
+    # Admittance   
+    conf['YBC'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance   
+    
     # computation of paramaters
-    # coefficient of beta
-    conf['beta'] = conf['rho']*conf['r'] # [Pa/K] increase in pressure per unit increase in temperature at constant density for an ideal gas
-    
-    # characteristic lengths
-    conf['l_v'] = (conf['eta'] + 4/3*conf['mu'])/(conf['rho']*conf['c']) # [m] viscous length 
-    conf['l_h'] = conf['lambda_tc']/(conf['rho']*conf['c']*conf['Cp']) # [m] thermal length
-    
-    # lossy wavenumbers
-    conf['k_a'] = (conf['k']**2/(1.-1j*conf['k']*(conf['l_v']+(conf['gamma']-1.)*conf['l_h'])-conf['k']**2*conf['l_h']*(conf['gamma']-1)*(conf['l_h']-conf['l_v'])))**(1/2) # [1/m] acoustic wavenumber
-    conf['k_h'] = (+1j*conf['k']/(conf['l_h']*(1.+1j*conf['k']*(conf['gamma']-1.)*(conf['l_h']-conf['l_v']))))**(1/2) # [1/m] thermal wavenumber
-    conf['k_v'] = (+1j*conf['rho']*conf['omega']/conf['mu'])**(1/2) # [1/m] viscous wavenumber
-    
-    # tau_a and tau_h
-    conf['tau_a'] = (conf['gamma']-1.)/(conf['beta']*conf['gamma'])*1./(1.+1j*1./conf['k']*conf['l_h']*conf['k_a']**2)
-    conf['tau_h'] = (conf['gamma']-1.)/(conf['beta']*conf['gamma'])*1./(1.+1j*1./conf['k']*conf['l_h']*conf['k_h']**2)
-    
-    # phi_a and phi_h
-    conf['phi_a'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_a']**2)
-    conf['phi_h'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_h']**2)
-    
-    # viscous boundary layer
-    conf['delta_v'] = np.sqrt(2*conf['mu']/(conf['rho']*conf['omega']))        
+    if Lossy:
+        # coefficient of beta
+        conf['beta'] = conf['rho']*conf['r'] # [Pa/K] increase in pressure per unit increase in temperature at constant density for an ideal gas
+        
+        # characteristic lengths
+        conf['l_v'] = (conf['eta'] + 4/3*conf['mu'])/(conf['rho']*conf['c']) # [m] viscous length 
+        conf['l_h'] = conf['lambda_tc']/(conf['rho']*conf['c']*conf['Cp']) # [m] thermal length
+        
+        # lossy wavenumbers
+        conf['k_a'] = (conf['k']**2/(1.-1j*conf['k']*(conf['l_v']+(conf['gamma']-1.)*conf['l_h'])-conf['k']**2*conf['l_h']*(conf['gamma']-1)*(conf['l_h']-conf['l_v'])))**(1/2) # [1/m] acoustic wavenumber
+        conf['k_h'] = (+1j*conf['k']/(conf['l_h']*(1.+1j*conf['k']*(conf['gamma']-1.)*(conf['l_h']-conf['l_v']))))**(1/2) # [1/m] thermal wavenumber
+        conf['k_v'] = (+1j*conf['rho']*conf['omega']/conf['mu'])**(1/2) # [1/m] viscous wavenumber
+        
+        # tau_a and tau_h
+        conf['tau_a'] = (conf['gamma']-1.)/(conf['beta']*conf['gamma'])*1./(1.+1j*1./conf['k']*conf['l_h']*conf['k_a']**2)
+        conf['tau_h'] = (conf['gamma']-1.)/(conf['beta']*conf['gamma'])*1./(1.+1j*1./conf['k']*conf['l_h']*conf['k_h']**2)
+        
+        # phi_a and phi_h
+        conf['phi_a'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_a']**2)
+        conf['phi_h'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_h']**2)
+        
+        # viscous boundary layer
+        conf['delta_v'] = np.sqrt(2*conf['mu']/(conf['rho']*conf['omega']))        
 
-    # other parameters    
-    conf['YBC'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance
-  
-    conf['sk'] = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
+    else:     
+        conf['sk'] = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
      
     return conf

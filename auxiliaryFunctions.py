@@ -452,7 +452,7 @@ def hankel_firstkind_mod(X,Xn):
 
 ##### PRODUCT DENSE MATRIX WITH SPARSE MATRIX #################################
 
-def product_dense_sparse(A,S,D):
+def product_sparse_dense(A,S,D):
     """
     Perform the product between a sparse matrix S and a dense matrix D and write
     the result into a given matrix A
@@ -466,4 +466,23 @@ def product_dense_sparse(A,S,D):
     for i in range(len(A)):
         indices = S[i,:].nonzero() # indices of the row where the elements are non equal to 0
         A[i,:] += (S[i,indices[1]].dot(D[indices[1],:]))[0] # choose only the relevant terms
+
+def product_dense_sparse(A,D,S):
+    """
+    Perform the product between a dense matrix D and a sparse matrix S and write
+    the result into a given matrix A
+    
+    [in]   A             Matrix where to write the result
+    [in]   S             Sparse matrix
+    [in]   D             Dense matrix
+    """
+    
+    # perform row by row product 
+    for i in range(S.shape[1]):
+        indices = S[:,i].nonzero() # indices of the row where the elements are non equal to 0
+        if S.shape[1]>=2:
+            A[:,i][:,None] = (D[:,indices[0]] @ S[indices[0],i]) # choose only the relevant terms  
+        else:
+            A[:] = D[:,indices[0]] @ S[indices[0],i]
+            
     
