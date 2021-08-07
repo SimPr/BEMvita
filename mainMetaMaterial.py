@@ -227,6 +227,7 @@ def BEM3D():
                 A[j,h] = Int_Mat_A_part1[j,h]
             ### delete useless matrices
             del Int_Mat_A_part1
+        
             
             ### apply the impedance BC at the entry of the MM
             Int_Mat_A_part3[xMin_nodes,:] = 0
@@ -287,36 +288,43 @@ def BEM3D():
             
             # initialize, calculate and assemble global system matrices
             G,H,c0 = matrixAssembly(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)
-            G[:] = conf['sk']*G[:]
             for i in range(numNodes): # add the integral free term for H
                 H[i][i] += c0[0][i]     
             del c0
-        
-            # initialize Robin boundary condition and fill in vector entries
+            
+            # compute the inverse of the matrix G and multiply it by H
+            GinvH_temp = linalg.solve(G, H, sym_pos=False, lower=False, overwrite_a=True, overwrite_b=True, debug=None, check_finite=False)
+            
+            del G,H
+            
+            # ### Save the matrices or not (useful for the post-processing)
+            if saveMatrices: # copy the obtained matrix into the memmap array
+                # initialize lossy matrices for the inverse
+                GinvH = np.memmap('./matrices/G_invH.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numNodes))
+                GinvH[:] = -1j/(conf['rho']*conf['omega'])*GinvH_temp[:]             
+            
+            ### apply the impedance BC at the entry of the MM
+            GinvH[xMin_nodes,:] = 0
+            GinvH[xMin_nodes,xMin_nodes] = conf['YBC']    
+            ### apply the impedance BC at the exit of the MM
+            GinvH[xMax_nodes,:] = 0
+            GinvH[xMax_nodes,xMax_nodes] = conf['YBC']            
+            
             vs = dok_matrix((discMesh['numNodes'],1),dtype=float) 
             vs[xMin_nodes,0] = 1/(conf['rho']*conf['c']) # column vector for velocity
             
-            Y = dok_matrix((discMesh['numNodes'],discMesh['numNodes']),dtype=float)
-            Y[xMin_nodes,xMin_nodes] = conf['YBC']
-            Y[xMax_nodes,xMax_nodes] = conf['YBC'] 
-            
-            # for better and faster operations convert into csr matrices
+            # for better and faster operations convert into csr matrix
             vs = sparse.csr_matrix(vs)
-            Y = sparse.csr_matrix(Y)
 
             # initialize matrices and vectors for equations and write it on the hard disk
             A = np.memmap('./matrices/A_lossless.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numNodes))
             b = np.memmap('./matrices/b_lossless.mymemmap', dtype='complex', mode='w+', shape=(numNodes,1))
     
             # creation of the b vector
-            product_dense_sparse(b,G,vs) # multiplication           
+            b[:] = vs.A          
             
-            # creation of the A matrix
-            G_product = np.memmap('./matrices/G_product.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numNodes))
-            product_dense_sparse(G_product,G,Y)             
-            A[:] = (H - G_product)[:] 
-            
-            del H, G, G_product
+            # creation of the A matrix           
+            A[:] = GinvH[:]
 
             # solve BEM equation: (H-GY)p = Gvs                         
             sol = lstsq(A,b,cond=None,overwrite_a=True,overwrite_b=True,check_finite=False)[0] #np.linalg.solve(A,b)
