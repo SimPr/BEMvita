@@ -12,7 +12,7 @@ import meshio
 from localCoordinates import evalContLocCoord, evalDiscLocCoord
 from shapeIntFunc import get_N, get_dN, calcNvecJdet, JacobianMatrix, calcTvec, calcTvec_disc
 
-def readMesh(conf):
+def readMesh(conf,file,intExt):
     """
     Imports the continous geometrical mesh from "./meshes" directory, reads and 
     stores its relevant properties (like number of nodes and elements, nodal indices 
@@ -22,12 +22,7 @@ def readMesh(conf):
     for plotting purposes.
     
     [in]    conf               Configuration dictionary including properties for discontinous physics approximation
-    """
-    
-    # get the useful information from the conf
-    file = conf['testcase'] # name of the continuous geometry mesh
-    intExt = conf['intExt'] # type of the problem: needed for the computation of the normal vectors
-    
+    """    
     # read mesh file, extract necessary information
     file_path = os.path.join("meshes", file)
     mesh = meshio.read(file_path,)   

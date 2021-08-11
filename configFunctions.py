@@ -110,14 +110,17 @@ def configMetaMaterial():
     intExt = 1 # 1/-1 for interior/exterior problem
     
     # rotation of the model
-    rotation = True # the current lossy BEM requires some diagonal matrix inversions. For some reasons some coefficients
-                    # could be equal to 0. The rotation allows to obtain non-zeros coefficients
-    if rotation == True: # compute the transformation matrix
+    rotation = False # the current lossy BEM requires some diagonal matrix inversions. For some reasons some coefficients
+                     # could be equal to 0. The rotation allows to obtain non-zeros coefficients
+                     
+    if rotation: # compute the transformation matrix
         # Transformation matrices
         trans1 = np.array([[np.cos(np.pi/3),-np.sin(np.pi/3),0],[np.sin(np.pi/3),np.cos(np.pi/3),0],[0,0,1]])  
         trans2 = np.array([[1,0,0],[0,np.cos(-np.pi/4),-np.sin(-np.pi/4)],[0, np.sin(-np.pi/4),np.cos(-np.pi/4)]])
         transformation_matrix = np.matmul(trans1,trans2)
-        transformation_matrix = np.matmul(transformation_matrix,trans1)       
+        transformation_matrix = np.matmul(transformation_matrix,trans1)  
+    else:
+        transformation_matrix = 0
     
     # integration properties
     elementShape =  'triangular' # element type: triangular/quadrilateral
@@ -125,7 +128,7 @@ def configMetaMaterial():
     numPhysNodes = 6 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
 
     # frequencies 
-    freqList = np.array([2600]) #np.array([171.7]) #np.arange(10,12,50)
+    freqList = np.array([1675])
     #freqList = np.concatenate((np.arange(5,50,5),np.arange(50,160.1,25),np.arange(168,172.025,0.025),np.arange(180,330.1,25),np.arange(338,342.025,0.025),np.arange(350,670.1,25),np.arange(678,682.025,0.025),np.arange(690,750,25))) # for various freq ranges: np.concatenate((np.arange(),np.arange()))
     
     # boundary conditions
@@ -186,13 +189,16 @@ def configDuct():
     # analysis type
     intExt = 1 # 1/-1 for interior/exterior problem
     
+    # rotation
+    rotation = False
+    
     # integration properties
     elementShape =  'triangular' # element type: triangular/quadrilateral
     polynomialOrder = 1  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
     numPhysNodes = 3 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
     
     # frequencies 
-    freqList = np.arange(100,120,50) # for various freq ranges: np.concatenate((np.arange(),np.arange()))
+    freqList = np.array([100]) # for various freq ranges: np.concatenate((np.arange(),np.arange()))
     
     # boundary conditions
     useCoordOrTagBC = 1 # use coordinate values or mesh tags for application of boundary conditions, chose from 0 (coordinate)/ 1 (tags)
@@ -200,21 +206,25 @@ def configDuct():
         locationVeloBC, locationAdmBC = 'xMin', 'xMax' # domains for boundary conditions, chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
     else:
         tagNameVeloBC, tagNameAdmBC = 'front', 'back' # name of geometrical element groups for BCs
-    vBC = .01 # [m/s] structural velocity
+    
+    vBC = 0.01 # [m/s] structural velocity
     
     # error evaluation
     norm = 2
     
     ##  REMAINING OPTIONS (automatically evaluated) ##
-    alpha = getDiscAlpha(polynomialOrder,elementShape) 
-    
+    alpha = getDiscAlpha(polynomialOrder,elementShape) # discontinuous parameters
+    coefs = computeCoefficentsInterFunction(elementShape,polynomialOrder,numPhysNodes,alpha) # coefficients of the interpolation functions
+        
     conf = {'testcase':testcase,
+            'rotation_model':rotation,
             'evalCoord':evalCoord,
             'evalLocation':evalLocation,
             'constCoord':constCoord,
             'intExt':intExt,
             'elementShape':elementShape,
             'polynomialOrder':polynomialOrder,
+            'coefficientsInterFunc':coefs,
             'discAlpha':alpha,
             'errorNorm':norm,
             'numPhysNodes':numPhysNodes,

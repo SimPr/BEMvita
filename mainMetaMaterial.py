@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Created on Tue Jul  17 11:44:52 2021
+Created on Wed Jul  14 11:44:52 2021
 @author: Simone Preuss <simone.preuss@tum.de>
+@co-author: Alexis Blanc <alexis1.blanc@tum.de>
 
 Major changes to be made depending on application:
-in configSphere() and freqDependConfig():  
+in configFunctions() and freqDependConfig():  
     testcase
     field point sampling and plotting parameters
     domain (interior/exterior?)
@@ -27,29 +28,27 @@ def BEM3D():
      
 ##### PREPROCESSING ###########################################################
     
-    ### main options (rest in configFunctions.py) ###   
-    # save matrices
-    saveMatrices = True
-    
+    ### main options (rest in configFunctions.py) ###       
     # lossy option
     Lossy = False
+
+    # save matrices
+    saveMatrices = True
 
     # integral option
     integrateSingular = True
         
     # evaluation at field points
-    evaluateFieldPoints, fpGeometry = True , '.stl' # optionally use additional mesh file as field points
+    evaluateFieldPoints, fpGeometry = False , '.stl' # optionally use additional mesh file as field points
 
     # choice of points for the evaluation at field points
     if evaluateFieldPoints: # only ONE parameter is possible
         ManualPoints = False
         SurfacePoints = True
-        SphericalPoints = False # sampled spherical line/grid -> the constant coordinate is chosen in configFunction
         CurrentMeshPoints = False
         AdditionalMeshPoints = False
     
-  # plotting functions
-    plotMesh = False
+    # plotting functions
     plotResults = True
     
     # export of the solution
@@ -57,11 +56,11 @@ def BEM3D():
 
     # package / function imports
     from configFunctions import materialProp, freqDependConfig, configMetaMaterial
-    from auxiliaryFunctions import shiftIntoSameOrigin, createSphericalFieldPoints, getTaggedBoundaryIndices, getCartesianBoundaryIndices, samplePolarCoords, pointsSurfaceSphere, transformationCartesianToSpherical, product_dense_sparse, product_sparse_dense
+    from auxiliaryFunctions import shiftIntoSameOrigin, getCartesianBoundaryIndices, product_sparse_dense
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssemblyLossy, matrixAssembly
     from lossymatrices import DT1_DT2_matrices, get_globalvectors, corresponding_matrix, transGlobtoLoc
-    if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, coordPlotFP, valuePlotFP, triSurf3DPlotFP, plotResultsSurfaceLossy, plotResultsSurfaceLossless, valuePlotFP_velocity
+    if plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, coordPlotFP, valuePlotFP, triSurf3DPlotFP, plotResultsSurfaceLossy, plotResultsSurfaceLossless, valuePlotFP_velocity
     if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry, vtkExport_nodalVec, vtkExport_BC,vtkExport_viscous_velocity, vtkExport_DiscBoundaryValues, vtkExport_ContNodesBoundaryValues_velocity
     
     import os
@@ -80,13 +79,13 @@ def BEM3D():
     materialProp(conf,Lossy)
         
     # import and check physical mesh, calc normals and tangentials
-    contMesh = readMesh(conf)
-    
+    contMesh = readMesh(conf,conf['testcase'],conf['intExt'])
+        
     # convert to discontinous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf) # returns disc
- 
+    
     # get indices for boundary conditions
-    xMin_nodes,xMax_nodes = getCartesianBoundaryIndices(conf,conf['xMin'],conf['xMax'],discMesh['nodes']) # depending on useCoordOrTagBC in configSphere() one or the other command will work 
+    xMin_nodes, xMax_nodes = getCartesianBoundaryIndices(conf,conf['xMin'],conf['xMax'],discMesh['nodes']) # depending on useCoordOrTagBC in configSphere() one or the other command will work 
 
     # store the lossy matrices on the hard disk
     # Create target Directory if non existent
@@ -116,8 +115,9 @@ def BEM3D():
     p_array = np.memmap('./solution/acoustic_pressure.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numFreq)) # acoustic pressure
     
     for f in range(numFreq): # frequency loop    
-        print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz started!")
-        if Lossy==True:
+        if Lossy:
+            print("Calculation of acoustic pressure including the losses at physical nodes for "+ str(conf['freqList'][f])+" Hz started!")
+            
             # vectors
             nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z = get_globalvectors(discMesh) # global coordinates of each nodal vector
         
@@ -226,8 +226,7 @@ def BEM3D():
             for j,h in zip(*(Int_Mat_A_part1).nonzero()):
                 A[j,h] = Int_Mat_A_part1[j,h]
             ### delete useless matrices
-            del Int_Mat_A_part1
-        
+            del Int_Mat_A_part1       
             
             ### apply the impedance BC at the entry of the MM
             Int_Mat_A_part3[xMin_nodes,:] = 0
@@ -283,62 +282,55 @@ def BEM3D():
             # delete solution
             del sol
         else:
+            print("Calculation of acoustic pressure without the losses at physical nodes for "+ str(conf['freqList'][f])+" Hz started!")
+            
             # add frequency dependend variables to conf (with or without lossy parameters)
             freqDependConfig(conf,f,Lossy)
             
             # initialize, calculate and assemble global system matrices
             G,H,c0 = matrixAssembly(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)
+            G = conf['sk']*G
             for i in range(numNodes): # add the integral free term for H
                 H[i][i] += c0[0][i]     
             del c0
+                  
+            # creation of the admittance matrix
+            Y = dok_matrix((discMesh['numNodes'],discMesh['numNodes']),dtype=float) 
+            Y[xMax_nodes,xMax_nodes] = conf['YBC'] # admittance only at the end of the MM
             
-            # compute the inverse of the matrix G and multiply it by H
-            GinvH_temp = linalg.solve(G, H, sym_pos=False, lower=False, overwrite_a=True, overwrite_b=True, debug=None, check_finite=False)
-            
-            del G,H
-            
-            # ### Save the matrices or not (useful for the post-processing)
-            if saveMatrices: # copy the obtained matrix into the memmap array
-                # initialize lossy matrices for the inverse
-                GinvH = np.memmap('./matrices/G_invH.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numNodes))
-                GinvH[:] = -1j/(conf['rho']*conf['omega'])*GinvH_temp[:]             
-            
-            ### apply the impedance BC at the entry of the MM
-            GinvH[xMin_nodes,:] = 0
-            GinvH[xMin_nodes,xMin_nodes] = conf['YBC']    
-            ### apply the impedance BC at the exit of the MM
-            GinvH[xMax_nodes,:] = 0
-            GinvH[xMax_nodes,xMax_nodes] = conf['YBC']            
-            
+            # creation of the velocity vector
             vs = dok_matrix((discMesh['numNodes'],1),dtype=float) 
-            vs[xMin_nodes,0] = 1/(conf['rho']*conf['c']) # column vector for velocity
+            vs[xMin_nodes,0] = 1/(conf['rho']*conf['c']) # normal velocity only at the beginning of the MM
             
             # for better and faster operations convert into csr matrix
             vs = sparse.csr_matrix(vs)
+            Y = sparse.csr_matrix(Y)
 
             # initialize matrices and vectors for equations and write it on the hard disk
             A = np.memmap('./matrices/A_lossless.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numNodes))
             b = np.memmap('./matrices/b_lossless.mymemmap', dtype='complex', mode='w+', shape=(numNodes,1))
     
             # creation of the b vector
-            b[:] = vs.A          
+            b[:] = (G @ vs)[:]        
             
             # creation of the A matrix           
-            A[:] = GinvH[:]
+            A[:] = (H - G @ Y)[:]
+            
+            # delete useless matrices
+            del H, G
 
             # solve BEM equation: (H-GY)p = Gvs                         
             sol = lstsq(A,b,cond=None,overwrite_a=True,overwrite_b=True,check_finite=False)[0] #np.linalg.solve(A,b)
             
+            # delete useless matrices
             del A, b
             
             # save results
             p_array[:,f][:,None] = sol[0:numNodes]            
     
-            ### delete solution
+            # delete solution
             del sol
             
-            return p_array
-        
     print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz successful!")
         
 ##### PROCESSING: FIELD POINT EVALUATION ######################################
@@ -405,11 +397,6 @@ def BEM3D():
         
 ##### POSTPROCESSING: PLOTTING ################################################
     
-    if plotMesh:
-    
-        contMeshPlot(contMesh,conf['elementShape'],True,False,False,True,70,0.25) # inputs: nodeNumOn,centerPteNumOn,NormOn
-        discMeshPlot(contMesh,discMesh,conf['elementShape'],False,True,False,True,70,0.5) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
-
     if plotResults:
     
         # swap sign of real part to equal COMSOL solution (not sure if this is valid)
@@ -426,13 +413,13 @@ def BEM3D():
             
         else:
             coordPlotFP(conf,FPcoord.T,conf['constCoord'])
-            valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'], SphericalPoints)
+            valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'], False)
             
   
 ##### POSTPROCESSING: EXPORT ##################################################
       
     if saveResults:   
-        wd_dict = {"G": G, "H": H, "Y": Y, "vs": vs, "conf": conf,"p": p_array,"p_analytic":p_analytic_array,"p_fp":p_fp_array,"eps":eps,"epsRel":epsRel}
+        wd_dict = {"G": G, "H": H, "Y": Y, "vs": vs, "conf": conf,"p": p_array,"p_analytic":p_analytic_array,"p_fp":p_fp_array}
         #np.save(exportName+".npy", wd_dict)
         savemat (exportName+".mat",wd_dict)
     
