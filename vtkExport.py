@@ -122,6 +122,34 @@ def vtkExport_DiscBoundaryValues(conf,discMesh,p_array,f,name):
                      }
         )
 
+def vtkExport_DiscBoundaryValuesOnPoints(conf,elements,discPointsCoord,p_array,f,name):
+    """
+    Exports .vtk file showing the numerically calculated real, imaginary and 
+    absolute acoustic pressure per element on previously selected discontinuous node
+    
+    [in]   conf              Dictionary including all model configuration parameters
+    [in]   elements          Array including the numbering of the elements corresponding to the nodes (it's just purely formal)
+    [in]   discPointsCoord   Selected discontinuous nodes
+    [in]   p_array           Array of nodal complex pressure values representing the solution
+    [in]   f                 Frequency under study
+    [in]   name              Export file name
+    """
+    # find element type of discontinous mesh equivalent to meshio convention in readMesh()
+    equivDiscElementType = getElementType(conf['elementShape'],conf['numPhysNodes'])
+    
+    points = discPointsCoord
+    cells = [(equivDiscElementType,elements)]
+    meshio.write_points_cells(
+        "./out/"+name+".vtk",
+        points,
+        cells,
+        # Optionally provide extra data on points, cells, etc.
+        point_data={'real_acoustic_pressure_surface': np.real(p_array[:,f]),
+                    'imag_acoustic_pressure_surface': np.imag(p_array[:,f]),
+                    'abs_acoustic_pressure_surface': np.abs(p_array[:,f]),
+                     }
+        )
+
 def vtkExport_contGeometry(contMesh):
     """
     Exports "contGeometry.vtk" to the current directory showing the continous 
@@ -157,6 +185,28 @@ def vtkExport_discGeometry(discMesh,conf):
         "./out/discGeometry.vtk",
         points,
         cells)
+    
+def vtkExport_discPoints(elements,discPointsCoord,conf):
+    """
+    Exports "discPoints.vtk" to the current directory showing the discontinous 
+    physics mesh for specific points with its collocation points as nodes and artifical element edges drawn 
+    between the nodes.
+    Note: Since meshio doesn't know discontinous elements, an equivalent continous element type is used. 
+    
+    [in]   elements          Array including the numbering of the elements corresponding to the nodes (it's just purely formal)
+    [in]   discPointsCoord   Selected discontinuous nodes    
+    [in]   conf              Dictionary including all model configuration parameters    
+    """
+    
+    # find element type of discontinous mesh equivalent to meshio convention in readMesh()
+    equivDiscElementType = getElementType(conf['elementShape'],conf['numPhysNodes'])
+    
+    points = discPointsCoord
+    cells = [(equivDiscElementType, elements)]
+    meshio.write_points_cells(
+        "./out/discPoints.vtk",
+        points,
+        cells)    
     
 def vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx):
     """

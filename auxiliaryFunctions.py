@@ -129,7 +129,7 @@ def getTaggedBoundaryIndices(tagNameVeloBC,tagNameAdmBC,discMesh):
     
     return veloIdx,admIdx
 
-def getUnique1DIndices (coordDir,evaluationSurf,discCoord):
+def getUnique1DIndices(conf,coordDir,evaluationSurf,discCoord):
     """
     Finds the discontinous nodes, positioned on a certain model surface,
     which have unique coordinates in a certain 1D direction.
@@ -145,12 +145,43 @@ def getUnique1DIndices (coordDir,evaluationSurf,discCoord):
     """
     
     
-    IdxOnSurf,__ = getCartesianBoundaryIndices(evaluationSurf,'',discCoord)    
+    IdxOnSurf,__ = getCartesianBoundaryIndices(conf,evaluationSurf,'',discCoord)    
     evalCoord,tmpIdx = np.unique(np.round(discCoord[IdxOnSurf,coordDir],6),return_index=True)
     evalIdx = IdxOnSurf[tmpIdx]
     numPts = len(evalCoord)
 
     return evalCoord,evalIdx,numPts
+
+def getIndicesWG(conf,discCoord):
+    """
+    Finds the discontinuous nodes of the upper surface of the waveguide (application for the metamaterial).
+    Only adapted for simple geometry like a duct. The tested model is from the DTU team.
+    To be adapted aas needed.
+    The dimensions of the metamaterial are available here: http://dx.doi.org/10.1142/S0218396X17500060
+
+    [in]   discCoord        Real space coordinates of discontinous physical nodes]
+    
+    [out]  discCoordWG      Real space coordinates from a specific characteristic (here for the waveguide)
+
+    """
+    # number of physical nodes per element
+    numPhysNodes = conf['numPhysNodes']
+    
+    # choose only the indices of the NODES where the z-coordinates of the waveguide fulfill a certain condition
+    indices = np.where(discCoord[:,2]>=-10**(-8)) # get the upper surface of the MM
+    
+    # save the indices of the elements where the nodes respect the condition described above
+    size = len(indices[0])
+    number_element = np.floor(size/numPhysNodes).astype(int)
+    elements = np.zeros((number_element, numPhysNodes),dtype=float)
+    
+    for i in range(number_element): # renumbering of the elements                                                                 
+        elements[i,:] = range(numPhysNodes*i,numPhysNodes*(i+1))
+        
+    # get the wanted coordinates
+    discCoord_plane = discCoord[indices]
+    
+    return indices,elements,discCoord_plane
 
 ##### GRID/LINE FOR POST-PROCESSING ###########################################
 
@@ -415,6 +446,8 @@ def shiftIntoSameOrigin(fpMesh,contMesh):
     fpMesh['nodes'] += diff
     
     return fpMesh
+
+
 
 ##### HANKEL FUNCTIONS FOR ANALYTICAL SOLUTION WITH LOSSES ####################
 
