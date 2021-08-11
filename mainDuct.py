@@ -58,7 +58,7 @@ def BEM3D():
     conf = materialProp(conf,Lossy)
     
     # import and check physical mesh, calc normals and tangentials
-    contMesh = readMesh(conf['testcase'],conf['intExt'])
+    contMesh = readMesh(conf,conf['testcase'],conf['intExt'])
     
     # convert to discontinous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf) # returns dic
@@ -68,7 +68,7 @@ def BEM3D():
     except KeyError: veloIdx,admIdx = getTaggedBoundaryIndices(conf['tagNameVeloBC'],conf['tagNameAdmBC'],discMesh)
     
     # get 1D coords and node Ids in direction evalCoord, which are unique in plane evalLocation (required for field point/analytic/plotting/error)
-    evalCoords,evalIdx,numAnPts = getUnique1DIndices (conf['evalCoord'],conf['evalLocation'],discMesh['nodes']) 
+    evalCoords,evalIdx,numAnPts = getUnique1DIndices(conf,conf['evalCoord'],conf['evalLocation'],discMesh['nodes']) 
     
 ##### PROCESSING: BOUNDARY SOLUTION ###########################################
 
@@ -127,7 +127,7 @@ def BEM3D():
         #numFP, FPcoord = contMesh['numElements'],contMesh['elcenterpoint'] # use continous element center points as fieldpoints to visualize boundary solution
         
         # load extra mesh file for field points
-        fpMesh = readMesh(fpGeometry,conf['intExt'])
+        fpMesh = readMesh(conf,fpGeometry,conf['intExt'])
         fpMesh = shiftIntoSameOrigin(fpMesh,contMesh)
         numFP, FPcoord = fpMesh['numNodes'], fpMesh['nodes'] 
         
