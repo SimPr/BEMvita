@@ -763,6 +763,39 @@ def triSurf3DPlotFP(conf,FPcoord3D,fIdx,p_fp_array,constPlane,view):
     except RuntimeError:
         print("Coudn't execute triSurf3DPlotFP!")
         
+def valuePlotOneSideMM(conf,fIdx,discCoord_plane,p_array_plane,without):
+    """
+    Plot the repartition of the surface pressure along the waveguide. 
+    Need to have ONLY the pressure at these nodes: discCoord_plane and 
+    p_array_plane need therefore to be previously computed.
+    The solid line show the analytical solution if the duct was empty and plain (i.e. a unit plane wave)
+    """
+    # get the current frequency
+    curFreq = conf['freqList'][fIdx]
+    
+    # coordinates along the waveguide
+    x = discCoord_plane[:,0]
+    xmin = np.min(x) # minimal value for x. Needed for plotting the solid line
+    xmax = np.max(x) # maxima value for x. Needed for plotting the solid line 
+    
+    # parameter for the plotting
+    fs = 16
+    
+    # creation of the plot
+    figName = 'Repartition of the acoustic pressure ' + str(without) + ' losses for ' + str(curFreq) + 'Hz \n on the upper surface (z=0) along the metamaterial'
+    figB, (axB) = pyplot.subplots(nrows=1, figsize=(9, 9))
+    axB.plot(x,np.real(p_array_plane),'b*')    
+    
+    # legend of the axes
+    axB.set_title(figName,fontsize = fs)
+    axB.set_xlabel('x [m]',fontsize = fs)
+    axB.set_ylabel('Magnitude [Pa]',fontsize = fs)  
+    
+    # horizontal lines
+    pyplot.hlines(1, xmin, xmax,colors='red')
+    pyplot.hlines(-1, xmin, xmax,colors='red')  
+    pyplot.grid()
+    pyplot.show()
         
 def errorFreqPlot(freqList,eps,epsRel,title):
     

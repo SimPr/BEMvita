@@ -164,6 +164,10 @@ def getIndicesWG(conf,discCoord):
     [out]  discCoordWG      Real space coordinates from a specific characteristic (here for the waveguide)
 
     """
+    # if a rotation is applied compute the real discontinuous coordinates
+    if conf['rotation_model'] == True:
+        discCoord = transformationCoordinates(conf,discCoord)    
+    
     # number of physical nodes per element
     numPhysNodes = conf['numPhysNodes']
     

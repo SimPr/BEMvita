@@ -144,9 +144,9 @@ def vtkExport_DiscBoundaryValuesOnPoints(conf,elements,discPointsCoord,p_array,f
         points,
         cells,
         # Optionally provide extra data on points, cells, etc.
-        point_data={'real_acoustic_pressure_surface': np.real(p_array[:,f]),
-                    'imag_acoustic_pressure_surface': np.imag(p_array[:,f]),
-                    'abs_acoustic_pressure_surface': np.abs(p_array[:,f]),
+        point_data={'real_acoustic_pressure_surface': np.real(p_array),
+                    'imag_acoustic_pressure_surface': np.imag(p_array),
+                    'abs_acoustic_pressure_surface': np.abs(p_array),
                      }
         )
 

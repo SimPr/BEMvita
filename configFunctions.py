@@ -110,7 +110,7 @@ def configMetaMaterial():
     intExt = 1 # 1/-1 for interior/exterior problem
     
     # rotation of the model
-    rotation = False # the current lossy BEM requires some diagonal matrix inversions. For some reasons some coefficients
+    rotation = True # the current lossy BEM requires some diagonal matrix inversions. For some reasons some coefficients
                      # could be equal to 0. The rotation allows to obtain non-zeros coefficients
                      
     if rotation: # compute the transformation matrix
@@ -128,7 +128,7 @@ def configMetaMaterial():
     numPhysNodes = 6 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
 
     # frequencies 
-    freqList = np.array([1675])
+    freqList = np.array([2600])
     #freqList = np.concatenate((np.arange(5,50,5),np.arange(50,160.1,25),np.arange(168,172.025,0.025),np.arange(180,330.1,25),np.arange(338,342.025,0.025),np.arange(350,670.1,25),np.arange(678,682.025,0.025),np.arange(690,750,25))) # for various freq ranges: np.concatenate((np.arange(),np.arange()))
     
     # boundary conditions

@@ -30,7 +30,7 @@ def BEM3D():
     
     ### main options (rest in configFunctions.py) ###       
     # lossy option
-    Lossy = False
+    Lossy = True
 
     # save matrices
     saveMatrices = True
@@ -40,6 +40,9 @@ def BEM3D():
         
     # evaluation at field points
     evaluateFieldPoints, fpGeometry = False , '.stl' # optionally use additional mesh file as field points
+
+    # power coefficients computation
+    PowerCoefficients = True
 
     # choice of points for the evaluation at field points
     if evaluateFieldPoints: # only ONE parameter is possible
@@ -56,12 +59,12 @@ def BEM3D():
 
     # package / function imports
     from configFunctions import materialProp, freqDependConfig, configMetaMaterial
-    from auxiliaryFunctions import shiftIntoSameOrigin, getCartesianBoundaryIndices, product_sparse_dense
+    from auxiliaryFunctions import shiftIntoSameOrigin, getCartesianBoundaryIndices, product_sparse_dense, getIndicesWG
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssemblyLossy, matrixAssembly
     from lossymatrices import DT1_DT2_matrices, get_globalvectors, corresponding_matrix, transGlobtoLoc
-    if plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, coordPlotFP, valuePlotFP, triSurf3DPlotFP, plotResultsSurfaceLossy, plotResultsSurfaceLossless, valuePlotFP_velocity
-    if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry, vtkExport_nodalVec, vtkExport_BC,vtkExport_viscous_velocity, vtkExport_DiscBoundaryValues, vtkExport_ContNodesBoundaryValues_velocity
+    if plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, coordPlotFP, valuePlotFP, triSurf3DPlotFP, plotResultsSurfaceLossy, plotResultsSurfaceLossless, valuePlotFP_velocity, valuePlotOneSideMM
+    if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry, vtkExport_nodalVec, vtkExport_BC,vtkExport_viscous_velocity, vtkExport_DiscBoundaryValues, vtkExport_ContNodesBoundaryValues_velocity, vtkExport_DiscBoundaryValuesOnPoints
     
     import os
     import numpy as np
@@ -83,10 +86,10 @@ def BEM3D():
         
     # convert to discontinous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf) # returns disc
-    
+        
     # get indices for boundary conditions
     xMin_nodes, xMax_nodes = getCartesianBoundaryIndices(conf,conf['xMin'],conf['xMax'],discMesh['nodes']) # depending on useCoordOrTagBC in configSphere() one or the other command will work 
-
+    
     # store the lossy matrices on the hard disk
     # Create target Directory if non existent
     dirName = 'matrices'
@@ -138,7 +141,7 @@ def BEM3D():
             # add frequency dependend variables to conf (with or without lossy parameters)
             freqDependConfig(conf,f,True)
                                  
-            # computation of the matrices    
+            # # computation of the matrices    
             G_a,H_a,G_h,H_h,G_v,H_v,c0 = matrixAssemblyLossy(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)                           
             for i in range(numNodes): # add the integral free term for H_a
                 H_a[i][i] += c0[0][i]      
@@ -163,7 +166,7 @@ def BEM3D():
             #G_ainvH_a_temp = lstsq(G_a,H_a,cond=None,overwrite_a=True,overwrite_b=True,check_finite=False)[0]
             G_ainvH_a_temp = linalg.solve(G_a, H_a, sym_pos=False, lower=False, overwrite_a=True, overwrite_b=True, debug=None, check_finite=False)
             
-            # ### Save the matrices or not (useful for the post-processing)
+            ### Save the matrices or not (useful for the post-processing)
             if saveMatrices: # copy the obtained matrix into the memmap array
                 # initialize lossy matrices for the inverse
                 G_ainvH_a = np.memmap('./matrices/G_ainvH_a.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numNodes))
@@ -278,7 +281,7 @@ def BEM3D():
       
             # collect the acoustic pressure
             p_array[:,f][:,None] = sol[0:numNodes]
-            
+                        
             # delete solution
             del sol
         else:
@@ -296,11 +299,12 @@ def BEM3D():
                   
             # creation of the admittance matrix
             Y = dok_matrix((discMesh['numNodes'],discMesh['numNodes']),dtype=float) 
-            Y[xMax_nodes,xMax_nodes] = conf['YBC'] # admittance only at the end of the MM
+            Y[xMax_nodes,xMax_nodes] = conf['YBC'] # admittance at the end of the MM
+            Y[xMin_nodes,xMin_nodes] = conf['YBC'] # admittance at the beginning of the MM
             
             # creation of the velocity vector
             vs = dok_matrix((discMesh['numNodes'],1),dtype=float) 
-            vs[xMin_nodes,0] = 1/(conf['rho']*conf['c']) # normal velocity only at the beginning of the MM
+            vs[xMin_nodes,0] = 2/(conf['rho']*conf['c']) # normal velocity only at the beginning of the MM
             
             # for better and faster operations convert into csr matrix
             vs = sparse.csr_matrix(vs)
@@ -391,6 +395,84 @@ def BEM3D():
             
     else: p_fp_array, FPcoord = 0,discMesh['nodes'] # define solution array anyways to avoid errors in plotting calls        
 
+##### PROCESSING: COEFFICIENTS COMPUTATION ####################################
+
+    if PowerCoefficients:
+        # positions of sampled points
+        positions = np.array([-0.071,-0.065,0.132])
+        pressure = np.zeros((numFreq,1,len(positions)),dtype=complex)
+        
+        # arrays for the reflection and transmission coefficients
+        r = np.zeros((numFreq,1),dtype=complex)
+        t = np.zeros((numFreq,1),dtype=complex)
+        
+        # arrays for the reflectance and transmittance        
+        R = np.zeros((numFreq,),dtype=float)
+        T = np.zeros((numFreq,),dtype=float)
+
+        # compute the (interpolated) pression at these sampled points for each frequency
+        for i in range(len(positions)):
+            x = positions[i]
+            numFP  = 10
+            FPcoord = np.array([x,-0.01,-0.00225,x,-0.005,-0.00225,x,0,-0.00225,x,0.005,-0.00225,x,0.01,-0.00225,
+                                x,-0.01,-0.00675,x,-0.005,-0.00675,x,0,-0.00675,x,0.005,-0.00675,x,0.01,-0.00675]).reshape(-1,3) # 2*5 grid for each point in order to get a good approximation of the pressure
+
+            # initialize solution array
+            p_fp_array = np.zeros((numFreq,len(positions),numFP),dtype=complex)
+               
+            for f in range(numFreq): # frequency loop
+           
+               print("Calculation of acoustic pressure at field points for "+ str(conf['freqList'][f])+" Hz started!")
+           
+               # load frequency dependend material and model properties
+               freqDependConfig(conf,f,Lossy)
+               
+               if Lossy:                    
+                   # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
+                   g_a,h_a,_,_,_,_,c0 = matrixAssemblyLossy(conf,discMesh,contMesh,numFP,FPcoord,True)
+                   
+                   # solve BEM FP equation
+                   # for lossy problem the equation (for the pressure) is c(y)*p(y)=(g^T(y)*G_invH_a-h^T(y))*p_a
+                   p_fp = np.matmul(np.matmul(g_a,G_ainvH_a)-h_a,p_array[:,f][:,None])
+               else:
+                   # initialize, calculate and assemble system matrices (use FP coords instead of CP coords and disable singular integration)
+                   g,h,c0 = matrixAssembly(conf,discMesh,contMesh,numFP,FPcoord,False)
+                   g = conf['sk']*g
+                   
+                   # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
+                   p_fp = g @ vs + np.matmul((g @ Y - h),p_array[:,f][:,None])
+                   
+               if np.all(np.abs(c0) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
+                   p_fp = p_fp/c0.T
+               else: print("Due to some points in complementary domain no division by c0!")
+               
+               # save results
+               pressure[f][0,i] = np.mean(p_fp) # the pressure is obtain by mean of the values of the pressure
+               
+               print("Calculation of acoustic pressure at field points for "+ str(conf['freqList'][f])+" Hz successful!")
+
+        # save parameters        
+        x1 = positions[0]
+        x2 = positions[1]
+        x3 = positions[2]
+        L_eff = 12.73*10**(-2) # length of the MM
+
+        # computation of the coefficients for each frequency        
+        for f in range(numFreq):
+            freqDependConfig(conf,f,Lossy) # load frequency dependend material and model properties
+            k = conf['k'] # wavenumber
+            p1 = pressure[f][0,0]
+            p2 = pressure[f][0,1]
+            p3 = pressure[f][0,2]
+            
+            # computation of the reflection and transmission coefficients
+            r[f] = (p2*np.exp(-1j*k*x2)-p1*np.exp(-1j*k*x1))/(p1*np.exp(1j*k*x1)-p2*np.exp(1j*k*x2))
+            t[f] = p3/p2*(np.exp(-1j*k*x2)+r[f]*np.exp(1j*k*x2))/(np.exp(-1j*k*x3))*np.exp(-1j*k*L_eff)
+             
+            # computation of the reflectance and transmittance
+            R[f] = np.abs(r[f])**2
+            T[f] = np.abs(t[f])**2
+            
 ##### PROCESSING: ANALYTIC VALIDATION #########################################
     
     p_analytic_array = 0, 
@@ -398,23 +480,21 @@ def BEM3D():
 ##### POSTPROCESSING: PLOTTING ################################################
     
     if plotResults:
-    
-        # swap sign of real part to equal COMSOL solution (not sure if this is valid)
-        #p_array = -np.conjugate(p_array)
-        #p_fp_array = -np.conjugate(p_fp_array)
-        
-        # plotting calls
-        #triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.real,conf['constCoord'],-45)
-        #singleValueFreqPlot(conf['freqList'][:,None],np.mean(np.absolute(p_array), axis=0)[:,None],p_analytic_array.T)
-        
-        if SurfacePoints: # the surface plot requires a proper attention
-            
-            coordPlotFP(conf,FPcoord.T,conf['constCoord'])
-            
+        # get the indices and the coordinates of the upper surface
+        indices,elements,discCoord_plane = getIndicesWG(conf,discMesh['nodes'])
+
+        # for the legend of the plot
+        if Lossy:
+            text = 'with'
         else:
-            coordPlotFP(conf,FPcoord.T,conf['constCoord'])
-            valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'], False)
+            text = 'without'
+        
+        for f in range(numFreq):
+            # get the pressure only at the previously selected nodes
+            p_array_plane = p_array[:,f][indices]
             
+            # plot the pressure along the metamaterial
+            valuePlotOneSideMM(conf,f,discCoord_plane,p_array_plane,text)
   
 ##### POSTPROCESSING: EXPORT ##################################################
       
@@ -436,9 +516,15 @@ def BEM3D():
         vtkExport_contGeometry(contMesh) # export coordinates of continous geometry
         vtkExport_discGeometry(discMesh,conf) # export coordinates of discontinous geometry
         
-        # export acoustic pressure on the surface
-        vtkExport_DiscBoundaryValues(conf,discMesh,p_array,f,exportName)  
-        
+        # export acoustic pressure on the whole surface
+        vtkExport_DiscBoundaryValues(conf,discMesh,p_array,f,exportName) 
+
+        # export acoustic pressure on the whole surface
+        indices,elements,discCoord_plane = getIndicesWG(conf,discMesh['nodes'])
+        for f in range(numFreq):
+            p_array_plane = p_array[:,f][indices] # get the pressure only at the previously selected nodes
+            vtkExport_DiscBoundaryValuesOnPoints(conf,elements,discCoord_plane,p_array_plane,f,"pressure_one_surface_at_"+str(conf['freqList'][f]))
+            
         # if additional mesh used export results
         if AdditionalMeshPoints:
             vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,'fieldpointevaluation_pressure') # export fieldpoint results in continous nodes of fieldpoint geometry
@@ -449,7 +535,7 @@ def BEM3D():
             vtkExport_CellBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in center nodes of testcase geometry
      
         # export results on surface when losses are considered
-        if not Lossy:
+        if Lossy:
             vtkExport_nodalVec(discMesh,conf,nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z) # export nodal vectors for discontinuous nodes
  
         #vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx) # export values and coordinates of boundary conditions    
