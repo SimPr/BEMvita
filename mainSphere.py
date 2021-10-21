@@ -27,7 +27,7 @@ def BEM3D():
      
 ##### PREPROCESSING ###########################################################
     
-    ### main options (rest in configFunctions.py) ###
+    ######## Options for the simulation (rest in configFunctions.py) ##########
     # consideration of losses
     lossy = True
     
@@ -35,15 +35,17 @@ def BEM3D():
     saveMatrices = True
     
     # type of the problem
-    fourUnknowns = False
-    computeVelocityOnSurface = True
+    fourUnknowns = False # if True: Original formulation of the SFD-BEM is used (4 unknowns: Pressure + viscous velocity)
+                         # if False: Alternative condensed formulation
+                         
+    if not fourUnknowns: # if the condensed formulation is used, choose if the velocity is computed or not
+        computeVelocityOnSurface = True
     
     # integral option
     integrateSingular = True
+
     
-    # solving the problem with iterative solvers
-    iterativeSolvers = False
-        
+    ######### Options for the post-processing and the plots ###################        
     # evaluation at field points
     evaluateFieldPoints, fpGeometry = True , 'SphereExtMesh_fine_roundBL.stl' # optionally use additional mesh file as field points
 
@@ -55,9 +57,9 @@ def BEM3D():
         CurrentMeshPoints = False
         AdditionalMeshPoints = False
     
-    if lossy: # only if SphericalPoints is chosen
-        plotVelocity = False # choose if you want to plot the velocity or not when losses are considered
-                             # Remark : this is useful if one wants to check the lossy acoustic pressure in the far field (avoid an useless plot because the velocity will be equal to 0)
+    if lossy: # only useful if SphericalPoints is chosen
+        plotVelocity = True # choose if you want to plot the velocity or not when losses are considered
+                            # Remark: This is useful if one wants to check the lossy acoustic pressure in the far field (avoid an useless plot because the velocity will be equal to 0)
     else:
         plotVelocity = False
         
@@ -65,7 +67,10 @@ def BEM3D():
     evaluateAnalytic = True
     
     # evaluation and plot of the error
-    evaluateError, plotError = True, True
+    if SurfacePoints == True:
+        evaluateError, plotError = True, False
+    else:
+        evaluateError, plotError = False, False       
     
     # plotting functions
     plotMesh = False
@@ -74,7 +79,8 @@ def BEM3D():
     # export of the solution
     exportResults, saveResults, exportName = True, False, 'testSphere'
 
-    # package / function imports
+
+    ######### Packages used for the simulation ################################        
     from configFunctions import materialProp, freqDependConfig, configSphere
     from auxiliaryFunctions import shiftIntoSameOrigin, createSphericalFieldPoints, getTaggedBoundaryIndices, getCartesianBoundaryIndices, samplePolarCoords, pointsSurfaceSphere, transformationCartesianToSpherical, product_sparse_dense
     from readInput import readMesh, discMeshConversion
@@ -96,7 +102,8 @@ def BEM3D():
     from scipy.sparse.linalg import cgs, gmres
     from scipy import linalg
 
-    
+
+    ######### Load properties used for the simulation #########################       
     # load frequency independend model configurations
     conf = configSphere()
     
@@ -104,12 +111,12 @@ def BEM3D():
     materialProp(conf,lossy)
         
     # import and check physical mesh, calc normals and tangentials
-    contMesh = readMesh(conf)
+    contMesh = readMesh(conf,conf['testcase'],conf['intExt'])
     
     # convert to discontinous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf) # returns disc
     
-    # store the lossy matrices on the hard disk
+    # store the lossy matrices and solution on the hard disk
     if lossy:
         # Create target Directory if non existent
         dirName = 'matrices'
@@ -149,8 +156,8 @@ def BEM3D():
         # vectors
         nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z = get_globalvectors(discMesh) # global coordinates of each nodal vector
         
-        if not fourUnknowns:
-            # corresponding diagonal matrices of the vectors -> useful for the Schur formulation 
+        if not fourUnknowns: # needed in the condensed formulation
+            # corresponding diagonal matrices of the vectors
             Diag_nx = corresponding_matrix(nx)
             Diag_ny = corresponding_matrix(ny)
             Diag_nz = corresponding_matrix(nz)
@@ -164,69 +171,60 @@ def BEM3D():
             Inv_diag_t1x = corresponding_matrix(1./t1x)
             Inv_diag_nz = corresponding_matrix(1./nz)
     
-    for f in range(numFreq): # frequency loop
-    
+    for f in range(numFreq): # frequency loop    
         print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz started!")
         
         # add frequency dependend variables to conf (with or without lossy parameters)
         freqDependConfig(conf,f,lossy)
-       
-        if lossy:                        
-            # computation of the matrices    
+        
+        #### FORMULATION WITH LOSSES ##########################################       
+        if lossy: 
+                       
+            ######## Computation of the matrices ##############################
+            # computation of lossy matrices
             G_a,H_a,G_h,H_h,G_v,H_v,c0 = matrixAssemblyLossy(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)                        
             
+            # add the integral free term
             for i in range(numNodes): # add the integral free term for H_a
-                H_a[i][i] += c0[0][i]
-            
-            H_h += diags(c0[0],0) # add the integral free term
-            
-            H_v += diags(c0[0],0) # add the integral free term
-            
+                H_a[i][i] += c0[0][i]            
+            H_h += diags(c0[0],0) # add the integral free term for H_h          
+            H_v += diags(c0[0],0) # add the integral free term for H_v   
             # delete useless vector
             del c0
+            
 
-            # computation of the inverse of matrices
+            ######## Computation of inverses of matrices ######################
             if saveMatrices:
                 # initialize lossy matrices for the inverse
                 G_ainvH_a = np.memmap('./matrices/G_ainvH_a.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numNodes))
                 G_vinvH_v_save = np.memmap('./matrices/G_vinvH_v.mymemmap', dtype='complex', mode='w+', shape=(numNodes,numNodes))
-                G_hinvH_h_save = np.memmap('./matrices/G_hinvH_h.mymemmap', dtype='complex', mode='w+', shape=(numNodes,numNodes))
-                     
-            ### Thermal matrix
+                G_hinvH_h_save = np.memmap('./matrices/G_hinvH_h.mymemmap', dtype='complex', mode='w+', shape=(numNodes,numNodes))                   
+            
+            # Thermal matrix
             G_hinvH_h = scipy.sparse.linalg.spsolve(G_h,H_h)
-
             # delete useless matrices
-            del G_h, H_h
+            del G_h, H_h            
             
-            ### Viscous matrix
-            G_vinvH_v = scipy.sparse.linalg.spsolve(G_v,H_v)
-                        
+            # Viscous matrix
+            G_vinvH_v = scipy.sparse.linalg.spsolve(G_v,H_v)                        
             # delete useless matrices
-            del G_v, H_v
+            del G_v, H_v            
             
-            ### Acoustic matrix
-            if iterativeSolvers:
-                for j in range(numNodes):                
-                    # Use iterative solver to compute the inverse
-                        G_ainvH_a[:,j] = cgs(G_a,H_a[:,j],x0=None,tol=1e-4)[0]
+            # Acoustic matrix
+            G_ainvH_a_temp = linalg.solve(G_a, H_a, sym_pos=False, lower=False, overwrite_a=True, overwrite_b=True, debug=None, check_finite=False) # One can use direct solver: np.linalg.solve(G_a,H_a) or iterative solver: lstsq(G_a,H_a,cond=None,overwrite_a=True,overwrite_b=True,check_finite=False)[0]
+            # Save the inverses of matrices (useful if one doesn't want to compute once again the matrices)
+            if saveMatrices: # copy the obtained matrix into the memmap array
+                G_hinvH_h_save[:]=G_hinvH_h.A[:]
+                G_vinvH_v_save[:]=G_vinvH_v.A[:]
+                G_ainvH_a[:] = G_ainvH_a_temp[:] 
             else:
-                #G_ainvH_a_temp = np.linalg.solve(G_a,H_a)
-                #G_ainvH_a_temp = lstsq(G_a,H_a,cond=None,overwrite_a=True,overwrite_b=True,check_finite=False)[0]
-                G_ainvH_a_temp = linalg.solve(G_a, H_a, sym_pos=False, lower=False, overwrite_a=True, overwrite_b=True, debug=None, check_finite=False)
-                
-                if saveMatrices: # copy the obtained matrix into the memmap array
-                    G_hinvH_h_save[:]=G_hinvH_h.A[:]
-                    G_vinvH_v_save[:]=G_vinvH_v.A[:]
-                    G_ainvH_a[:] = G_ainvH_a_temp[:] 
-                else:
-                    G_ainvH_a = G_ainvH_a_temp
-                
-                # delete useless matrix
-                del G_ainvH_a_temp
-                
-            # delete useless matrices
+                G_ainvH_a = G_ainvH_a_temp            
+            ### delete useless matrices
+            del G_ainvH_a_temp
             del G_a, H_a
-                        
+            
+            
+            ######## Useful coefficients for lossy simulations ################                        
             # lossy coefficients
             phi_a = conf['phi_a']
             phi_h = conf['phi_h']
@@ -237,194 +235,198 @@ def BEM3D():
             coef = phi_a - tau_a/tau_h*phi_h
             coef1 = phi_h*tau_a/tau_h
             
-            # velocity for oscillating sphere boundary condition
+            
+            ######## Boundary conditions for the oscillating sphere ###########            
+            # velocity
             v0 = 10**(-2)
-                                                 
-            # tangential matrices
+            
+                         
+            ######## Computation of the tangential derivatives ################                       
+            # Tangential matrices: They contain the tangential derivatives of the interpolation functions
             DT1, DT2 = DT1_DT2_matrices(conf, contMesh, discMesh)
-                        
-            if fourUnknowns:    
-                print('yo')
-                # initialize matrices for equations and write them on the hard disk
+            
+            
+            ######## Choice between original and condensed formulations #######                        
+            if fourUnknowns:  
+                
+                ######## Initialization of A and b matrices ###################
+                # Initialize system matrix and write it on the hard disk
                 A = np.memmap('./matrices/A_4unknown.mymemmap', dtype='complex64', mode='w+', shape=(4*numNodes,4*numNodes))
                 # Initialize boundary vector. It is written on the hard disk
-                b = np.memmap('./matrices/b.mymemmap', dtype='complex', mode='w+', shape=(4*numNodes,1))       
+                b = np.memmap('./matrices/b.mymemmap', dtype='complex', mode='w+', shape=(4*numNodes,1)) 
                 
-                ### assembly of matrix A
-                if iterativeSolvers:
-                    for j in range(numNodes):                                           
-                            # divergence equation for unknown v_vx
-                            A[0*numNodes:1*numNodes,j+numNodes] = G_vinvH_v[:,j]*nx + DT1.toarray()[:,j]*t1x + DT2.toarray()[:,j]*t2x
-                            # divergence equation for unknown v_vy
-                            A[0*numNodes:1*numNodes,j+2*numNodes] = G_vinvH_v[:,j]*ny + DT1.toarray()[:,j]*t1y + DT2.toarray()[:,j]*t2y
-                            # divergence equation for unknown v_vz
-                            A[0*numNodes:1*numNodes,j+3*numNodes] = G_vinvH_v[:,j]*nz + DT1.toarray()[:,j]*t1z + DT2.toarray()[:,j]*t2z
-                            # no slip condition for unknown p_a
-                            A[3*numNodes:4*numNodes,j] = phi_a*G_ainvH_a[:,j] - phi_h*tau_a/tau_h*G_hinvH_h[:,j]    
-      
-                    del G_a,H_a,G_h,H_h,G_v,H_v
-                else:
-                # Use direct solvers to compute the inverses
-                    for j,h in zip(*(G_vinvH_v+DT1+DT2).nonzero()):
-                            # divergence equation for unknown v_vx                   
-                            A[j,numNodes+h] = G_vinvH_v[j,h]*nx[j] + DT1[j,h]*t1x[j] + DT2[j,h]*t2x[j]
-                            # divergence equation for unknown v_vy
-                            A[j,2*numNodes+h] = G_vinvH_v[j,h]*ny[j] + DT1[j,h]*t1y[j] + DT2[j,h]*t2y[j]
-                            # divergence equation for unknown v_vz
-                            A[j,3*numNodes+h] = G_vinvH_v[j,h]*nz[j] + DT1[j,h]*t1z[j] + DT2[j,h]*t2z[j]
+                
+                ######## Assembly of the system matrix called A ###############
+                for j,h in zip(*(G_vinvH_v+DT1+DT2).nonzero()):
+                        # divergence equation for unknown v_vx                   
+                        A[j,numNodes+h] = G_vinvH_v[j,h]*nx[j] + DT1[j,h]*t1x[j] + DT2[j,h]*t2x[j]
+                        # divergence equation for unknown v_vy
+                        A[j,2*numNodes+h] = G_vinvH_v[j,h]*ny[j] + DT1[j,h]*t1y[j] + DT2[j,h]*t2y[j]
+                        # divergence equation for unknown v_vz
+                        A[j,3*numNodes+h] = G_vinvH_v[j,h]*nz[j] + DT1[j,h]*t1z[j] + DT2[j,h]*t2z[j]
+                        
+                        # no slip condition in t1 direction for unknown p_a
+                        A[numNodes+j,h] = coef*DT1[j,h]
+                        A[2*numNodes+j,h] = coef*DT2[j,h]
+                        
+                        # no slip condition for unknown p_a -> second part
+                        A[3*numNodes+j,h] = - coef1*G_hinvH_h[j,h]
+                        
+                        if j==h: 
+                            # no slip condition in t1 direction for unknown v_vx                           
+                            A[numNodes+j,1*numNodes+h] = t1x[j]
+                            # no slip condition in t1 direction for unknown v_vy
+                            A[numNodes+j,2*numNodes+h] = t1y[j]
+                            # no slip condition in t1 direction for unknown v_vz
+                            A[numNodes+j,3*numNodes+h] = t1z[j]
                             
-                            # no slip condition in t1 direction for unknown p_a
-                            A[numNodes+j,h] = coef*DT1[j,h]
-                            A[2*numNodes+j,h] = coef*DT2[j,h]
+                            # no slip condition in t2 direction for unknown v_vx
+                            A[2*numNodes+j,1*numNodes+h] = t2x[j]
+                            # no slip condition in t2 direction for unknown v_vy
+                            A[2*numNodes+j,2*numNodes+h] = t2y[j]
+                            # no slip condition in t2 direction for unknown v_vz
+                            A[2*numNodes+j,3*numNodes+h] = t2z[j]
                             
-                            # no slip condition for unknown p_a -> second part
-                            A[3*numNodes+j,h] = - coef1*G_hinvH_h[j,h]
-                            
-                            if j==h: 
-                                # no slip condition in t1 direction for unknown v_vx                           
-                                A[numNodes+j,1*numNodes+h] = t1x[j]
-                                # no slip condition in t1 direction for unknown v_vy
-                                A[numNodes+j,2*numNodes+h] = t1y[j]
-                                # no slip condition in t1 direction for unknown v_vz
-                                A[numNodes+j,3*numNodes+h] = t1z[j]
-                                
-                                # no slip condition in t2 direction for unknown v_vx
-                                A[2*numNodes+j,1*numNodes+h] = t2x[j]
-                                # no slip condition in t2 direction for unknown v_vy
-                                A[2*numNodes+j,2*numNodes+h] = t2y[j]
-                                # no slip condition in t2 direction for unknown v_vz
-                                A[2*numNodes+j,3*numNodes+h] = t2z[j]
-                                
-                                # no slip condition in n direction for unknown v_vx
-                                A[3*numNodes+j,1*numNodes+h] = nx[j]
-                                # no slip condition in n direction for unknown v_vy
-                                A[3*numNodes+j,2*numNodes+h] = ny[j]
-                                # no slip condition in n direction for unknown v_vz
-                                A[3*numNodes+j,3*numNodes+h] = nz[j]
-                    
-                    del DT1, DT2
-                    
-                    for j in range(numNodes):
-                            # no slip condition for unknown p_a
-                            A[3*numNodes+j,0:numNodes] += phi_a*G_ainvH_a[j,:]
-                       
+                            # no slip condition in n direction for unknown v_vx
+                            A[3*numNodes+j,1*numNodes+h] = nx[j]
+                            # no slip condition in n direction for unknown v_vy
+                            A[3*numNodes+j,2*numNodes+h] = ny[j]
+                            # no slip condition in n direction for unknown v_vz
+                            A[3*numNodes+j,3*numNodes+h] = nz[j]
+                # delete useless matrices    
+                del DT1, DT2
+                
+                # Complete A with the no slip condition for unknown p_a                    
+                for j in range(numNodes):
+                        A[3*numNodes+j,0:numNodes] += phi_a*G_ainvH_a[j,:]
+                        
+                
+                ######## Assembly of the (right hand side) vector b ###########      
                 # Boundary condition for oscillating sphere
                 b[numNodes:2*numNodes,0] = v0*t1z
                 b[2*numNodes:3*numNodes,0] = v0*t2z
                 b[3*numNodes:4*numNodes,0] = v0*nz
                 
+                             
+                ######## Computation of the solution (pressure + velocity) ####                
                 # solve BEM lossy equations
-                sol = scipy.sparse.linalg.spsolve(sparse.csr_matrix(A),b)
-    
+                sol = scipy.sparse.linalg.spsolve(sparse.csr_matrix(A),b)    
                 # delete useless matrices
                 del A,b
+                
                     
+                ######## Extraction of the solution ###########################                 
                 # extract acoustic pressure and global viscous velocity for each frequency
                 p_array[:,f] = sol[0:numNodes]
                 vx_array[:,f] = sol[numNodes:numNodes*2]
                 vy_array[:,f] = sol[numNodes*2:numNodes*3]
-                vz_array[:,f] = sol[numNodes*3:numNodes*4]
-                
+                vz_array[:,f] = sol[numNodes*3:numNodes*4]              
                 # delete useless vector
-                del sol
-                
+                del sol               
                 # compute thermal pressure
                 ph_array[:,f] = -tau_a/tau_h*p_array[:,f]
                             
             else:
-                # initialize matrices and vectors for equations and write them on the hard disk
+                
+                ######## Initialization of A and b matrices ###################                
+                # Initialize system matrix and write it on the hard disk
                 A = np.memmap('./matrices/A_1unknown.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numNodes))
+                
+                # Initialize boundary vector. It is written on the hard disk
                 b = np.memmap('./matrices/b_1unknown.mymemmap', dtype='complex', mode='w+', shape=(numNodes,))
+ 
     
+                ######## Creation of matrices of the divergence equation ######               
                 # creation of the matrices that occur in the divergence equation
                 Ax = dok_matrix((numNodes,numNodes), dtype=np.complex64)
                 Ay = dok_matrix((numNodes,numNodes), dtype=np.complex64)
-                Az = dok_matrix((numNodes,numNodes), dtype=np.complex64)
+                Az = dok_matrix((numNodes,numNodes), dtype=np.complex64)                
                 
-                ### loop over non-zeros elements
+                # loop over non-zeros elements
                 for j,h in zip(*(G_vinvH_v).nonzero()):
                     Ax[j,h] = G_vinvH_v[j,h]*nx[j] + DT1[j,h]*t1x[j] + DT2[j,h]*t2x[j]
                     Ay[j,h] = G_vinvH_v[j,h]*ny[j] + DT1[j,h]*t1y[j] + DT2[j,h]*t2y[j]
-                    Az[j,h] = G_vinvH_v[j,h]*nz[j] + DT1[j,h]*t1z[j] + DT2[j,h]*t2z[j]
+                    Az[j,h] = G_vinvH_v[j,h]*nz[j] + DT1[j,h]*t1z[j] + DT2[j,h]*t2z[j]                
                 
-                ### convert into csr format for more performance in arithmetic operations
+                # convert into csr format for more performance in arithmetic operations
                 Ax = sparse.csr_matrix(Ax)
                 Ay = sparse.csr_matrix(Ay)
                 Az = sparse.csr_matrix(Az)
-                
+            
+            
+                ######## Creation of matrices needed for this formulation #####                        
                 # intermediate sparse matrices
                 DT1_DT2 = Diag_t1x @ DT2 - Diag_t2x @ DT1                
                 Int_Mat_A_part1  = Az @ (coef * Inv_diag_t1x @ (Diag_t2z @ DT1_DT2 - Diag_nz @ Diag_nx @ DT1)) +  Ay @ (coef * ((Inv_diag_nz + Inv_diag_nz @ Diag_ny @ Inv_diag_t1x @ Diag_t2z) @ DT1_DT2 - Diag_ny @ Inv_diag_t1x @ Diag_nx @ DT1))                  
                 Int_Mat_A_part1 += Ax @ (coef * (Inv_diag_t1x @ DT1 +  Inv_diag_t1x @ (- Diag_t1y @ ((Inv_diag_nz + Inv_diag_nz @ Diag_ny @ Inv_diag_t1x @ Diag_t2z) @ (Diag_t1x @ DT2 - Diag_t2x @ DT1))) + Inv_diag_t1x @ (- Diag_t1y @ (- Diag_ny @ Inv_diag_t1x @ Diag_nx @ DT1)) + Inv_diag_t1x @ (- Diag_t1z @ Inv_diag_t1x @ (Diag_t2z @ DT1_DT2 - Diag_nz @ Diag_nx @ DT1))))
                 Int_Mat_A_part2 = Az @ Diag_nz + Ay @ Diag_ny + Ax @ Diag_nx
-                Int_Mat_A_part3 = Int_Mat_A_part2 @ (- phi_h*tau_a/tau_h*G_hinvH_h)
-                
-                ### delete useless matrix
+                Int_Mat_A_part3 = Int_Mat_A_part2 @ (- phi_h*tau_a/tau_h*G_hinvH_h)                             
+                # delete useless matrix
                 del DT1_DT2
-                                
-                # Creation of the boundary vector
-                ### vectors of the boundary
+                
+
+                ######## Assembly of the system matrix called A ###############                
+                # Computation that only involves sparse matrices
+                for j,h in zip(*(Int_Mat_A_part1+Int_Mat_A_part3).nonzero()):
+                    A[j,h] = Int_Mat_A_part1[j,h] + Int_Mat_A_part3[j,h]               
+                # delete useless matrices
+                del Int_Mat_A_part1, Int_Mat_A_part3
+                
+                # Contribution that only involves fully populated matrix
+                product_sparse_dense(A, Int_Mat_A_part2, phi_a*G_ainvH_a) # perform the product Int_Mat @ (phi_a*G_ainvH_a) -> using @ leads to high consumption in RAM memory
+                # delete useless matrix
+                del Int_Mat_A_part2                
+
+                
+                ######## Assembly of the (right hand side) vector b ###########        
+                # Boundary vectors
                 v_b_t1 = v0*t1z
                 v_b_t2 = v0*t2z
                 v_b_n = v0*nz
-                ### vz contribution
-                b += (Az @ (- Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx) @ v_b_t1 + Diag_t2z @ v_b_t2 + Diag_nz @ v_b_n))
                 
-                ### delete useless matrix
+                # vz contribution
+                b += (Az @ (- Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx) @ v_b_t1 + Diag_t2z @ v_b_t2 + Diag_nz @ v_b_n))         
+                # delete useless matrix
                 del Az
                 
-                ### vy contribution
-                b += (Ay @ (- Inv_diag_nz @ (Diag_t2x + Diag_ny @ Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx)) @ v_b_t1 + Inv_diag_nz @ (Diag_t1x + Diag_ny @ Diag_t2z) @ v_b_t2 + Diag_ny @ v_b_n))
-                
-                ### delete useless matrix
+                # vy contribution
+                b += (Ay @ (- Inv_diag_nz @ (Diag_t2x + Diag_ny @ Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx)) @ v_b_t1 + Inv_diag_nz @ (Diag_t1x + Diag_ny @ Diag_t2z) @ v_b_t2 + Diag_ny @ v_b_n))              
+                # delete useless matrix
                 del Ay
                 
-                ### vx contribution
+                # vx contribution
                 b += (Ax @ ((Inv_diag_t1x + Inv_diag_t1x @ Diag_t1y @ Inv_diag_nz @ (Diag_t2x + Diag_ny @ Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx))  + Inv_diag_t1x @ Diag_t1z @ Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx)) @ v_b_t1))
                 b += (Ax @ (Inv_diag_t1x @ (-Diag_t1y @ Inv_diag_nz @ (Diag_t1x + Diag_ny @ Diag_t2z) - Diag_t1z @ Diag_t2z) @ v_b_t2))
-                b += (Ax @ Diag_nx @ v_b_n)  
-                
-                ### delete useless matrices
+                b += (Ax @ Diag_nx @ v_b_n)                 
+                # delete useless matrices
                 del Ax
-                del Diag_nx, Diag_ny, Diag_nz, Diag_t1x, Diag_t1y, Diag_t1z, Diag_t2x, Diag_t2z, Inv_diag_nz, Inv_diag_t1x
+                del Diag_nx, Diag_ny, Diag_nz, Diag_t1x, Diag_t1y, Diag_t1z, Diag_t2x, Diag_t2z
+                del Inv_diag_nz, Inv_diag_t1x
 
-                ### correction of the dimension of b
+                # correction of the dimension of b
                 b = b[:,None]
                 
-                # creation of the matrix A
-                ### computation that only involves sparse matrices
-                for j,h in zip(*(Int_Mat_A_part1+Int_Mat_A_part3).nonzero()):
-                    A[j,h] = Int_Mat_A_part1[j,h] + Int_Mat_A_part3[j,h]
                 
-                ### delete useless matrices
-                del Int_Mat_A_part1, Int_Mat_A_part3
-                
-                ### contribution that only involves fully populated matrix
-                product_sparse_dense(A, Int_Mat_A_part2, phi_a*G_ainvH_a) # perform the product Int_Mat @ (phi_a*G_ainvH_a) -> using @ leads to high consumption in RAM memory
-
-                ### delete useless matrix
-                del Int_Mat_A_part2
-                
-                # solve BEM equation 
+                ######## Computation of the solution (pressure) ###############                
                 sol = cgs(A,b, x0=None, tol=1e-6)[0]
                 #sol = np.linalg.solve(A,b)
                 #sol = gmres(A,b, x0=None, tol=1e-6, restart=100)[0]
                 
-                ### delete useless matrices
+                # delete useless matrices
                 del A,b
   
-                # collect the acoustic pressure
-                p_array[:,f] = sol[0:numNodes]
-                
-                ### delete useless vector
+    
+                ######## Extraction of the solution (pressure) ################                 
+                p_array[:,f] = sol[0:numNodes]               
+                # delete useless vector
                 del sol
                 
                 # compute thermal pressure
                 ph_array[:,f] = -tau_a/tau_h*p_array[:,f]
                 
-                # compute velocity on surface                
-                if computeVelocityOnSurface:
-        
+                
+                ######## Computation of the viscous velocity ##################                 
+                if computeVelocityOnSurface:        
                     for j,h in zip(*(G_vinvH_v).nonzero()): #loop over non-zeros elements
                         # velocity along the z-axis
                         vz_array[j,f] += - (phi_a-tau_a/tau_h*phi_h)*(1./t1x[j])*(t2z[j]*(t1x[j]*DT2[j,h] - t2x[j]*DT1[j,h])-nz[j]*nx[j]*DT1[j,h])*p_array[h,f]
@@ -436,46 +438,51 @@ def BEM3D():
                         vx_array[j,f] += - (phi_a-tau_a/tau_h)*1/t1x[j]*(DT1[j,h] - t1y[j]*((1/nz[j] + 1/nz[j]*ny[j]*1/t1x[j]*t2z[j])*(t1x[j]*DT2[j,h] - t2x[j]*DT1[j,h]) - ny[j]*1/t1x[j]*nx[j]*DT1[j,h]) - t1z[j]*1/t1x[j]*(t2z[j]*(t1x[j]*DT2[j,h] - t2x[j]*DT1[j,h]) - nz[j]*nx[j]*DT1[j,h])) * p_array[h,f]
                                                      
                         if j==h:
-                            ### velocity along the z-axis
+                            # velocity along the z-axis
                             vz_array[j,f] += -(1./t1x[j])*(t2x[j]*t2z[j] + nz[j]*nx[j])*v0*t1z[j] + t2z[j]*v0*t2z[j] + nz[j]*v0*nz[j]
-
                             vz_array[j,f] += -nz[j]*(np.matmul(phi_a*G_ainvH_a[j,:]-phi_h*tau_a/tau_h*G_hinvH_h[j,:],p_array[:,f]))
                        
-                            ### velocity along the y-axis
-                            vy_array[j,f] += -(1/nz[j])*((t2x[j] + ny[j]*1/t1x[j]*(t2x[j]*t2z[j] + nz[j]*nx[j]))*v0*t1z[j] - (t1x[j] + ny[j]*t2z[j])*v0*t2z[j]) + ny[j]*v0*nz[j]
-                            
+                            # velocity along the y-axis
+                            vy_array[j,f] += -(1/nz[j])*((t2x[j] + ny[j]*1/t1x[j]*(t2x[j]*t2z[j] + nz[j]*nx[j]))*v0*t1z[j] - (t1x[j] + ny[j]*t2z[j])*v0*t2z[j]) + ny[j]*v0*nz[j]                            
                             vy_array[j,f] += -ny[j]*(np.matmul(phi_a*G_ainvH_a[j,:]-phi_h*tau_a/tau_h*G_hinvH_h[j,:],p_array[:,f]))
                         
-                            ### velocitu along the x-axis
-                            vx_array[j,f] += (1/t1x[j] + 1/t1x[j]*t1y[j]*1/nz[j]*(t2x[j] + ny[j]*1/t1x[j]*(t2x[j]*t2z[j] + nx[j]*nz[j])) + t1z[j]*1/t1x[j]**2*(t2x[j]*t2z[j] + nx[j]*nz[j])) * v0 * t1z[j] + 1/t1x[j]*(-t1y[j]*1/nz[j]*(t1x[j] + ny[j]*t2z[j]) - t1z[j]*t2z[j]) * v0 * t2z[j] + 1/t1x[j]*(-t1y[j]*ny[j] - t1z[j]*nz[j]) * v0 * nz[j]
-                           
+                            # velocitu along the x-axis
+                            vx_array[j,f] += (1/t1x[j] + 1/t1x[j]*t1y[j]*1/nz[j]*(t2x[j] + ny[j]*1/t1x[j]*(t2x[j]*t2z[j] + nx[j]*nz[j])) + t1z[j]*1/t1x[j]**2*(t2x[j]*t2z[j] + nx[j]*nz[j])) * v0 * t1z[j] + 1/t1x[j]*(-t1y[j]*1/nz[j]*(t1x[j] + ny[j]*t2z[j]) - t1z[j]*t2z[j]) * v0 * t2z[j] + 1/t1x[j]*(-t1y[j]*ny[j] - t1z[j]*nz[j]) * v0 * nz[j]                         
                             vx_array[j,f] += 1/t1x[j]*(t1y[j]*ny[j] + t1z[j]*nz[j])*(np.matmul(phi_a*G_ainvH_a[j,:] - phi_h*tau_a/tau_h*G_hinvH_h[j,:],p_array[:,f]))   
                 
-                ### delete useless matrices
+                # delete useless matrices
                 del DT1, DT2
                 del G_hinvH_h
-                
+
+        
+        #### FORMULATION WITHOUT LOSSES #######################################                  
         else:
-            # get indices for boundary conditions
+            
+            ######### Get indices for boundary conditions #####################
             try: veloIdx,admIdx = getCartesianBoundaryIndices(conf,conf['locationVeloBC'],conf['locationAdmBC'],discMesh['nodes']) # depending on useCoordOrTagBC in configSphere() one or the other command will work
             except KeyError: veloIdx,admIdx = getTaggedBoundaryIndices(conf['tagNameVeloBC'],conf['tagNameAdmBC'],discMesh)
   
-            # initialize Robin boundary condition and fill in vector entries
+           
+            ######### Initialize Robin boundary condition #####################
             vs = np.zeros((numNodes,1),dtype=float) 
             Y = np.zeros((1,numNodes),dtype=float)
             vs[veloIdx,0] = conf['vBC'] # column vector for velocity
             Y[0,admIdx] = conf['YBC'] 
             Y = np.diag(Y[0]) # diagonal matrix for admittance
+            
         
-            # initialize, calculate and assemble global system matrices
+            ######## Computation of the matrices ##############################
             G,H,c0 = matrixAssembly(conf,discMesh,contMesh,numNodes,discMesh['nodes'],integrateSingular)
             G = conf['sk']*G
             H += np.diag(c0[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
 
-            # solve BEM equation: (H-GY)p = Gvs
+
+            ######## Creation of the system matrix A and the vector b #########                   
             b = np.matmul(G,vs) # multiplication (otherwise elementwise)
             A = H - np.matmul(G,Y)  
-    
+            
+            
+            ######## Computation of the solution (pressure) ###################                    
             p = np.linalg.solve(A,b)
         
             # save results

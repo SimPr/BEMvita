@@ -28,7 +28,7 @@ def BEM3D():
      
 ##### PREPROCESSING ###########################################################
     
-    ### main options (rest in configFunctions.py) ###       
+    ######## Options for the simulation (rest in configFunctions.py) ##########
     # lossy option
     Lossy = True
 
@@ -37,8 +37,10 @@ def BEM3D():
 
     # integral option
     integrateSingular = True
-        
-    # evaluation at field points
+       
+
+    ######### Options for the post-processing and the plots ###################            
+    # evaluation at field points -> NOT TESTED FOR THE MM
     evaluateFieldPoints, fpGeometry = False , '.stl' # optionally use additional mesh file as field points
 
     # power coefficients computation
@@ -57,7 +59,8 @@ def BEM3D():
     # export of the solution
     exportResults, saveResults, exportName = True, False, 'MetaMaterial'
 
-    # package / function imports
+
+    ######### Packages used for the simulation ################################        
     from configFunctions import materialProp, freqDependConfig, configMetaMaterial
     from auxiliaryFunctions import shiftIntoSameOrigin, getCartesianBoundaryIndices, product_sparse_dense, getIndicesWG
     from readInput import readMesh, discMeshConversion
@@ -74,7 +77,9 @@ def BEM3D():
     from scipy.sparse import diags, dok_matrix
     from scipy.linalg import lstsq
     from scipy import linalg
-   
+
+    
+    ######### Load properties used for the simulation #########################       
     # load frequency independend model configurations
     conf = configMetaMaterial()
     
@@ -86,13 +91,14 @@ def BEM3D():
         
     # convert to discontinous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf) # returns disc
-        
+
     # get indices for boundary conditions
     xMin_nodes, xMax_nodes = getCartesianBoundaryIndices(conf,conf['xMin'],conf['xMax'],discMesh['nodes']) # depending on useCoordOrTagBC in configSphere() one or the other command will work 
     
-    # store the lossy matrices on the hard disk
+    # store the lossy matrices and solution on the hard disk
     # Create target Directory if non existent
     dirName = 'matrices'
+
     dirName2 = 'solution'
     if not os.path.exists(dirName):
         os.mkdir(dirName)
@@ -116,33 +122,39 @@ def BEM3D():
     
     # initialize pressure array    
     p_array = np.memmap('./solution/acoustic_pressure.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numFreq)) # acoustic pressure
+
+    if Lossy:    
+        # vectors
+        nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z = get_globalvectors(discMesh) # global coordinates of each nodal vector
     
-    for f in range(numFreq): # frequency loop    
+        # corresponding diagonal matrices of the vectors
+        Diag_nx = corresponding_matrix(nx)
+        Diag_ny = corresponding_matrix(ny)
+        Diag_nz = corresponding_matrix(nz)
+        Diag_t1x = corresponding_matrix(t1x)
+        Diag_t1y = corresponding_matrix(t1y)
+        Diag_t1z = corresponding_matrix(t1z)
+        Diag_t2x = corresponding_matrix(t2x)
+        Diag_t2z = corresponding_matrix(t2z)
+        
+        # inverses of these matrices
+        Inv_diag_t1x = corresponding_matrix(1./t1x)
+        Inv_diag_nz = corresponding_matrix(1./nz)
+    
+    for f in range(numFreq): # frequency loop
+    
+        # add frequency dependend variables to conf (with or without lossy parameters)
+        freqDependConfig(conf,f,Lossy)
+
+        #### FORMULATION WITH LOSSES ##########################################           
         if Lossy:
             print("Calculation of acoustic pressure including the losses at physical nodes for "+ str(conf['freqList'][f])+" Hz started!")
-            
-            # vectors
-            nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z = get_globalvectors(discMesh) # global coordinates of each nodal vector
-        
-            # corresponding diagonal matrices of the vectors
-            Diag_nx = corresponding_matrix(nx)
-            Diag_ny = corresponding_matrix(ny)
-            Diag_nz = corresponding_matrix(nz)
-            Diag_t1x = corresponding_matrix(t1x)
-            Diag_t1y = corresponding_matrix(t1y)
-            Diag_t1z = corresponding_matrix(t1z)
-            Diag_t2x = corresponding_matrix(t2x)
-            Diag_t2z = corresponding_matrix(t2z)
-            
-            # inverses of these matrices
-            Inv_diag_t1x = corresponding_matrix(1./t1x)
-            Inv_diag_nz = corresponding_matrix(1./nz)
-            
-            # add frequency dependend variables to conf (with or without lossy parameters)
-            freqDependConfig(conf,f,True)
                                  
-            # # computation of the matrices    
+            ######## Computation of the matrices ##############################
+            # computation of lossy matrices
             G_a,H_a,G_h,H_h,G_v,H_v,c0 = matrixAssemblyLossy(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)                           
+            
+            # add the integral free term
             for i in range(numNodes): # add the integral free term for H_a
                 H_a[i][i] += c0[0][i]      
             H_h += diags(c0[0],0) # add the integral free term       
@@ -150,23 +162,22 @@ def BEM3D():
             # delete useless vector
             del c0
     
-            # computation of the inverse of matrices
-            ### Thermal matrix
+
+            ######## Computation of inverses of matrices ######################
+            # Thermal matrix
             G_hinvH_h = scipy.sparse.linalg.spsolve(G_h,H_h)
             # delete useless matrices
             del G_h, H_h
             
-            ### Viscous matrix
+            # Viscous matrix
             G_vinvH_v = scipy.sparse.linalg.spsolve(G_v,H_v)                    
             # delete useless matrices
             del G_v, H_v
             
-            ### Acoustic matrix
-            #G_ainvH_a_temp = np.linalg.solve(G_a,H_a)
-            #G_ainvH_a_temp = lstsq(G_a,H_a,cond=None,overwrite_a=True,overwrite_b=True,check_finite=False)[0]
+            # Acoustic matrix
             G_ainvH_a_temp = linalg.solve(G_a, H_a, sym_pos=False, lower=False, overwrite_a=True, overwrite_b=True, debug=None, check_finite=False)
             
-            ### Save the matrices or not (useful for the post-processing)
+            # Save the matrices or not (useful for the post-processing)
             if saveMatrices: # copy the obtained matrix into the memmap array
                 # initialize lossy matrices for the inverse
                 G_ainvH_a = np.memmap('./matrices/G_ainvH_a.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numNodes))
@@ -177,11 +188,12 @@ def BEM3D():
                 G_vinvH_v_save[:]=G_vinvH_v.A[:]
                 G_ainvH_a[:] = G_ainvH_a_temp[:] 
             else:
-                G_ainvH_a = G_ainvH_a_temp
-                
+                G_ainvH_a = G_ainvH_a_temp               
             # delete useless matrices
             del G_ainvH_a_temp, G_a, H_a
-            
+
+
+            ######## Useful coefficients for lossy simulations ################                                    
             # lossy coefficients
             phi_a = conf['phi_a']
             phi_h = conf['phi_h']
@@ -190,20 +202,26 @@ def BEM3D():
             
             # parameters
             coef = phi_a - tau_a/tau_h*phi_h
+            
                                                  
-            # tangential matrices
+            ######## Computation of the tangential derivatives ################                       
+            # Tangential matrices: They contain the tangential derivatives of the interpolation functions
             DT1, DT2 = DT1_DT2_matrices(conf, contMesh, discMesh)
-                        
+ 
+
+            ######## Initialization of A and b matrices ###################                                 
             # initialize matrices and vectors for equations and write it on the hard disk
             A = np.memmap('./matrices/A_1unknown.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numNodes))
             b = np.memmap('./matrices/b_1unknown.mymemmap', dtype='complex', mode='w+', shape=(numNodes,))
-    
+
+
+            ######## Creation of matrices of the divergence equation ######                   
             # creation of the matrices that occur in the divergence equation
             Ax = dok_matrix((numNodes,numNodes), dtype=np.complex64)
             Ay = dok_matrix((numNodes,numNodes), dtype=np.complex64)
             Az = dok_matrix((numNodes,numNodes), dtype=np.complex64)
             
-            ### loop over non-zeros elements
+            # loop over non-zeros elements
             for j,h in zip(*(G_vinvH_v+DT1+DT2).nonzero()):
                 Ax[j,h] = G_vinvH_v[j,h]*nx[j] + DT1[j,h]*t1x[j] + DT2[j,h]*t2x[j]
                 Ay[j,h] = G_vinvH_v[j,h]*ny[j] + DT1[j,h]*t1y[j] + DT2[j,h]*t2y[j]
@@ -214,89 +232,97 @@ def BEM3D():
             Ay = sparse.csr_matrix(Ay)
             Az = sparse.csr_matrix(Az)
             
-            # creation of the matrix A
-            #### intermediate sparse matrices
+            
+            ######## Creation of matrices needed for this formulation #####                        
+            # intermediate sparse matrices
             DT1_DT2 = Diag_t1x @ DT2 - Diag_t2x @ DT1
             
             Int_Mat_A_part1 = Az @ (coef * Inv_diag_t1x @ (Diag_t2z @ DT1_DT2 - Diag_nz @ Diag_nx @ DT1)) +  Ay @ (coef * ((Inv_diag_nz + Inv_diag_nz @ Diag_ny @ Inv_diag_t1x @ Diag_t2z) @ DT1_DT2 - Diag_ny @ Inv_diag_t1x @ Diag_nx @ DT1))                  
             Int_Mat_A_part1 += Ax @ (coef * (Inv_diag_t1x @ DT1 +  Inv_diag_t1x @ (- Diag_t1y @ ((Inv_diag_nz + Inv_diag_nz @ Diag_ny @ Inv_diag_t1x @ Diag_t2z) @ (Diag_t1x @ DT2 - Diag_t2x @ DT1))) + Inv_diag_t1x @ (- Diag_t1y @ (- Diag_ny @ Inv_diag_t1x @ Diag_nx @ DT1)) + Inv_diag_t1x @ (- Diag_t1z @ Inv_diag_t1x @ (Diag_t2z @ DT1_DT2 - Diag_nz @ Diag_nx @ DT1))))    
             Int_Mat_A_part2 = Az @ Diag_nz + Ay @ Diag_ny + Ax @ Diag_nx
             Int_Mat_A_part3 = phi_a*G_ainvH_a - phi_h*tau_a/tau_h*G_hinvH_h.A      
-            ### delete useless matrix
+            # delete useless matrix
             del DT1_DT2
             
-            ### computation that only involves sparse matrix
+            
+            ######## Assembly of the system matrix called A ###############                        
+            # computation that only involves sparse matrix
             for j,h in zip(*(Int_Mat_A_part1).nonzero()):
                 A[j,h] = Int_Mat_A_part1[j,h]
-            ### delete useless matrices
+            # delete useless matrices
             del Int_Mat_A_part1       
             
-            ### apply the impedance BC at the entry of the MM
+            # apply the impedance BC at the entry of the MM
             Int_Mat_A_part3[xMin_nodes,:] = 0
             Int_Mat_A_part3[xMin_nodes,xMin_nodes] = 1j*conf['omega']*conf['rho']*conf['YBC']*coef    
-            ### apply the impedance BC at the exit of the MM
+            # apply the impedance BC at the exit of the MM
             Int_Mat_A_part3[xMax_nodes,:] = 0
             Int_Mat_A_part3[xMax_nodes,xMax_nodes] = 1j*conf['omega']*conf['rho']*conf['YBC']*coef
     
-            ### contribution that only involves fully populated matrix        
+            # contribution that only involves fully populated matrix        
             product_sparse_dense(A, Int_Mat_A_part2, Int_Mat_A_part3) # perform the product Int_Mat @ (phi_a*G_ainvH_a) -> using @ leads to high consumption in RAM memory
             
-            ### delete useless matrix
+            # delete useless matrix
             del Int_Mat_A_part2, Int_Mat_A_part3
             
-            # Creation of the boundary vector
-            ### vectors of the boundary
+            ######## Assembly of the (right hand side) vector b ###########        
+            # Bondary vectors
             v_b_t1 = np.zeros((numNodes,), dtype=complex)
             v_b_t2 = np.zeros((numNodes,), dtype=complex)
             v_b_n = np.zeros((numNodes,), dtype=complex)
             v_b_n[xMin_nodes] = 1/(conf['rho']*conf['c'])
-            ### vz contribution
+            
+            # vz contribution
             b += (Az @ (- Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx) @ v_b_t1 + Diag_t2z @ v_b_t2 + Diag_nz @ v_b_n))           
-            ### delete useless matrix
+            # delete useless matrix
             del Az
             
-            ### vy contribution
+            # vy contribution
             b += (Ay @ (- Inv_diag_nz @ (Diag_t2x + Diag_ny @ Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx)) @ v_b_t1 + Inv_diag_nz @ (Diag_t1x + Diag_ny @ Diag_t2z) @ v_b_t2 + Diag_ny @ v_b_n))     
-            ### delete useless matrix
+            # delete useless matrix
             del Ay
-            
-            ### vx contribution
+        
+            # vx contribution
             b += (Ax @ ((Inv_diag_t1x + Inv_diag_t1x @ Diag_t1y @ Inv_diag_nz @ (Diag_t2x + Diag_ny @ Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx))  + Inv_diag_t1x @ Diag_t1z @ Inv_diag_t1x @ (Diag_t2x @ Diag_t2z + Diag_nz @ Diag_nx)) @ v_b_t1))
             b += (Ax @ (Inv_diag_t1x @ (-Diag_t1y @ Inv_diag_nz @ (Diag_t1x + Diag_ny @ Diag_t2z) - Diag_t1z @ Diag_t2z) @ v_b_t2))
             b += (Ax @ Diag_nx @ v_b_n)         
-            ### delete useless matrices
+            # delete useless matrices
             del Ax
-            del Diag_nx, Diag_ny, Diag_nz, Diag_t1x, Diag_t1y, Diag_t1z, Diag_t2x, Diag_t2z, Inv_diag_nz, Inv_diag_t1x
+            del Diag_nx, Diag_ny, Diag_nz, Diag_t1x, Diag_t1y, Diag_t1z, Diag_t2x, Diag_t2z
+            del Inv_diag_nz, Inv_diag_t1x
     
-            ### correction of the dimension of b
+            # correction of the dimension of b
             b = b[:,None]
+            
                     
-            # solve BEM equation 
+            ######## Computation of the solution (pressure) ###################                
             sol = lstsq(A,b,cond=None,overwrite_a=True,overwrite_b=True,check_finite=False)[0]
             #sol = np.linalg.solve(A,b)
             #sol = gmres(A,b, x0=None, tol=1e-5, restart=100)[0]
             
-            ### delete useless matrices
+            # delete useless matrices
             del A,b
       
-            # collect the acoustic pressure
+        
+            ######## Extraction of the solution (pressure) ####################                 
             p_array[:,f][:,None] = sol[0:numNodes]
                         
             # delete solution
             del sol
+            
+        #### FORMULATION WITHOUT LOSSES #######################################                              
         else:
             print("Calculation of acoustic pressure without the losses at physical nodes for "+ str(conf['freqList'][f])+" Hz started!")
+  
             
-            # add frequency dependend variables to conf (with or without lossy parameters)
-            freqDependConfig(conf,f,Lossy)
-            
-            # initialize, calculate and assemble global system matrices
+            ######## Computation of the matrices ##############################
             G,H,c0 = matrixAssembly(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)
             G = conf['sk']*G
             for i in range(numNodes): # add the integral free term for H
                 H[i][i] += c0[0][i]     
             del c0
-                  
+
+            ######### Initialize boundary condition ###########################                  
             # creation of the admittance matrix
             Y = dok_matrix((discMesh['numNodes'],discMesh['numNodes']),dtype=float) 
             Y[xMax_nodes,xMax_nodes] = conf['YBC'] # admittance at the end of the MM
@@ -310,6 +336,8 @@ def BEM3D():
             vs = sparse.csr_matrix(vs)
             Y = sparse.csr_matrix(Y)
 
+
+            ######## Creation of the system matrix A and the vector b #########                   
             # initialize matrices and vectors for equations and write it on the hard disk
             A = np.memmap('./matrices/A_lossless.mymemmap', dtype='complex64', mode='w+', shape=(numNodes,numNodes))
             b = np.memmap('./matrices/b_lossless.mymemmap', dtype='complex', mode='w+', shape=(numNodes,1))
@@ -322,8 +350,9 @@ def BEM3D():
             
             # delete useless matrices
             del H, G
+            
 
-            # solve BEM equation: (H-GY)p = Gvs                         
+            ######## Computation of the solution (pressure) ###################                    
             sol = lstsq(A,b,cond=None,overwrite_a=True,overwrite_b=True,check_finite=False)[0] #np.linalg.solve(A,b)
             
             # delete useless matrices
@@ -398,7 +427,7 @@ def BEM3D():
 ##### PROCESSING: COEFFICIENTS COMPUTATION ####################################
 
     if PowerCoefficients:
-        # positions of sampled points
+        # positions of sample points
         positions = np.array([-0.071,-0.065,0.132])
         pressure = np.zeros((numFreq,1,len(positions)),dtype=complex)
         
@@ -410,7 +439,7 @@ def BEM3D():
         R = np.zeros((numFreq,),dtype=float)
         T = np.zeros((numFreq,),dtype=float)
 
-        # compute the (interpolated) pression at these sampled points for each frequency
+        # compute the (interpolated) pression at these sample points for each frequency
         for i in range(len(positions)):
             x = positions[i]
             numFP  = 10
@@ -422,7 +451,7 @@ def BEM3D():
                
             for f in range(numFreq): # frequency loop
            
-               print("Calculation of acoustic pressure at field points for "+ str(conf['freqList'][f])+" Hz started!")
+               print("Calculation of acoustic pressure at sample points for "+ str(conf['freqList'][f])+" Hz started!")
            
                # load frequency dependend material and model properties
                freqDependConfig(conf,f,Lossy)
@@ -449,7 +478,7 @@ def BEM3D():
                # save results
                pressure[f][0,i] = np.mean(p_fp) # the pressure is obtain by mean of the values of the pressure
                
-               print("Calculation of acoustic pressure at field points for "+ str(conf['freqList'][f])+" Hz successful!")
+               print("Calculation of acoustic pressure at sample points for "+ str(conf['freqList'][f])+" Hz successful!")
 
         # save parameters        
         x1 = positions[0]
