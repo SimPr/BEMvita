@@ -14,15 +14,16 @@ from shapeIntFunc import get_N, get_dN, calcNvecJdet
 
 def readMesh(file,intExt):
     """
-    Imports the continous geometrical mesh from "./meshes" directory, reads and 
+    Imports the continuous geometrical mesh from "./meshes" directory, reads and 
     stores its relevant properties (like number of nodes and elements, nodal indices 
     and coordinates, element types and number of nodes per element, mesh tags etc.) 
     and finally calculates the normalized nodal normal vectors by transforming into 
     the isoparametric space. Furthermore the element center points are evaluated 
     for plotting purposes.
     
-    [in]   file     filename of continous geometry mesh
+    [in]   file     filename of continuous geometry mesh
     [in]   intExt   direction of normal vector depending on analysis type (interior/exterior)
+    [out]  contMesh Dictionary containing the continuous geometrical mesh properties
     """
     
     # read mesh file, extract necessary information
@@ -88,25 +89,26 @@ def readMesh(file,intExt):
 
 def discMeshConversion(contMesh,conf):
     """
-    Transfers continous Lagrangian elements into discontinous elements by first mapping 
+    Transfers continuous Lagrangian elements into discontinuous elements by first mapping 
     each geometrical element into the isoparametric space
-    and later evaluating the discontinous nodal positions for the physical approximation by collocation.
-    Furthermore the normalized normal vectors in the discontinous positions are calculated.
-    All relevant properties of the discontinous mesh (normal vectors, number of nodes and elements,
+    and later evaluating the discontinuous nodal positions for the physical approximation by collocation.
+    Furthermore the normalized normal vectors in the discontinuous positions are calculated.
+    All relevant properties of the discontinuous mesh (normal vectors, number of nodes and elements,
     nodal indices and coordinates, number of physical nodes per element, mesh tags etc.) 
     will be stored in a new dictionary.
     Note: While the order for the geometrical and physical mesh can differ, the element shape
     (triangular/quadrilateral) needs to be the same.
     
-    [in]   contMesh     Dictionary containing the continous geometrical mesh properties
+    [in]   contMesh     Dictionary containing the continuous geometrical mesh properties
     [in]   conf         Dictionary including all model configuration parameters
+    [out]  discMesh     Dictionary containing the disccontinuous physical mesh properties 
     """
 
     # initialize
     etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha']) # isoparametric space coord
     numNodPerEl = conf['numPhysNodes']
     numElements = contMesh['numElements'] # number elements (doesn't change for disc mesh)
-    numNodes = numNodPerEl*numElements # number discontinous nodes
+    numNodes = numNodPerEl*numElements # number discontinuous nodes
     
     nodes = np.zeros((numNodes, 3),dtype=float) 
     nodeTags = np.zeros(numNodes, dtype=int)
@@ -118,15 +120,15 @@ def discMeshConversion(contMesh,conf):
 
     for el in range(contMesh['numElements']): # element loop
 
-        # extract nodal information on physical continous mesh
+        # extract nodal information on physical continuous mesh
         elindices = contMesh['elements'][el,:] # cont node ids of the current element
         elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
         
         elements[el,:] = range(numNodPerEl*el,numNodPerEl*(el+1)) # new sortet node ids for disc mesh
         nodeTags[elements[el,:].astype(int)] = contMesh['elementTags'][el] # tag according to physical group element belongs to
         
-        # Get mapped local coordinate system in discontinous nodes
-        discCoord = np.matmul(shapeFunc,elCoord) # discontinous nodal coordinates of the mapped element 4x1x9 x 9x3 = 4x1x3
+        # Get mapped local coordinate system in discontinuous nodes
+        discCoord = np.matmul(shapeFunc,elCoord) # discontinuous nodal coordinates of the mapped element 4x1x9 x 9x3 = 4x1x3
         
         nVecDisc_unit, __ = calcNvecJdet(shapeFuncDeriv,elCoord,conf['intExt'])
 

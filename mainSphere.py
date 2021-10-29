@@ -9,7 +9,7 @@ in configSphere() and freqDependConfig():
     testcase
     field point sampling and plotting parameters
     domain (interior/exterior?)
-    integration properties (element type, polynomial approximation order, number nodes on discontinous element)
+    integration properties (element type, polynomial approximation order, number nodes on discontinuous element)
     list of frequencies
     values and location for boundary conditions
     material properties
@@ -58,7 +58,7 @@ def BEM3D():
     # import and check physical mesh, calc normals and tangentials
     contMesh = readMesh(conf['testcase'],conf['intExt'])
     
-    # convert to discontinous mesh by mapping into parameter space
+    # convert to discontinuous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf) # returns dic
          
     # get indices for boundary conditions
@@ -116,9 +116,9 @@ def BEM3D():
         # sampled spherical line/grid
         numFP, FPcoord = createSphericalFieldPoints(conf,0.05*conf['radius'])
         
-        # use nodes of continous mesh or it prior calculated center nodes as field points
-        #numFP, FPcoord = contMesh['numNodes'], contMesh['nodes'] # use continous element nodes as fieldpoints to visualize boundary solution
-        #numFP, FPcoord = contMesh['numElements'],contMesh['elcenterpoint'] # use continous element center points as fieldpoints to visualize boundary solution
+        # use nodes of continuous mesh or it prior calculated center nodes as field points
+        #numFP, FPcoord = contMesh['numNodes'], contMesh['nodes'] # use continuous element nodes as fieldpoints to visualize boundary solution
+        #numFP, FPcoord = contMesh['numElements'],contMesh['elcenterpoint'] # use continuous element center points as fieldpoints to visualize boundary solution
         
         # load extra mesh file for field points
         #fpMesh = readMesh(fpGeometry,conf['intExt'])
@@ -223,12 +223,12 @@ def BEM3D():
         savemat (exportName+".mat",wd_dict)
     
     if exportResults:
-        #vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in continous nodes of testcase geometry
-        #vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,exportName) # export fieldpoint results in continous nodes of fieldpoint geometry
+        #vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in continuous nodes of testcase geometry
+        #vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,exportName) # export fieldpoint results in continuous nodes of fieldpoint geometry
         #vtkExport_CellBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in center nodes of testcase geometry
         vtkExport_CellBoundaryValues(contMesh,p_array,exportName) # export constant node values of testcase geometry
-        vtkExport_contGeometry(contMesh) # export coordinates of continous geometry
-        vtkExport_discGeometry(discMesh,conf) # export coordinates of discontinous geometry
+        vtkExport_contGeometry(contMesh) # export coordinates of continuous geometry
+        vtkExport_discGeometry(discMesh,conf) # export coordinates of discontinuous geometry
         #vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx) # export values and coordinates of boundary conditions    
         
     return #wd_dict

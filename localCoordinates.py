@@ -12,12 +12,12 @@ from numba import njit
 @njit    
 def evalContLocCoord(elementType):
     """
-    Evaluates the continous nodal coordinates in the local, isoparametric space
+    Evaluates the continuous nodal coordinates in the local, isoparametric space
     according to the meshio element classification 
     (https://github.com/nschloe/meshio/blob/master/meshio/_common.py).
     
-    [in]   elementType   Element type of continous geometry
-    [out]  etaCont       Continous local node coordinates
+    [in]   elementType   Element type of continuous geometry
+    [out]  etaCont       continuous local node coordinates
     """
     
     # 2D
@@ -33,13 +33,13 @@ def evalContLocCoord(elementType):
 @njit
 def evalDiscLocCoord(elementShape,polynomialOrder,numPhysNodes,alpha):
     """
-    Evaluates the discontinous nodal coordinates in the local, isoparametric space.
+    Evaluates the discontinuous nodal coordinates in the local, isoparametric space.
     
-    [in]   elementShape         Element shape of continous geometry
+    [in]   elementShape         Element shape of continuous geometry
     [in]   polynomialOrder      Order of Lagrangian polynomials for physics approximation
-    [in]   numPhysNodes         Number of discontinous nodes, i.e. collocation points per element
-    [in]   alpha                Discontinous mesh parameter
-    [out]  etaDisc              Discontinous local node coordinates
+    [in]   numPhysNodes         Number of discontinuous nodes, i.e. collocation points per element
+    [in]   alpha                Discontinuous mesh parameter
+    [out]  etaDisc              Discontinuous local node coordinates
     """
     
     etaDiscBasis =[-1.+alpha,0.,1.-alpha]
@@ -137,7 +137,7 @@ def polarTrafoTriangle(etaCP,etaGP,numTri):
     cartesian coordinates (for further integration). Calculates jacobians of transformations.
     Taken from doRegoSilva1994, ISBN: 1853122939
     
-    [in]   etaCP     Discontinous local coordinates of singular collocation point
+    [in]   etaCP     Discontinuous local coordinates of singular collocation point
     [in]   etaGP     Local gauss point coordinates on quadrilateral element
     [in]   numTri    Number of current triangle
     [out]  etaTri    Mapped local gauss point coordinates

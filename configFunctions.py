@@ -146,14 +146,14 @@ def configDuct():
 def getDiscAlpha(polynomialOrder,elementShape):
     """
     Evaluates the alpha parameter, which represents the distance to the 
-    element edge for optimal positioning of the discontinous physical nodes.
+    element edge for optimal positioning of the discontinuous physical nodes.
     Taken from Marburg2003, DOI: 10.1142/s0218396x03001985
     Note:   Optimal positioning in zeros of Lagrangian polynomials only valid for pure 
             Neumann problem, tbd: freq dependent alpha
     
     [in]    polynomialOrder Order or Lagrange polynomials for physics approximation
-    [in]    elementShape    Element shape of continous geometry
-    [out]   alpha           Discontinous mesh parameter
+    [in]    elementShape    Element shape of continuous geometry
+    [out]   alpha           Discontinuous mesh parameter
     """
     
     if polynomialOrder == 0 and elementShape == "triangular":

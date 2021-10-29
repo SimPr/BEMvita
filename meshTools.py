@@ -10,8 +10,8 @@ def normalInvert(file,fileFormat):
     on the elements will be changed, too.
     Note: We use the convention of a normal vector always pointing into the complementary domain (Comsol does the opposite).
     
-    [in]   file         filename of continous geometry mesh (under ./meshes)
-    [in]   fileFormat   mesh format of continous geometry mesh (e.g. .msh, .stl)
+    [in]   file         filename of continuous geometry mesh (under ./meshes)
+    [in]   fileFormat   mesh format of continuous geometry mesh (e.g. .msh, .stl)
     """
     
     file_path = os.path.join("meshes", file+"."+fileFormat)

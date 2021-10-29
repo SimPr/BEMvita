@@ -9,13 +9,13 @@ import numpy as np
 
 def getElementType(elementShape,numPhysNodes):
     """
-    Determines the equivalent element type of the discontinous physical mesh (for use in 
+    Determines the equivalent element type of the discontinuous physical mesh (for use in 
     vtkExport), according to its shape and number of physical nodes per element, 
     following the meshio naming convention (https://github.com/nschloe/meshio/blob/master/meshio/_common.py)
     
-    [in]   elementShape         Element shape of continous geometry
-    [in]   numPhysNodes         Number of discontinous nodes, i.e. collocation points per element
-    [out]  equivElementType     Equivalent element type of discontinous mesh
+    [in]   elementShape         Element shape of continuous geometry
+    [in]   numPhysNodes         Number of discontinuous nodes, i.e. collocation points per element
+    [out]  equivElementType     Equivalent element type of discontinuous mesh
     """
     
     if (elementShape,numPhysNodes) == ('quadrilateral',1): equivElementType = 'vertex'
@@ -33,7 +33,7 @@ def evaluateModelDimensions(discCoord):
     Evaluates the three dimensional model dimensions in x, y and z coordinate
     direction according to its physical mesh.
     
-    [in]   discCoord                Real space coordinates of discontinous physical nodes
+    [in]   discCoord                Real space coordinates of discontinuous physical nodes
     [out]  xMinMax,yMinMax,zMinMax  List of minimum and maximum physical node positions in x,y,z direction                                 
     """
     
@@ -44,14 +44,14 @@ def evaluateModelDimensions(discCoord):
 
 def getCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discCoord):
     """
-    Determines the indices of the discontinous nodes, which are positioned at a certain
+    Determines the indices of the discontinuous nodes, which are positioned at a certain
     model boundary (for later application of Robin/Neumann boundary condition).
     
     [in]   locationVeloBC   Location for velocity boundary condition (w.r.t cartesian coordinate values) 
     [in]   locationAdmBC    Location for admittance boundary condition (w.r.t cartesian coordinate values)
-    [in]   discCoord        Real space coordinates of discontinous physical nodes
-    [out]  veloIdx          Discontinous node indices for velocity boundary condition
-    [out]  admIdx           Discontinous node indices for admittance boundary condition               
+    [in]   discCoord        Real space coordinates of discontinuous physical nodes
+    [out]  veloIdx          Discontinuous node indices for velocity boundary condition
+    [out]  admIdx           Discontinuous node indices for admittance boundary condition               
     """
     
     xMinMax,yMinMax,zMinMax = evaluateModelDimensions(discCoord)
@@ -74,16 +74,16 @@ def getCartesianBoundaryIndices(locationVeloBC,locationAdmBC,discCoord):
 
 def getTaggedBoundaryIndices(tagNameVeloBC,tagNameAdmBC,discMesh):
     """
-    Determines the indices of the discontinous nodes which belong to a tagged group of elements
+    Determines the indices of the discontinuous nodes which belong to a tagged group of elements
     forming a model boundary (for later application of Robin/Neumann boundary condition).
     Note: The element groups and tags need to be created in the geometrical mesh generation process, 
     e.g. in gsmh.
     
     [in]   tagNameVeloBC   Tag of boundary element group for velocity boundary condition
     [in]   tagNameAdmBC    Tag of boundary element group for admittance boundary condition
-    [in]   discMesh        Dictionary containing the discontinous physical mesh properties
-    [out]  veloIdx         Discontinous node indices for velocity boundary condition
-    [out]  admIdx          Discontinous node indices for admittance boundary condition               
+    [in]   discMesh        Dictionary containing the discontinuous physical mesh properties
+    [out]  veloIdx         Discontinuous node indices for velocity boundary condition
+    [out]  admIdx          Discontinuous node indices for admittance boundary condition               
     """
     
     tagVeloBC = discMesh['groupTags'][tagNameVeloBC][0]
@@ -97,15 +97,15 @@ def getTaggedBoundaryIndices(tagNameVeloBC,tagNameAdmBC,discMesh):
 
 def getUnique1DIndices (coordDir,evaluationSurf,discCoord):
     """
-    Finds the discontinous nodes, positioned on a certain model surface,
+    Finds the discontinuous nodes, positioned on a certain model surface,
     which have unique coordinates in a certain 1D direction.
     Note: Only tested for duct problem.
     
     [in]   coordDir         1D direction, in which nodes shall be unique
     [in]   evaluationSurf   Surface on which nodes are positioned
-    [in]   discCoord        Real space coordinates of discontinous physical nodes
+    [in]   discCoord        Real space coordinates of discontinuous physical nodes
     [out]  evalCoord        Unique 1D node coordinates
-    [out]  evalIdx          Indicies of the unique discontinous nodes      
+    [out]  evalIdx          Indicies of the unique discontinuous nodes      
     [out]  numPts           Number of unique nodes
     """
     
@@ -129,7 +129,7 @@ def createCartesianFieldPointGrid(conf,discCoord):
     Note: Only tested for duct problem.
     
     [in]   conf             Dictionary including all model configuration parameters
-    [in]   discCoord        Real space coordinates of discontinous physical nodes
+    [in]   discCoord        Real space coordinates of discontinuous physical nodes
     [out]  numFP            Number of fieldpoints in cartesian 2D grid
     [out]  FPcoord          3D real space coordinates of fieldpoints in cartesian 2D grid
     """
@@ -181,7 +181,7 @@ def createCartesianFieldPointLine(conf,coordValues,coord,discCoord):
     [in]   conf             Dictionary including all model configuration parameters
     [in]   coordValues      Prescribed 1D real space coordinate values
     [in]   coord            Coordinate direction which is prescribed
-    [in]   discCoord        Real space coordinates of discontinous physical nodes
+    [in]   discCoord        Real space coordinates of discontinuous physical nodes
     [out]  numFP            Number of fieldpoints on line
     [out]  FPcoord          3D real space coordinates of fieldpoints on line
     """    
@@ -268,8 +268,8 @@ def shiftIntoSameOrigin(fpMesh,contMesh):
     fieldpoints wount be positioned in interior or exterior domain).
     Note: Only works, if coordinate systems are not rotated towards each other.
     
-    [in]   fpMesh       Dictionary containing an additional continous mesh, whose nodes will be used as fieldpoints
-    [in]   contMesh     Dictionary containing the continous geometrical mesh properties
+    [in]   fpMesh       Dictionary containing an additional continuous mesh, whose nodes will be used as fieldpoints
+    [in]   contMesh     Dictionary containing the continuous geometrical mesh properties
     [out]  fpMesh       Updated feldpoint mesh with shifted real space coordinates
     """
     

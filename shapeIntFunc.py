@@ -19,7 +19,7 @@ def get_N(elementType, eta):
     in isoparametric space on the domain [-1,1] x [-1,1] for quadrangular and 
     on [0,1] x [0,1] for triangular elements. Taken from []. 
     
-    [in]    elementType        Element type of continous geometry
+    [in]    elementType        Element type of continuous geometry
     [in]    eta                Local quadr./triang. gauss point coordinates
                                Note: For simplicity triang. coordinates are also named "eta" instead of "gamma"
     [out]   N                  Evaluated continuous shape functions
@@ -63,7 +63,7 @@ def get_dN(elementType, eta):
     The evaluation is done in isoparametric space on the domain [-1,1] x [-1,1] 
     for quadrangular and on [0,1] x [0,1] for triangular elements. Taken from [].
 
-    [in]    elementType        Element type of continous geometry
+    [in]    elementType        Element type of continuous geometry
     [in]    eta                Local quadr./triang. gauss point coordinates
                                Note: For simplicity triang. coordinates are also named "eta" instead of "gamma"
     [out]   dN                 Evaluated first derivatives of the continuous shape functions
@@ -113,7 +113,7 @@ def get_dN_mappedTriToQuad(elementType, eta):
     This results in a different derivation and an additional determinant. 
     Taken from [].
 
-    [in]    elementType        Element type of continous geometry
+    [in]    elementType        Element type of continuous geometry
     [in]    eta                Local quadr. gauss point coordinates
     [out]   dN_mapped          Evaluated first derivatives of the continuous shape functions with mapped coordinates
                                1st column: dN_mapped_dEta1, 2nd column: dN_mapped_dEta2
@@ -153,10 +153,10 @@ def get_Ndisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
     [-1,1] x [-1,1] for quadrangular and on [0,1] x [0,1] for triangular elements.     
     Taken from [].
     
-    [in]    elementType        Element type of continous geometry
+    [in]    elementType        Element type of continuous geometry
     [in]    polynomialOrder    Order or Lagrange polynomials for physics approximation
-    [in]    numPhysNodes       Number of discontinous nodes, i.e. collocation points per element
-    [in]    alpha              Value specifiying the distance between the discontinous nodes and the edge of the continous element
+    [in]    numPhysNodes       Number of discontinuous nodes, i.e. collocation points per element
+    [in]    alpha              Value specifiying the distance between the discontinuous nodes and the edge of the continuous element
     [in]    eta                Local quadr./triang. gauss point coordinates
                                Note: For simplicity triang. coordinates are also named "eta" instead of "gamma"
     [out]   Ndisc              Evaluated discontinuous shape functions
@@ -207,13 +207,13 @@ def get_Ndisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
 
 def getAllShapeIntFunctions(conf,elementType,GP_dict):
     """
-    Evaluates the continous Lagrange shape functions, 
-    their first derivatives (jacobian matrix) and the discontinous Lagrange shape functions
+    Evaluates the continuous Lagrange shape functions, 
+    their first derivatives (jacobian matrix) and the discontinuous Lagrange shape functions
     (interpolation functions) for all possible gauss integration orders, which 
     can be used for regular integration.
     
-    [in]    elementType        Element type of continous geometry
-    [in]    conf               Configuration dictionary including properties for discontinous physics approximation
+    [in]    elementType        Element type of continuous geometry
+    [in]    conf               Configuration dictionary including properties for discontinuous physics approximation
     [in]    GPdict             Dictionary including the local 2D quadrilateral coordinates for all gauss integration orders
     [out]   shapeInt_ dict     Dictionary including the shape, interpolation and shape function derivates for all gauss integration order
     """
@@ -252,7 +252,7 @@ def calcNvecJdet(shapeFuncDeriv,elCoord,intExt):
     Taken from [Wu2000 p. 53].
     
     [in]     shapeFuncDeriv   First derivarive of the continuous shape functions evaluated at either the gaussian points x or the collocation points y 
-    [in]     elCoord          Real space coordinates of the continous nodes on the current element
+    [in]     elCoord          Real space coordinates of the continuous nodes on the current element
     [in]     intExt           Direction of normal vector, depending on interior/exterior analysis type
     [out]    nVec_unit        Unit normal vector in gaussian or collocation points
     [out]    Jdet             Determinant for mapping and gauss integration in isoparametric space

@@ -50,7 +50,7 @@ def evalDecisionCriterion(coordElemNodes,coordCollocPoint):
     Taken from Marburg2017, DOI: 10.1007/978-3-319-59038-7_3
     Note: This works only if the nodes are numbered clockwise or anti-clockwise.
       
-    [in]   coordElemNodes      Real space coordinates of continous nodes on current element
+    [in]   coordElemNodes      Real space coordinates of continuous nodes on current element
     [in]   coordCollocPoint    Real space coordinates of current collocation point
     [out]  D                   Dimensionless minimum distance between collocation point and nearest node on element
     [out]  idxRmin             Node index of nearest node on element
@@ -106,7 +106,7 @@ def polynomTrafoGaussPoints(etaGP,elementType,idxRmin,D):
     >> precalculation in regular integration meaningless.
     
     [in]  etaGP           2D local gauss point coordinates
-    [in]  elementType     Element type of continous geometry
+    [in]  elementType     Element type of continuous geometry
     [in]  idxRmin         Node index of nearest node on element      
     [in]  D               Dimensionless minimum distance between collocation point and nearest node on element
     [out] etaGP_trans     Mapped 2D local gauss point coordinates
@@ -152,7 +152,7 @@ def getAdaptiveGaussianPoints(elCoord,pCoord,GP_dict):
     should be performed here, but, since Telles transformation doesn't work propperly yet, 
     transformation excluded. Fix required!
     
-    [in]  elCoord     Real space coordinates of continous nodes on current element    
+    [in]  elCoord     Real space coordinates of continuous nodes on current element    
     [in]  pCoord      Real space coordinates of current collocation/fieldpoint
     [in]  GP_dict     Dictionary containing local coordinates and integration weights for all possible gauss integration orders
     [out] weight      2D gauss integration weights for chosen integration order
@@ -175,17 +175,17 @@ def integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDe
     
     [in]  conf              Dictionary including all model configuration parameters  
     [in]  pCoord            Real space coordinates of current collocation/fieldpoint
-    [in]  elCoord           Real space coordinates of continous nodes on current element  
+    [in]  elCoord           Real space coordinates of continuous nodes on current element  
     [in]  weightGP          2D gauss integration weights for chosen integration order
     [in]  shapeFunc         Continuous shape function evaluated at gaussian points
-    [in]  intFunc           Discontinous interpolation function evaluated at gaussian points
+    [in]  intFunc           Discontinuous interpolation function evaluated at gaussian points
     [in]  shapeFuncDeriv    Derivative of continuous shape function evaluated at gaussian points
     [out] g_el              Single layer potential of gaussian points on current element
     [out] h_el              Double layer potential f gaussian points on current element
     [out] c_el              Integral free term of gaussian points on current element
     """
       
-    GPcoord = np.matmul(shapeFunc,elCoord) # discontinous nodal coordinates of the mapped element in real space
+    GPcoord = np.matmul(shapeFunc,elCoord) # discontinuous nodal coordinates of the mapped element in real space
       
     # Jacobian determinant for isoparametric mapping
     # unit normal vector in gaussian points x
@@ -217,7 +217,7 @@ def regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict):
     Regular numerical integration, using adaptive gauss legendre quadrature,
     and final assembly of BEM element matrices. 
     
-    [in]  contMesh          Dictionary containing the continous geometrical mesh properties
+    [in]  contMesh          Dictionary containing the continuous geometrical mesh properties
     [in]  conf              Dictionary including all model configuration parameters  
     [in]  pCoord            Real space coordinates of current collocation/fieldpoint
     [in]  el                Index of current element  
@@ -247,7 +247,7 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
     Weakly singular numerical integration, using a polar transformation on triangles and 
     gauss legendre quadrature, and final assembly of BEM element matrices. 
     
-    [in]  contMesh          Dictionary containing the continous geometrical mesh properties
+    [in]  contMesh          Dictionary containing the continuous geometrical mesh properties
     [in]  conf              Dictionary including all model configuration parameters  
     [in]  cpCoord           Real space coordinates of current collocation point
     [in]  el                Index of current element  
@@ -309,7 +309,7 @@ def singularityCheck(elindices,cp):
     (if its node index is equal to one of the DOFs of the element) 
     so that 3D Green Function becomes singular.
     
-    [in]   elindices    Discontinous node indices of the current element
+    [in]   elindices    Discontinuous node indices of the current element
     [in]   cp           Node index of current collocation point
     [out]  isSingular   Boolean value to determine whether singularity was found or not
     [out]  DOF          The element's degree of free which represents the singularity
@@ -330,8 +330,8 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
     Assembly of the global system matrices of the isentropic collocation BEM. 
     
     [in]  conf                  Dictionary including all model configuration parameters 
-    [in]  discMesh              Dictionary containing the discontinous physical mesh properties
-    [in]  contMesh              Dictionary containing the continous geometrical mesh properties
+    [in]  discMesh              Dictionary containing the discontinuous physical mesh properties
+    [in]  contMesh              Dictionary containing the continuous geometrical mesh properties
     [in]  numCollocFieldPoints  Total number of collocation points (boundary solution) or fieldpoints (fieldpoint solution)
     [in]  pointsCoord           Real space coordinates of all collocation/fieldpoints
     [in]  performSing           Boolean value to determine wether singular integration is needed or not (e.g. for points exclusively in the field)
