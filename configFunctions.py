@@ -145,13 +145,15 @@ def configDuct():
 
 def getDiscAlpha(polynomialOrder,elementShape):
     """
-    Evaluates the discontinous alpha parameter, which represents the distance to the 
-    element edge for optimal positioning of the pressure nodes.
+    Evaluates the alpha parameter, which represents the distance to the 
+    element edge for optimal positioning of the discontinous physical nodes.
     Taken from Marburg2003, DOI: 10.1142/s0218396x03001985
     Note:   Optimal positioning in zeros of Lagrangian polynomials only valid for pure 
             Neumann problem, tbd: freq dependent alpha
     
-    [out]  alpha   discontinous mesh parameter
+    [in]    polynomialOrder Order or Lagrange polynomials for physics approximation
+    [in]    elementShape    Element shape of continous geometry
+    [out]   alpha           Discontinous mesh parameter
     """
     
     if polynomialOrder == 0 and elementShape == "triangular":
@@ -178,8 +180,9 @@ def materialProps(conf,considerLosses):
     Note:   The definition of the second coefficient of viscosity/bulk viscosity is ambiguous.
             Here, the definition follows https://arxiv.org/pdf/1707.05876.pdf (page 2)
     
-    [in]   conf     Dictionary containing all testcase specific frequency independend configuration parameters   
-    [out]  conf     Updated dictionary containing the material properties
+    [in]   conf             Dictionary containing all testcase specific frequency independend configuration parameters
+    [in]   considerLosses   Boolean parameter in order to consider or not consider viscothermal losses
+    [out]  conf             Updated dictionary containing the material properties
     """
     
     conf['c'] = 343. # [m/s] speed of sound in air
@@ -221,7 +224,7 @@ def freqDependConfig(conf,curFreq,considerLosses):
     
     [in]   conf             Dictionary containing all testcase specific frequency independend configuration parameters
     [in]   curFreq          Current calculation frequency.
-    [in]   considerLosses   True or False parameter in order to consider or not the losses
+    [in]   considerLosses   Boolean parameter in order to consider or not consider viscothermal losses
     [out]  conf             Updated dictionary containing all testcase specific frequency dependend and independend configuration parameters
     """
     

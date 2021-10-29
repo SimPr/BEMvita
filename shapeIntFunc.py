@@ -154,7 +154,7 @@ def get_Ndisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
     Taken from [].
     
     [in]    elementType        Element type of continous geometry
-    [in]    polynomialOrder    Order or Lagrange polynomials for physics approetaXmation
+    [in]    polynomialOrder    Order or Lagrange polynomials for physics approximation
     [in]    numPhysNodes       Number of discontinous nodes, i.e. collocation points per element
     [in]    alpha              Value specifiying the distance between the discontinous nodes and the edge of the continous element
     [in]    eta                Local quadr./triang. gauss point coordinates
