@@ -8,7 +8,7 @@ Created on Thu Apr  9 10:22:03 2020
 import numpy as np
 from numba import njit
 from scipy.special import roots_legendre
-from shapeIntFunc import get_N, get_dN, get_Ndisc, getAllShapeIntFunctions, calcNvecJdet, get_dN_mappedTriToQuad
+from shapeIntFunc import get_N, get_dN, get_Ndisc, getAllShapeIntFunctions, calcJacobian, calcNvecJdet, get_dN_mappedTriToQuad
 from localCoordinates import evalContLocCoord, evalDiscLocCoord, mappingQuadToTri, mappingTriToQuad, polarTrafoTriangle
 #from matplotlib import pyplot
 
@@ -189,7 +189,8 @@ def integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDe
       
     # Jacobian determinant for isoparametric mapping
     # unit normal vector in gaussian points x
-    nxVec_unit,Jdet = calcNvecJdet(shapeFuncDeriv,elCoord,conf['intExt'])
+    J = calcJacobian (shapeFuncDeriv,elCoord)
+    nxVec_unit,Jdet = calcNvecJdet(J,conf['intExt'])
  
     # Green's function (fundamental solution) G and its derivative dG
     # as well as the first derivative of the Laplace Kernel dG0 

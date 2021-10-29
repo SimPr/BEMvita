@@ -10,7 +10,7 @@ import numpy as np
 import os
 import meshio
 from localCoordinates import evalContLocCoord, evalDiscLocCoord
-from shapeIntFunc import get_N, get_dN, calcNvecJdet
+from shapeIntFunc import get_N, get_dN, calcJacobian, calcNvecJdet, calcTvec
 
 def readMesh(file,intExt):
     """
@@ -53,7 +53,9 @@ def readMesh(file,intExt):
     # initalize normal vec and centerpoint matrices
     elcenterpoint = np.zeros((numElements,3),dtype=float)
     elnodalnormals = np.zeros((numNodPerEl, 3, numElements),dtype=float) # elementwise nodal normals
-    
+    #elnodaltangentials1 = np.zeros((numNodPerEl, 3, numElements),dtype=float) # elementwise nodal normals
+    #elnodaltangentials2 = np.zeros((numNodPerEl, 3, numElements),dtype=float) # elementwise nodal normals
+  
     # parameter space coordinates
     etaCont = evalContLocCoord(elTypes[0])
     
@@ -68,10 +70,15 @@ def readMesh(file,intExt):
         elindices = elements[el,:] # node ids of the current element
         elCoord = nodes[elindices, :] # nodal coordinates of the current element
         
-        nVecCont_unit, __ = calcNvecJdet(shapeFuncDeriv,elCoord,intExt)
+        J = calcJacobian(shapeFuncDeriv,elCoord)
+        nVecCont_unit, __ = calcNvecJdet(J,intExt)
+        #tVec1Cont_unit,tVec2Cont_unit = calcTvec(J,nVecCont_unit)
 
         # assemble
         elnodalnormals[:, :, el] = nVecCont_unit
+        #elnodaltangentials1[:, :, el] = tVec1Cont_unit
+        #elnodaltangentials2[:, :, el] = tVec2Cont_unit
+        
         
     contMesh = {'nodes':nodes,
             'elements':elements,
@@ -82,7 +89,9 @@ def readMesh(file,intExt):
             'numNodPerEl':numNodPerEl,
             'elementType':elTypes[0],
             'elcenterpoint':elcenterpoint, # only required for mesh plotting
-            'elnodalnvec':elnodalnormals       
+            'elnodalnvec':elnodalnormals, 
+            #'elnodaltvec1':elnodaltangentials1, 
+            #'elnodaltvec2':elnodaltangentials2
            }
     
     return contMesh
@@ -90,10 +99,10 @@ def readMesh(file,intExt):
 def discMeshConversion(contMesh,conf):
     """
     Transfers continuous Lagrangian elements into discontinuous elements by first mapping 
-    each geometrical element into the isoparametric space
-    and later evaluating the discontinuous nodal positions for the physical approximation by collocation.
-    Furthermore the normalized normal vectors in the discontinuous positions are calculated.
-    All relevant properties of the discontinuous mesh (normal vectors, number of nodes and elements,
+    each geometrical element into the isoparametric space and later evaluating the 
+    discontinuous nodal positions for the physical approximation by collocation.
+    Furthermore the normalized normal and tangential vectors in the discontinuous positions are calculated.
+    All relevant properties of the discontinuous mesh (normal/tangential vectors, number of nodes and elements,
     nodal indices and coordinates, number of physical nodes per element, mesh tags etc.) 
     will be stored in a new dictionary.
     Note: While the order for the geometrical and physical mesh can differ, the element shape
@@ -114,6 +123,8 @@ def discMeshConversion(contMesh,conf):
     nodeTags = np.zeros(numNodes, dtype=int)
     elements = np.zeros((numElements, numNodPerEl),dtype=float)
     nodalnvec = np.zeros((numNodes,3),dtype=float)
+    nodaltvec1 = np.zeros((numNodes,3),dtype=float)
+    nodaltvec2 = np.zeros((numNodes,3),dtype=float)
     
     shapeFunc = get_N(contMesh['elementType'], etaDisc) # linear lagrangian polynomial 
     shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)
@@ -130,11 +141,15 @@ def discMeshConversion(contMesh,conf):
         # Get mapped local coordinate system in discontinuous nodes
         discCoord = np.matmul(shapeFunc,elCoord) # discontinuous nodal coordinates of the mapped element 4x1x9 x 9x3 = 4x1x3
         
-        nVecDisc_unit, __ = calcNvecJdet(shapeFuncDeriv,elCoord,conf['intExt'])
+        J = calcJacobian(shapeFuncDeriv,elCoord)
+        nVecDisc_unit, __ = calcNvecJdet(J,conf['intExt'])
+        tVec1Disc_unit,tVec2Disc_unit = calcTvec(J,nVecDisc_unit)
 
         # fill matrices
         nodes[numNodPerEl*el:numNodPerEl*(el+1),:] = discCoord[:,0,:]
         nodalnvec[numNodPerEl*el:numNodPerEl*(el+1),:] = nVecDisc_unit
+        nodaltvec1[numNodPerEl*el:numNodPerEl*(el+1),:] = tVec1Disc_unit
+        nodaltvec2[numNodPerEl*el:numNodPerEl*(el+1),:] = tVec2Disc_unit
                                                                    
     discMesh = {'nodes':nodes,
         'nodeTags':nodeTags,
@@ -143,7 +158,9 @@ def discMeshConversion(contMesh,conf):
         'numNodes':numNodes,
         'numElements':numElements,
         'numNodPerEl':numNodPerEl,
-        'nodalnvec':nodalnvec        
+        'nodalnvec':nodalnvec,
+        'nodaltvec1':nodaltvec1, 
+        'nodaltvec2':nodaltvec2         
        }
                                                                     
     return discMesh

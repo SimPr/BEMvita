@@ -646,9 +646,7 @@ def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,view,scalingFac
     a_num_elements = contMesh['numElements']
     a_nodes = contMesh['nodes']
     a_elements = contMesh['elements']
-    a_el_centerpoints = contMesh['elcenterpoint']
-    a_el_normalvectors = contMesh['elnodalnvec']
-               
+
     fig1 = pyplot.figure()
     ax = fig1.add_subplot(111, projection='3d')
 
@@ -685,14 +683,19 @@ def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,view,scalingFac
     '''
     for k in a_elements:
                 
-        ax.plot3D(X[k], Y[k], Z[k], c='tab:blue', linewidth=0.8)
         if len(k)!=9:
+            ax.plot3D(X[k], Y[k], Z[k], c='tab:blue', linewidth=0.8)
             index=np.asarray([k[-1], k[0]])
             ax.plot3D(X[index], Y[index], Z[index], c='tab:blue', linewidth=0.8)
+        else:
+            k = np.delete(k,-1)
+            ax.plot3D(X[k], Y[k], Z[k], c='tab:blue', linewidth=0.8)
         
     for k in range(a_num_elements):
         
-        if centerPteNumOn: 
+        if centerPteNumOn:
+            a_el_centerpoints = contMesh['elcenterpoint']
+
             '''again distinguish between single and double digits'''
             if k<9:
                 label = ' %d' % (k+1)
@@ -713,13 +716,26 @@ def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,view,scalingFac
         '''
         
         if NormOn: 
-            '''plot center nodes'''
-            #ax.scatter3D(a_el_centerpoints[k,0], a_el_centerpoints[k,1], a_el_centerpoints[k,2], c='tab:red', marker='o', depthshade=False, s=6)
-        
+            a_el_normalvectors = contMesh['elnodalnvec']
+
             idx = a_elements[k]
             ax.quiver(X[idx], Y[idx], Z[idx],     \
                       a_el_normalvectors[:,0,k], a_el_normalvectors[:,1,k], a_el_normalvectors[:,2,k],  \
                       length=scalingFactor, color='tab:red', linewidth=0.5)
+                
+        # if TangOn: 
+        #     a_el_tang1vectors = contMesh['elnodaltvec1']
+        #     a_el_tang2vectors = contMesh['elnodaltvec2']
+               
+        #     idx = a_elements[k]
+        #     ax.quiver(X[idx], Y[idx], Z[idx],     \
+        #               a_el_tang1vectors[:,0,k], a_el_tang1vectors[:,1,k], a_el_tang1vectors[:,2,k],  \
+        #               length=scalingFactor/2, color='tab:red', linewidth=0.5)
+                
+
+        #     ax.quiver(X[idx], Y[idx], Z[idx],     \
+        #               a_el_tang2vectors[:,0,k], a_el_tang2vectors[:,1,k], a_el_tang2vectors[:,2,k],  \
+        #               length=scalingFactor/2, color='tab:red', linewidth=0.5)
 
     ax.set_xlabel('x', labelpad=6)
     ax.set_ylabel('y', labelpad=6)
@@ -742,8 +758,7 @@ def contMeshPlot(contMesh,eltype,nodeNumOn,centerPteNumOn,NormOn,view,scalingFac
     return ax
 
 
-
-def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,view,scalingFactor):
+def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,TangOn,view,scalingFactor):
 
     '''
     most parts are similar or same as for the continuous plot which is why
@@ -751,7 +766,6 @@ def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,view,sc
     '''
 
     b_nodes = discMesh['nodes']
-    b_nodalnvec = discMesh['nodalnvec']
     font = {'weight': 'ultralight',
             'size': 8}
 
@@ -759,7 +773,7 @@ def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,view,sc
     
     ax2.scatter3D(b_nodes[:,0],b_nodes[:,1], b_nodes[:,2], c='k', marker='o', depthshade=False, s=4)
     
-    for k in range(len(b_nodes)):
+    for k in range(discMesh['numNodes']):
 
         if discNodeNumOn:
             '''
@@ -775,7 +789,19 @@ def discMeshPlot(contMesh,discMesh,eltype,nodeNumOn,discNodeNumOn,NormOn,view,sc
                          label, c='k', fontdict=font)
 
         if NormOn:
+            b_nodalnvec = discMesh['nodalnvec']
             ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
                        b_nodalnvec[k,0], b_nodalnvec[k,1], b_nodalnvec[k,2],       \
                        length=scalingFactor/2, color='k', linewidth=0.5)
+                
+        if TangOn:
+            b_nodaltvec1 = discMesh['nodaltvec1']
+            b_nodaltvec2 = discMesh['nodaltvec2']
+            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
+                       b_nodaltvec1[k,0], b_nodaltvec1[k,1], b_nodaltvec1[k,2],       \
+                       length=scalingFactor/4, color='k', linewidth=0.5)
+
+            ax2.quiver(b_nodes[k,0], b_nodes[k,1], b_nodes[k,2],            \
+                       b_nodaltvec2[k,0], b_nodaltvec2[k,1], b_nodaltvec2[k,2],       \
+                       length=scalingFactor/4, color='k', linewidth=0.5)
                 

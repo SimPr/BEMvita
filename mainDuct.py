@@ -45,7 +45,7 @@ def BEM3D():
     from kernel import matrixAssembly
     if evaluateAnalytic: from analytic import planeWave1Dduct
     if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, linePlotDuct, contourPlotDuct, gridPlotFPDuct, contour2DPlotFPDuct,contour3DPlotFPDuct, coordPlotFP, valuePlotFP, triSurf3DPlotFP
-    if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
+    if exportResults: from vtkExport import vtkExport_discNodesLocalCoord, vtkExport_ContNodesBoundaryValues, vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
     if evaluateError: from errorMeasures import discreteErrorNorm
     
     import numpy as np
@@ -57,10 +57,10 @@ def BEM3D():
     
     # import and check physical mesh, calc normals and tangentials
     contMesh = readMesh(conf['testcase'],conf['intExt'])
-    
+
     # convert to discontinuous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf) # returns dic
-
+    
     # get indices for boundary conditions
     try: veloIdx,admIdx = getCartesianBoundaryIndices(conf['locationVeloBC'],conf['locationAdmBC'],discMesh['nodes']) # depending on useCoordOrTagBC in configDuct() one or the other command will work
     except KeyError: veloIdx,admIdx = getTaggedBoundaryIndices(conf['tagNameVeloBC'],conf['tagNameAdmBC'],discMesh)
@@ -198,7 +198,7 @@ def BEM3D():
     if plotMesh:
     
         contMeshPlot(contMesh,conf['elementShape'],True,True,True,70,0.07) # inputs: ...,nodeNumOn,centerPteNumOn,NormOn
-        discMeshPlot(contMesh,discMesh,conf['elementShape'],False,True,True,70,0.07) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
+        discMeshPlot(contMesh,discMesh,conf['elementShape'],False,True,True,True,70,0.07) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
    
     if plotResults:
     
@@ -236,7 +236,7 @@ def BEM3D():
         vtkExport_contGeometry(contMesh) # export coordinates of continuous geometry
         vtkExport_discGeometry(discMesh,conf) # export coordinates of discontinuous geometry
         vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx) # export values and coordinates of boundary conditions    
-        
+        vtkExport_discNodesLocalCoord(discMesh,conf) # export normals and tangentials in discontinuous nodes as vector quantities  
     return #wd_dict
         
 ##### SYSTEM CALL #############################################################

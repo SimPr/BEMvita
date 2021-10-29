@@ -32,7 +32,7 @@ def BEM3D():
     considerLosses = False
     integrateSingular = True
     evaluateFieldPoints, fpGeometry = True , '....stl' # optionally use additional mesh file as field points
-    exportResults, saveResults, exportName = False, True, 'testSphere'
+    exportResults, saveResults, exportName = True, True, 'testSphere'
     evaluateAnalytic = True
     evaluateError, plotError = True, True
     plotMesh = True
@@ -45,7 +45,7 @@ def BEM3D():
     from kernel import matrixAssembly
     if evaluateAnalytic: from analytic import pulsatingSphereRadiation, pulsatingSphereSurf_abs
     if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, coordPlotFP, valuePlotFP, triSurf3DPlotFP
-    if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
+    if exportResults: from vtkExport import vtkExport_discNodesLocalCoord, vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
     if evaluateError: from errorMeasures import discreteErrorNorm
     
     import numpy as np
@@ -60,7 +60,7 @@ def BEM3D():
     
     # convert to discontinuous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf) # returns dic
-
+   
     # get indices for boundary conditions
     try: veloIdx,admIdx = getCartesianBoundaryIndices(conf['locationVeloBC'],conf['locationAdmBC'],discMesh['nodes']) # depending on useCoordOrTagBC in configSphere() one or the other command will work
     except KeyError: veloIdx,admIdx = getTaggedBoundaryIndices(conf['tagNameVeloBC'],conf['tagNameAdmBC'],discMesh)
@@ -200,7 +200,7 @@ def BEM3D():
     if plotMesh:
     
         contMeshPlot(contMesh,conf['elementShape'],True,False,True,70,0.25) # inputs: ...,nodeNumOn,centerPteNumOn,NormOn
-        discMeshPlot(contMesh,discMesh,conf['elementShape'],False,True,True,70,0.5) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
+        discMeshPlot(contMesh,discMesh,conf['elementShape'],False,True,True,True,70,0.5) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
 
     if plotResults:
     
@@ -230,7 +230,8 @@ def BEM3D():
         vtkExport_contGeometry(contMesh) # export coordinates of continuous geometry
         vtkExport_discGeometry(discMesh,conf) # export coordinates of discontinuous geometry
         #vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx) # export values and coordinates of boundary conditions    
-        
+        vtkExport_discNodesLocalCoord(discMesh,conf) # export normals and tangentials in discontinuous nodes as vector quantities  
+                
     return #wd_dict
         
 ##### SYSTEM CALL #############################################################
