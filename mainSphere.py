@@ -60,7 +60,7 @@ def BEM3D():
     
     # convert to discontinuous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf) # returns dic
-         
+
     # get indices for boundary conditions
     try: veloIdx,admIdx = getCartesianBoundaryIndices(conf['locationVeloBC'],conf['locationAdmBC'],discMesh['nodes']) # depending on useCoordOrTagBC in configSphere() one or the other command will work
     except KeyError: veloIdx,admIdx = getTaggedBoundaryIndices(conf['tagNameVeloBC'],conf['tagNameAdmBC'],discMesh)
@@ -199,7 +199,7 @@ def BEM3D():
     
     if plotMesh:
     
-        contMeshPlot(contMesh,conf['elementShape'],True,False,True,70,0.25) # inputs: nodeNumOn,centerPteNumOn,NormOn
+        contMeshPlot(contMesh,conf['elementShape'],True,False,True,70,0.25) # inputs: ...,nodeNumOn,centerPteNumOn,NormOn
         discMeshPlot(contMesh,discMesh,conf['elementShape'],False,True,True,70,0.5) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
 
     if plotResults:

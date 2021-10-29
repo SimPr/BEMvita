@@ -44,7 +44,7 @@ def BEM3D():
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
     if evaluateAnalytic: from analytic import planeWave1Dduct
-    if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, contMeshPlotDuct, discMeshPlotDuct, linePlotDuct, contourPlotDuct, gridPlotFPDuct, contour2DPlotFPDuct,contour3DPlotFPDuct, coordPlotFP, valuePlotFP, triSurf3DPlotFP
+    if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, linePlotDuct, contourPlotDuct, gridPlotFPDuct, contour2DPlotFPDuct,contour3DPlotFPDuct, coordPlotFP, valuePlotFP, triSurf3DPlotFP
     if exportResults: from vtkExport import vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
     if evaluateError: from errorMeasures import discreteErrorNorm
     
@@ -60,7 +60,7 @@ def BEM3D():
     
     # convert to discontinuous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf) # returns dic
-         
+
     # get indices for boundary conditions
     try: veloIdx,admIdx = getCartesianBoundaryIndices(conf['locationVeloBC'],conf['locationAdmBC'],discMesh['nodes']) # depending on useCoordOrTagBC in configDuct() one or the other command will work
     except KeyError: veloIdx,admIdx = getTaggedBoundaryIndices(conf['tagNameVeloBC'],conf['tagNameAdmBC'],discMesh)
@@ -197,10 +197,8 @@ def BEM3D():
     
     if plotMesh:
     
-        contMeshPlot(contMesh,conf['elementShape'],True,True,True,70,0.07) # inputs: nodeNumOn,centerPteNumOn,NormOn
+        contMeshPlot(contMesh,conf['elementShape'],True,True,True,70,0.07) # inputs: ...,nodeNumOn,centerPteNumOn,NormOn
         discMeshPlot(contMesh,discMesh,conf['elementShape'],False,True,True,70,0.07) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
-        #contMeshPlotDuct(contMesh,conf['elementShape'],True,False,True,0.07) # inputs: nodeNumOn,centerPteNumOn,NormOn
-        #discMeshPlotDuct(contMesh,discMesh,conf['elementShape'],True,False,True,0.12) # inputs:...,nodeNumOn,discNodeNumOn,NormOn
    
     if plotResults:
     
