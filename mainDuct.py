@@ -32,7 +32,7 @@ def BEM3D():
     considerLosses = False
     integrateSingular = True
     evaluateFieldPoints, fpGeometry = True, 'ductIntTriMesh_yPlane.stl' # optionally use additional mesh file as field points
-    exportResults, saveResults, exportName = True, False, 'ductIntTriMesh_yPlane'
+    exportResults, saveResults, exportName = False, False, 'ductIntTriMesh_yPlane'
     evaluateAnalytic = True
     evaluateError, plotError = True, True
     plotMesh = True

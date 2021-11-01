@@ -32,7 +32,7 @@ def BEM3D():
     considerLosses = False
     integrateSingular = True
     evaluateFieldPoints, fpGeometry = True , '....stl' # optionally use additional mesh file as field points
-    exportResults, saveResults, exportName = True, True, 'testSphere'
+    exportResults, saveResults, exportName = False, False, 'testSphere'
     evaluateAnalytic = True
     evaluateError, plotError = True, True
     plotMesh = True

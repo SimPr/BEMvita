@@ -8,8 +8,8 @@ Created on Thu Apr  9 10:22:03 2020
 import numpy as np
 from numba import njit
 from scipy.special import roots_legendre
-from shapeIntFunc import get_N, get_dN, get_Ndisc, getAllShapeIntFunctions, calcJacobian, calcNvecJdet, get_dN_mappedTriToQuad
-from localCoordinates import evalContLocCoord, evalDiscLocCoord, mappingQuadToTri, mappingTriToQuad, polarTrafoTriangle
+from shapeIntFunc import get_N, get_dN, get_Ndisc, get_dN_mappedTriToQuad, getAllShapeIntFunctions
+from localCoordinates import evalContLocCoord, evalDiscLocCoord, mappingQuadToTri, mappingTriToQuad, polarTrafoTriangle, calcJacobian, calcNvecJdet
 #from matplotlib import pyplot
 
 ######## (ADAPTIVE) (MAPPED) GAUSS POINTS AND WEIGHTS #########################

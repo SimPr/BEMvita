@@ -9,8 +9,8 @@ Created on Wed Apr  8 16:50:35 2020
 import numpy as np
 import os
 import meshio
-from localCoordinates import evalContLocCoord, evalDiscLocCoord
-from shapeIntFunc import get_N, get_dN, calcJacobian, calcNvecJdet, calcTvec
+from localCoordinates import evalContLocCoord, evalDiscLocCoord, calcJacobian, calcNvecJdet, calcTvec
+from shapeIntFunc import get_N, get_dN
 
 def readMesh(file,intExt):
     """
