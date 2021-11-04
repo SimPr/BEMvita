@@ -220,7 +220,7 @@ def calcNvecJdet(J,intExt):
 
 def calcTvec(J,nVec_unit):
     """
-    Calculate the unit tangential vectors at the discontinuous nodes
+    Calculate the unit tangential vectors at the discontinuous nodes.
     
     [in]     J                Rectangular Jacobian matrix
     [in]     nVec_unit        Unit normal vector (already orientated according to interior/exterior problem)    

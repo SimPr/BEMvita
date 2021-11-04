@@ -41,7 +41,6 @@ def get_N(elementType, eta):
                                               [4*etaX*(1-etaX-etaY)],
                                               [4*etaX*etaY],
                                               [4*etaY*(1-etaX-etaY)]]) # 6-node second order triangle
-    # elif elementType == "quad8": N = np.array([[]])  # 8-node second order quadrangle
     elif elementType == "quad9": N = np.array([[etaY*etaX*(etaY/2-1/2)*(etaX/2-1/2)],
                                           [etaY*etaX*(etaY/2-1/2)*(etaX/2+1/2)],
                                           [etaY*etaX*(etaY/2+1/2)*(etaX/2+1/2)],
@@ -89,7 +88,6 @@ def get_dN(elementType, eta):
                                                [4-8*etaX-4*etaY,-4*etaX],
                                                [4*etaY,4*etaX],
                                                [-4*etaY,4-4*etaX-8*etaY]]) # 6-node second order triangle
-    # elif elementType == "quad8": dN = np.array([[]])  # 8-node second order quadrangle
     elif elementType == "quad9": dN = np.array([[etaY*(etaY/2-1/2)*(etaX/2-1/2)+(etaY*etaX*(etaY/2-1/2))/2,etaX*(etaY/2-1/2)*(etaX/2-1/2)+(etaY*etaX*(etaX/2-1/2))/2],
                                            [etaY*(etaY/2-1/2)*(etaX/2+1/2)+(etaY*etaX*(etaY/2-1/2))/2,etaX*(etaY/2-1/2)*(etaX/2+1/2)+(etaY*etaX*(etaX/2+1/2))/2],
                                            [etaY*(etaY/2+1/2)*(etaX/2+1/2)+(etaY*etaX*(etaY/2+1/2))/2,etaX*(etaY/2+1/2)*(etaX/2+1/2)+(etaY*etaX*(etaX/2+1/2))/2],
@@ -148,7 +146,7 @@ def get_dN_mappedTriToQuad(elementType, eta):
 def get_Ndisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
     """
     Evaluates the discontinuous Lagrange shape functions, which represents the 
-    interpolation functions to approetaXmate the physical quantities, 
+    interpolation functions to approximate the physical quantities, 
     at the current gauss points. The evaluation is done in isoparametric space on the domain 
     [-1,1] x [-1,1] for quadrangular and on [0,1] x [0,1] for triangular elements.     
     Taken from [].
@@ -189,8 +187,6 @@ def get_Ndisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
                           [4*(etaX-alpha)/alphaFac2*(1-etaX-etaY-alpha)/alphaFac2],
                           [4*(etaX-alpha)/alphaFac2*(etaY-alpha)/alphaFac2],
                           [4*(etaY-alpha)/alphaFac2*(1-etaX-etaY-alpha)/alphaFac2]]) # 6-node second order triangle
-    # elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 8:
-    #     Ndisc = np.array([[]])  # 8-node second order quadrangle
     elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 9:
         Ndisc = np.array([[(etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1))],
                           [(etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1))],
