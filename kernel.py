@@ -17,10 +17,10 @@ from localCoordinates import evalContLocCoord, evalDiscLocCoord, mappingQuadToTr
 #@njit doesn't work (calls function)
 def getAllGaussianPoints():
     """
-    Calculates 2D local coordinates of gaussian points on quadrilateral element
-    and 2D integration weights for all possible gauss integration orders which might 
+    Calculates 2D local coordinates of Gaussian points on quadrilateral element
+    and 2D integration weights for all possible Gauss integration orders which might 
     occur during the regular integration. Stores results in new dictionary with 1D 
-    number of gaussian points as key.
+    number of Gaussian points as key.
 
     [out]  GP_dict    Dictionary containing all local 2D coordinates and 2D integration weights
     """
@@ -29,9 +29,9 @@ def getAllGaussianPoints():
     
     for numGP_1D in [4,6,8,10,12,24,36]:
         
-        #GP1D,w1D = np.polynomial.legendre.leggauss(numGP_1D) # get 1D local gauss point coordinates and weights on standard interval -1,1
+        #GP1D,w1D = np.polynomial.legendre.legGauss(numGP_1D) # get 1D local Gauss point coordinates and weights on standard interval -1,1
         GP1D,w1D = roots_legendre(numGP_1D) # scipy.special faster then np.poly...
-        etaGP = np.array(np.meshgrid(GP1D,GP1D)).T.reshape(-1,2) # matrix of local 2D gauss point coordinates as all combination of 1D coords
+        etaGP = np.array(np.meshgrid(GP1D,GP1D)).T.reshape(-1,2) # matrix of local 2D Gauss point coordinates as all combination of 1D coords
         w2D = np.array(np.meshgrid(w1D,w1D)).T.reshape(-1,2) # matrix of all weight combinations
         weight = w2D[:,0]*w2D[:,1] # array of integration weights
         
@@ -43,7 +43,7 @@ def getAllGaussianPoints():
 def evalDecisionCriterion(coordElemNodes,coordCollocPoint):
     """
     Evaluates the dimensionless minimum distance D as a decission criterion for
-    setting the order of regular gauss integration. To do so, the distance R between the 
+    setting the order of regular Gauss integration. To do so, the distance R between the 
     current collocation point and the nodes of the current element as well as 
     the element side lengths h1 and h2 as distances between two 
     adjacent element nodes will be calculated.
@@ -69,13 +69,13 @@ def evalDecisionCriterion(coordElemNodes,coordCollocPoint):
 @njit 
 def numberOfGaussPoints(D):
     """
-    Evaluates the regular gauss integration order depending on the dimensionless minimum distance 
+    Evaluates the regular Gauss integration order depending on the dimensionless minimum distance 
     D between the current collocation point and nearest node on the current element.
     Taken from Marburg2017, DOI: 10.1007/978-3-319-59038-7_3
     Note: Handling for D <.05 needs to be done!
       
     [in]   D               Dimensionless minimum distance between collocation point and nearest node on element
-    [out]  numGP_1D        1D number of gaussian points (integration order)
+    [out]  numGP_1D        1D number of Gaussian points (integration order)
     """
     #assert D >.05, 'Warning: Relative distance is too small. Please use a finer mesh.'
     
@@ -98,18 +98,18 @@ def numberOfGaussPoints(D):
 
 def polynomTrafoGaussPoints(etaGP,elementType,idxRmin,D):
     """
-    3rd grade polynomial transformation of local 2D gauss point coordinates to 
-    condense gaussian points on element close to singularity.
+    3rd grade polynomial transformation of local 2D Gauss point coordinates to 
+    condense Gaussian points on element close to singularity.
     Taken from Telles1987
     Note: Doesn't work propperly yet, so doesn't get called. Otherwise functions 
-    stored in shapeInt_dict need to be updated according to new gauss point coordinates
+    stored in shapeInt_dict need to be updated according to new Gauss point coordinates
     >> precalculation in regular integration meaningless.
     
-    [in]  etaGP           2D local gauss point coordinates
+    [in]  etaGP           2D local Gauss point coordinates
     [in]  elementType     Element type of continuous geometry
     [in]  idxRmin         Node index of nearest node on element      
     [in]  D               Dimensionless minimum distance between collocation point and nearest node on element
-    [out] etaGP_trans     Mapped 2D local gauss point coordinates
+    [out] etaGP_trans     Mapped 2D local Gauss point coordinates
     [out] Jdet_trans      Jacobian determinant of coordinate transformation  
    """
     
@@ -134,7 +134,7 @@ def polynomTrafoGaussPoints(etaGP,elementType,idxRmin,D):
     Jdet2D = 3*a*etaGP**2+2*b*etaGP+c
     Jdet_trans = Jdet2D[:,0]*Jdet2D[:,1]
     
-    # plot gaussian points before and after trafo
+    # plot Gaussian points before and after trafo
     # if .05<D and D <= 1.3: # visualize GP grid for small D
     #     figA, (axA) = pyplot.subplots(nrows=1, figsize=(9, 9))
     #     axA.plot(etaGP[:,0],etaGP[:,1],'rx')
@@ -146,7 +146,7 @@ def polynomTrafoGaussPoints(etaGP,elementType,idxRmin,D):
 
 def getAdaptiveGaussianPoints(elCoord,pCoord,GP_dict):
     """
-    Adaptively determines the required number of gaussian points for accurate regular integration
+    Adaptively determines the required number of Gaussian points for accurate regular integration
     and calculates their 2D local coordinates and integration weights.
     Note: Normally a polynomial transformation of the coordinates in case of near singularity, 
     should be performed here, but, since Telles transformation doesn't work propperly yet, 
@@ -154,18 +154,18 @@ def getAdaptiveGaussianPoints(elCoord,pCoord,GP_dict):
     
     [in]  elCoord     Real space coordinates of continuous nodes on current element    
     [in]  pCoord      Real space coordinates of current collocation/fieldpoint
-    [in]  GP_dict     Dictionary containing local coordinates and integration weights for all possible gauss integration orders
-    [out] weight      2D gauss integration weights for chosen integration order
-    [out] numGP_1D    Chosen 1D number of gaussian points
+    [in]  GP_dict     Dictionary containing local coordinates and integration weights for all possible Gauss integration orders
+    [out] weight      2D Gauss integration weights for chosen integration order
+    [out] numGP_1D    Chosen 1D number of Gaussian points
     """
 
     relDist,idxRmin = evalDecisionCriterion(elCoord,pCoord)
-    numGP_1D = numberOfGaussPoints(relDist) # get number of gauss points depending on relative distance   
-    weight = GP_dict[numGP_1D]['weight']# get 2D local coordinates, weights and total number of gaussian points for adaptive numGP
+    numGP_1D = numberOfGaussPoints(relDist) # get number of Gauss points depending on relative distance   
+    weight = GP_dict[numGP_1D]['weight']# get 2D local coordinates, weights and total number of Gaussian points for adaptive numGP
 
     return weight,numGP_1D
 
-############ REGULAR AND SINGULAR NUMERICAL INTEGRATION (GAUSS) ###############
+############ REGULAR AND SINGULAR NUMERICAL INTEGRATION (Gauss) ###############
 
 def integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv):
     """
@@ -176,19 +176,19 @@ def integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDe
     [in]  conf              Dictionary including all model configuration parameters  
     [in]  pCoord            Real space coordinates of current collocation/fieldpoint
     [in]  elCoord           Real space coordinates of continuous nodes on current element  
-    [in]  weightGP          2D gauss integration weights for chosen integration order
-    [in]  shapeFunc         Continuous shape function evaluated at gaussian points
-    [in]  intFunc           Discontinuous interpolation function evaluated at gaussian points
-    [in]  shapeFuncDeriv    Derivative of continuous shape function evaluated at gaussian points
-    [out] g_el              Single layer potential of gaussian points on current element
-    [out] h_el              Double layer potential f gaussian points on current element
-    [out] c_el              Integral free term of gaussian points on current element
+    [in]  weightGP          2D Gauss integration weights for chosen integration order
+    [in]  shapeFunc         Continuous shape function evaluated at Gaussian points
+    [in]  intFunc           Discontinuous interpolation function evaluated at Gaussian points
+    [in]  shapeFuncDeriv    Derivative of continuous shape function evaluated at Gaussian points
+    [out] g_el              Single layer potential of Gaussian points on current element
+    [out] h_el              Double layer potential f Gaussian points on current element
+    [out] c_el              Integral free term of Gaussian points on current element
     """
       
     GPcoord = np.matmul(shapeFunc,elCoord) # discontinuous nodal coordinates of the mapped element in real space
       
     # Jacobian determinant for isoparametric mapping
-    # unit normal vector in gaussian points x
+    # unit normal vector in Gaussian points x
     J = calcJacobian (shapeFuncDeriv,elCoord)
     nxVec_unit,Jdet = calcNvecJdet(J,conf['intExt'])
  
@@ -215,7 +215,7 @@ def integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDe
 
 def regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict):
     """
-    Regular numerical integration, using adaptive gauss legendre quadrature,
+    Regular numerical integration, using adaptive Gauss legendre quadrature,
     and final assembly of BEM element matrices. 
     
     [in]  contMesh          Dictionary containing the continuous geometrical mesh properties
@@ -232,7 +232,7 @@ def regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict):
     elindices = contMesh['elements'][el,:] # cont node ids of the current element
     elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
     
-    # get 2D polynomial transformed local coordinates, weights and total number of gaussian points (number depending on colloc source point distance)
+    # get 2D polynomial transformed local coordinates, weights and total number of Gaussian points (number depending on colloc source point distance)
     weightGP,numGP_1D = getAdaptiveGaussianPoints(elCoord,pCoord,GP_dict)
   
     # get shape functions, interpolation functions and shape functions derivatives depending on adaptive GP number      
@@ -241,12 +241,12 @@ def regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict):
     # element matrices and integral free term
     g_el,h_el,c_el = integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
     
-    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),-np.sum(c_el) # summation over all gaussian points
+    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),-np.sum(c_el) # summation over all Gaussian points
 
 def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
     """
     Weakly singular numerical integration, using a polar transformation on triangles and 
-    gauss legendre quadrature, and final assembly of BEM element matrices. 
+    Gauss legendre quadrature, and final assembly of BEM element matrices. 
     
     [in]  contMesh          Dictionary containing the continuous geometrical mesh properties
     [in]  conf              Dictionary including all model configuration parameters  
@@ -266,7 +266,7 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
     elindices = contMesh['elements'][el,:] # cont node ids of the current element
     elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
       
-    etaGP,weightGP,numGP_2D = singGP_dict.values() # get 2D local coordinates, weights and total number of gaussian points for fix singNumGP 
+    etaGP,weightGP,numGP_2D = singGP_dict.values() # get 2D local coordinates, weights and total number of Gaussian points for fix singNumGP 
     
     # initialize
     g_el = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
@@ -278,11 +278,11 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
             
             etaTri,JdetTri = polarTrafoTriangle(etaCP_sing,etaGP,tri) # polar transformation on triangle elements  
         
-            # since gauss points coordinates get polar transformed for each triangle shape/int functions cannot be precaluculated so easily like in regularIntegration()
+            # since Gauss points coordinates get polar transformed for each triangle shape/int functions cannot be precaluculated so easily like in regularIntegration()
             # shape function derivative 
             if conf['elementShape'] == 'triangular':
                 shapeFuncDeriv = get_dN_mappedTriToQuad(contMesh['elementType'], etaTri) # shape function derivative for jacobian        
-                etaTri = mappingQuadToTri(etaTri) # overwrite eta with local quad gauss point coordinates mapped onto triangle element
+                etaTri = mappingQuadToTri(etaTri) # overwrite eta with local quad Gauss point coordinates mapped onto triangle element
             else:              
                 shapeFuncDeriv = get_dN(contMesh['elementType'], etaTri)
             
@@ -301,7 +301,7 @@ def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
             # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
             c_el += c_el_Tri*JdetTri
 
-    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),-np.sum(c_el) # summation over all gaussian points
+    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),-np.sum(c_el) # summation over all Gaussian points
 
 @njit
 def singularityCheck(elindices,cp):
@@ -341,7 +341,7 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
     [out] c0                    Integral free term
     """
         
-    GP_dict = getAllGaussianPoints() # 2D local coordinates, weights and total number of gaussian points
+    GP_dict = getAllGaussianPoints() # 2D local coordinates, weights and total number of Gaussian points
     shapeInt_dict = getAllShapeIntFunctions(conf,contMesh['elementType'],GP_dict) # shape functions, interpolation functions and shape functions derivatives
     singNumGP_1D = 36 # 1D integration order for singular integration
     

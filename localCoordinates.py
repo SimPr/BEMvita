@@ -111,7 +111,7 @@ def mappingTriToQuad(gamma):
 #@njit doesn't work (chaning input/output size)
 def mappingQuadToTri(eta):
     """
-    Backtransformation of multiple gaussian points from 2D quadrilateral (eta) to 2D 
+    Backtransformation of multiple Gauss points from 2D quadrilateral (eta) to 2D 
     triangular (gamma) local coordinates.
     Taken from doRegoSilva1994, ISBN: 1853122939
     
@@ -132,15 +132,15 @@ def mappingQuadToTri(eta):
 def polarTrafoTriangle(etaCP,etaGP,numTri):
     """
     Splits the quadrilateral elements into 4 triangles starting from the singularity.
-    Performs a polar transformation of the gauss point coordinates to eliminate the
+    Performs a polar transformation of the Gauss point coordinates to eliminate the
     weak singularity (1/r cancels out with jacobian rho). Back-transforms into 
     cartesian coordinates (for further integration). Calculates jacobians of transformations.
     Taken from doRegoSilva1994, ISBN: 1853122939
     
     [in]   etaCP     Discontinuous local coordinates of singular collocation point
-    [in]   etaGP     Local gauss point coordinates on quadrilateral element
+    [in]   etaGP     Local Gauss point coordinates on quadrilateral element
     [in]   numTri    Number of current triangle
-    [out]  etaTri    Mapped local gauss point coordinates
+    [out]  etaTri    Mapped local Gauss point coordinates
     [out]  JdetTri   Jacobian determinant of coordinate transformations
     """
     
@@ -184,21 +184,40 @@ def polarTrafoTriangle(etaCP,etaGP,numTri):
     
     return etaTri,JdetTri
 
-def calcJacobian (shapeFuncDeriv,elCoord):
+def calcJacobian(shapeFuncDeriv,elCoord):
     """
-    Calculate the Jacobian matrix for mapping
-    the 3D x,y,z coordinates to 2D isoparametric coordinates.
+    Calculate the Jacobian matrix for mapping the 3D x,y,z coordinates to 
+    2D isoparametric coordinates of boundary elements.
     Taken from [Wu2000 p. 53].
     
-    [in]     shapeFuncDeriv   First derivative of the continuous shape functions evaluated at either the gaussian points x or the collocation points y 
+    [in]     shapeFuncDeriv   First derivative of the continuous shape functions evaluated at either the Gaussian points x or the collocation points y 
     [in]     elCoord          Real space coordinates of the continuous nodes on the current element
     [out]    J                Rectangular Jacobian matrix
+                              Structure: points x detaX,detaY x X,Y,Z
     """
        
     J = np.matmul(shapeFuncDeriv,elCoord)
 
     return J
+
+def expandJacobianToSquareDim(J_rect,intExt):
+    """
+    Expand the rectangular Jacobian, which maps from 3D global coordinates to 
+    2D local boundary coordinates, by a third row to make in square and invertible. 
+    The third row is given by the cross-product of the first two rows.
+    Note: Since J is calculated for serveral points at once the array 
+    has 3 dimensions.
     
+    [in]     J_rect           Rectangular Jacobian matrix
+    [in]     intExt           Direction of normal vector, depending on interior/exterior analysis type   
+    [out]    J_square         Square Jacobian matrix
+                              Structure: points x detaX,detaY,etaZ x X,Y,Z
+    """
+     
+    nvec = np.cross(J_rect[:,0,:],J_rect[:,1,:])*intExt
+    J_square = np.hstack(J_rect,nvec[:,None,]) 
+    
+    return J_square
 
 def calcNvecJdet(J,intExt):
     """
@@ -208,8 +227,9 @@ def calcNvecJdet(J,intExt):
     
     [in]     J          Rectangular Jacobian matrix 
     [in]     intExt     Direction of normal vector, depending on interior/exterior analysis type
-    [out]    nVec_unit  Unit normal vector in geometrical nodes or gaussian/collocation points
-    [out]    Jdet       Determinant for mapping and gauss integration in isoparametric space
+    [out]    nVec_unit  Unit normal vector in geometrical nodes or Gaussian/collocation points
+                        Structure: points x X,Y,Z
+    [out]    Jdet       Scalar determinant for mapping and Gauss integration in isoparametric space
     """
     
     nVec = np.cross(J[:,0,:],J[:,1,:]) # normal vector
@@ -226,6 +246,7 @@ def calcTvec(J,nVec_unit):
     [in]     nVec_unit        Unit normal vector (already orientated according to interior/exterior problem)    
     [out]    tVec1_unit       Unit tangential vector in geometrical nodes or collocation points in etaX direction
     [out]    tVec2_unit       Unit tangential vector in geometrical nodes or collocation points in etaY direction
+                              Structure: points x X,Y,Z
     """
     
     # Vectors t1
@@ -234,8 +255,63 @@ def calcTvec(J,nVec_unit):
     tVec1_unit = tVec1/tVec1_norm[:,None]
     
     # Vectors t2
-    tVec2 = np.cross(nVec_unit,tVec1_unit) # calculation of vectors t2 wrt the orientation of the (t1,t2,n) coordinate system
+    tVec2 = np.cross(nVec_unit,tVec1_unit) # calculation of vectors t2 according to orientation of (t1,t2,n) coordinate system
     tVec2_norm = np.linalg.norm(tVec2,axis=1)
     tVec2_unit = tVec2/tVec2_norm[:,None]
     
     return tVec1_unit,tVec2_unit
+
+def calc_dNdiscGlobal(J_rect,shapeFuncDeriv,intFuncDeriv,intExt):
+    """
+    Calculate the derivatives of the interpolation functions w.r.t. the global
+    x,y,z coordinates for a given element.
+    Since direct derivation of the locally defined Lagrangian polynomials is not
+    possible, the inverse of the Jacobian, which maps from global to local coordinates, 
+    is used, according to:
+        dPhi(eta)/deta = dx/deta * dPhi(eta)/dx = J * dPhi/dx
+        => dPhi/dx = J^-1 * dPhi/deta
+    
+    [in]    J_rect             Rectangular Jacobian matrix 
+    [in]    shapeFuncDeriv     Derivatives of the shape functions evaluated at the discontinuous nodes
+    [in]    intFuncDeriv       Derivatives of the interpolation functions evaluated at the discontinuous nodes
+    [in]    intExt             Direction of normal vector, depending on interior/exterior analysis type
+    [out]   intFuncDeriv_glob  Derivatives of the interpolation functions mapped onto global coordinate system
+                               Structure: points x dX,dY,dZ x polynomials, acc. to number definition nodes 
+    """
+       
+    # calculate inverse of jacobian
+    J_square = expandJacobianToSquareDim(J_rect,intExt)
+    J_square_inv = np.linalg.inv(J_square)    
+    
+    # derivative of interpolation functions w.r.t. global coordinates at discontinuous nodes
+    intFuncDeriv_glob = np.matmul(J_square_inv,intFuncDeriv)
+        
+    return intFuncDeriv_glob
+
+def calc_dNdiscTang(J,intFuncDeriv_glob,intExt):
+    """
+    Calculate the derivatives of the interpolation functions w.r.t. the local tangential
+    coordinate axises t1 and t2 for a given element.
+    Since direct derivation of the locally defined Lagrangian polynomials is not
+    possible, they are first mapped onto the global coordinate system and then 
+    projected onto the direction of the tangential vectors, according to:
+        dPhi(eta)/dt1 = dPhi/dx * t1 = nabla(Phi).dot(t) 
+        
+    [in]    J                  Rectangular Jacobian matrix 
+    [in]    intFuncDeriv_glob  Mapped derivatives of the interpolation functions evaluated at the discontinuous nodes
+    [in]    intExt             Direction of normal vector, depending on interior/exterior analysis type
+    [out]   intFuncDeriv_t1    Derivatives of the interpolation functions mapped onto the 1st local tangential coordinate direction
+    [out]   intFuncDeriv_t2    Derivatives of the interpolation functions mapped onto the 2nd local tangential coordinate direction
+                               Structure: points x dt x polynomials, acc. to number definition nodes 
+    """
+  
+    nVec_unit, _ = calcNvecJdet(J,intExt)
+    
+    # get normelized tangential vectors
+    tVec1_unit,tVec2_unit = calcTvec(J,nVec_unit)
+
+    # project onto tangential directions   
+    intFuncDeriv_t1 = np.matmul(tVec1_unit[:,None,:],intFuncDeriv_glob)
+    intFuncDeriv_t2 = np.matmul(tVec2_unit[:,None,:],intFuncDeriv_glob)
+    
+    return intFuncDeriv_t1, intFuncDeriv_t2
