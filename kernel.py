@@ -328,7 +328,7 @@ def singularityCheck(elindices,cp):
 
 def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing):
     """
-    Assembly of the global system matrices of the isentropic collocation BEM. 
+    Assemble the global system matrices of the isentropic collocation BEM. 
     
     [in]  conf                  Dictionary including all model configuration parameters 
     [in]  discMesh              Dictionary containing the discontinuous physical mesh properties
@@ -346,7 +346,7 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
     singNumGP_1D = 36 # 1D integration order for singular integration
     
     ## INITIALIZE ##
-    print("Start assembly G, H matrices ...") 
+    print("Start assembling G, H matrices ...") 
     G = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential
     H = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential
     c0 = np.zeros((1,numCollocFieldPoints),dtype=float) # integral free term (one for every cp)
@@ -376,7 +376,7 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
                 g_el,h_el,c_el = regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict)
                 countReg += 1
             
-            # fill matrices with element vectors
+            # fill matrices with element arrays
             G[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = g_el
             H[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = h_el
             c0[0,pte] += c_el # sum up integral free term for every cp over all elements (=1/0/0.5 inside domain/outside domain/on boundary)
@@ -389,3 +389,55 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
     print("Performed regular integrations:", countReg)
     
     return G,H,c0
+
+######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
+
+from shapeIntFunc import get_dNdisc
+from localCoordinates import calc_dNdiscGlobal, calc_dNdiscTang
+from scipy.sparse import coo_matrix, dok_matrix
+
+def DT_matrices(conf,contMesh,discMesh):
+    """
+    Assemble the global tangential derivative matrices for viscothermal acoustics. 
+    Note: For memory savings the sparse matrices are stored in scipy csr format.
+    
+    [in]    conf               Dictionary including all model configuration parameters
+    [in]    contMesh           Dictionary containing the continuous geometrical mesh properties    
+    [in]    discMesh           Dictionary containing the discontinuous physical mesh properties    
+    [out]   DT1_matrix         Global tangential derivative matrix in t1 direction
+    [out]   DT2_matrix         Global tangential derivative matrix in t2 direction
+                               Structure: sparse, block diagonal matrices with square 
+                               blocks of size (number of discontinuous polynomials per element)^2    
+    """
+    
+    # initialize
+    numPhysNodes = conf['numPhysNodes']
+    numNodes = discMesh['numNodes']
+    
+    DT1_matrix = dok_matrix((numNodes,numNodes), dtype=float)
+    DT2_matrix = dok_matrix((numNodes,numNodes), dtype=float)
+      
+    # evaluate the Lagrangian polynomials at the discontinuous nodes
+    etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],numPhysNodes,conf['discAlpha']) # isoparametric space coord
+    shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)
+    intFuncDeriv = get_dNdisc(conf['elementShape'],conf['polynomialOrder'],numPhysNodes,conf['discAlpha'],etaDisc)
+
+    for el in range(contMesh['numElements']): # element loop
+    
+        # extract nodal information of geometrical continous mesh
+        elindices = contMesh['elements'][el,:] # cont node ids of the current element
+        elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+        
+        # get the derivatives of the interpolation functions w.r.t. x,y,z for the considered element
+        J = calcJacobian(shapeFuncDeriv,elCoord)
+        intFuncDeriv_glob = calc_dNdiscGlobal(J,shapeFuncDeriv,intFuncDeriv,conf['intExt'])
+        
+        # get the tangential derivatives w.r.t. to t1,t2 for the considered element
+        intFuncDeriv_t1, intFuncDeriv_t2 = calc_dNdiscTang(J,intFuncDeriv_glob,conf['intExt'])
+        
+        # write element block matrices into global arrays
+        idx = slice(numPhysNodes*el,numPhysNodes*(el+1))
+        DT1_matrix[idx,idx] = intFuncDeriv_t1
+        DT2_matrix[idx,idx] = intFuncDeriv_t2
+    
+    return DT1_matrix.tocsr(),DT2_matrix.tocsr()

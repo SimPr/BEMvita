@@ -266,7 +266,7 @@ def expandJacobianToSquareDim(J_rect,intExt):
     """
      
     nvec = np.cross(J_rect[:,0,:],J_rect[:,1,:])*intExt
-    J_square = np.hstack(J_rect,nvec[:,None,]) 
+    J_square = np.hstack((J_rect,nvec[:,None,])) 
     
     return J_square
 
@@ -334,7 +334,7 @@ def calc_dNdiscTang(J,intFuncDeriv_glob,intExt):
     [in]    intExt             Direction of normal vector, depending on interior/exterior analysis type
     [out]   intFuncDeriv_t1    Derivatives of the interpolation functions mapped onto the 1st local tangential coordinate direction
     [out]   intFuncDeriv_t2    Derivatives of the interpolation functions mapped onto the 2nd local tangential coordinate direction
-                               Structure: points x dt x polynomials, acc. to number definition nodes 
+                               Structure: points x polynomials, acc. to number definition nodes 
     """
   
     nVec_unit, _ = calcNvecJdet(J,intExt)
@@ -346,4 +346,4 @@ def calc_dNdiscTang(J,intFuncDeriv_glob,intExt):
     intFuncDeriv_t1 = np.matmul(tVec1_unit[:,None,:],intFuncDeriv_glob)
     intFuncDeriv_t2 = np.matmul(tVec2_unit[:,None,:],intFuncDeriv_glob)
     
-    return intFuncDeriv_t1, intFuncDeriv_t2
+    return intFuncDeriv_t1[:,0,:], intFuncDeriv_t2[:,0,:]

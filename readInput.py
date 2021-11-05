@@ -114,7 +114,6 @@ def discMeshConversion(contMesh,conf):
     """
 
     # initialize
-    etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha']) # isoparametric space coord
     numNodPerEl = conf['numPhysNodes']
     numElements = contMesh['numElements'] # number elements (doesn't change for disc mesh)
     numNodes = numNodPerEl*numElements # number discontinuous nodes
@@ -126,7 +125,9 @@ def discMeshConversion(contMesh,conf):
     nodaltvec1 = np.zeros((numNodes,3),dtype=float)
     nodaltvec2 = np.zeros((numNodes,3),dtype=float)
     
-    shapeFunc = get_N(contMesh['elementType'], etaDisc) # linear lagrangian polynomial 
+    # evaluate the continuous Lagrangian polynomials at the discontinuous nodes
+    etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],numNodPerEl,conf['discAlpha']) # isoparametric space coord
+    shapeFunc = get_N(contMesh['elementType'], etaDisc)
     shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)
 
     for el in range(numElements): # element loop
@@ -146,7 +147,7 @@ def discMeshConversion(contMesh,conf):
         tVec1Disc_unit,tVec2Disc_unit = calcTvec(J,nVecDisc_unit)
 
         # fill matrices
-        idx = range(numNodPerEl*el,numNodPerEl*(el+1))
+        idx = slice(numNodPerEl*el,numNodPerEl*(el+1))
         nodes[idx,:] = discCoord[:,0,:]
         nodalnvec[idx,:] = nVecDisc_unit
         nodaltvec1[idx,:] = tVec1Disc_unit
@@ -181,13 +182,13 @@ def addTangentialsToDiscMesh(conf,contMesh,discMesh):
     """
 
     # initialize
-    etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha']) # isoparametric space coord
     numNodPerEl = conf['numPhysNodes']
     
     nodaltvec1 = np.zeros_like(discMesh['nodalnvec'])
     nodaltvec2 = np.zeros_like(discMesh['nodalnvec'])    
 
-    # caculate shape function derivate for Jacobian
+    # evaluate the continuous Lagrangian polynomials at the discontinuous nodes
+    etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],numNodPerEl,conf['discAlpha']) # isoparametric space coord
     shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)
 
     for el in range(discMesh['numElements']): # element loop
@@ -197,7 +198,7 @@ def addTangentialsToDiscMesh(conf,contMesh,discMesh):
         elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
 
         # calculate tangentials out of the Jacobian and the unit normal vector
-        idx = range(numNodPerEl*el,numNodPerEl*(el+1))
+        idx = slice(numNodPerEl*el,numNodPerEl*(el+1))
         nVecDisc_unit = discMesh['nodalnvec'][idx,:]
         J = calcJacobian(shapeFuncDeriv,elCoord)
         tVec1Disc_unit,tVec2Disc_unit = calcTvec(J,nVecDisc_unit)

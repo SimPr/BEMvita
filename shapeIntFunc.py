@@ -144,7 +144,7 @@ def get_dN_mappedTriToQuad(elementType,eta):
         
     return dN_mapped.T
     
-def get_Ndisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
+def get_Ndisc(elementShape,polynomialOrder,numPhysNodes,alpha,eta):
     """
     Evaluates the discontinuous Lagrange shape functions, which represents the 
     interpolation functions to approximate the physical quantities, 
@@ -152,7 +152,7 @@ def get_Ndisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
     element type. The evaluation is done in isoparametric space on the domain 
     [-1,1] x [-1,1] for quadrangular and on [0,1] x [0,1] for triangular elements.     
     
-    [in]    elementType        Element type of continuous geometry
+    [in]    elementShape       Element shape of continuous geometry
     [in]    polynomialOrder    Order or Lagrange polynomials for physics approximation
     [in]    numPhysNodes       Number of discontinuous nodes, i.e. collocation points per element
     [in]    alpha              Value specifiying the distance between the discontinuous nodes and the edge of the continuous element
@@ -172,23 +172,23 @@ def get_Ndisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
 
     if polynomialOrder == 0: # 1-node triangle or quadrangle
         Ndisc = np.array([[1*lengthEqualizer]]) 
-    elif elementType == "triangular" and polynomialOrder == 1: # 3-node triangle
+    elif elementShape == "triangular" and polynomialOrder == 1: # 3-node triangle
         Ndisc = np.array([[(1-etaX-etaY-alpha)/alphaFac2],
                           [(etaX-alpha)/alphaFac2],
                           [(etaY-alpha)/alphaFac2]]) 
-    elif elementType == "quadrilateral" and polynomialOrder == 1: # 4-node quadrangle
+    elif elementShape == "quadrilateral" and polynomialOrder == 1: # 4-node quadrangle
         Ndisc = np.array([[(1/2-etaX/(2*alphaFac1))*(1/2-etaY/(2*alphaFac1))],
                           [(1/2+etaX/(2*alphaFac1))*(1/2-etaY/(2*alphaFac1))],
                           [(1/2+etaX/(2*alphaFac1))*(1/2+etaY/(2*alphaFac1))],
                           [(1/2-etaX/(2*alphaFac1))*(1/2+etaY/(2*alphaFac1))]]) 
-    elif elementType == "triangular" and polynomialOrder == 2: # 6-node second order triangle
+    elif elementShape == "triangular" and polynomialOrder == 2: # 6-node second order triangle
         Ndisc = np.array([[(1-etaX-etaY-alpha)/alphaFac2*(2*(1-etaX-etaY-alpha)/alphaFac2-1)],
                           [(etaX-alpha)/alphaFac2*(2*(etaX-alpha)/alphaFac2-1)],
                           [(etaY-alpha)/alphaFac2*(2*(etaY-alpha)/alphaFac2-1)],
                           [4*(etaX-alpha)/alphaFac2*(1-etaX-etaY-alpha)/alphaFac2],
                           [4*(etaX-alpha)/alphaFac2*(etaY-alpha)/alphaFac2],
                           [4*(etaY-alpha)/alphaFac2*(1-etaX-etaY-alpha)/alphaFac2]]) 
-    elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 9: # 9-node second order quadrangle
+    elif elementShape == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 9: # 9-node second order quadrangle
         Ndisc = np.array([[(etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1))],
                           [(etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1))],
                           [(etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1))],
@@ -244,7 +244,7 @@ def getAllShapeIntFunctions(conf,elementType,GP_dict):
 
 ######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
 
-def get_dNdisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
+def get_dNdisc(elementShape,polynomialOrder,numPhysNodes,alpha,eta):
     """
     Evaluates the first derivarives of the discontinuous Lagrange shape functions, 
     which represents the jacobian matrix for the isoparametric mapping,
@@ -252,7 +252,7 @@ def get_dNdisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
     The evaluation is done in isoparametric space on the domain [-1,1] x [-1,1] 
     for quadrangular and on [0,1] x [0,1] for triangular elements.
 
-    [in]    elementType        Element type of continuous geometry
+    [in]    elementShape       Element shape of continuous geometry
     [in]    polynomialOrder    Order of Lagrange polynomials for physics approximation
     [in]    numPhysNodes       Number of discontinuous nodes, i.e. collocation points per element
     [in]    alpha              Value specifiying the distance between the discontinuous nodes and the edge of the continuous element
@@ -272,23 +272,23 @@ def get_dNdisc(elementType,polynomialOrder,numPhysNodes,alpha,eta):
     
     if polynomialOrder == 0: # 1-node triangle or quadrangle
         dNdisc = np.array([[0*lengthEqualizer,                                  0*lengthEqualizer,                                           0*lengthEqualizer]]) 
-    elif elementType == "triangular" and polynomialOrder == 1: # 3-node triangle
+    elif elementShape == "triangular" and polynomialOrder == 1: # 3-node triangle
         dNdisc = np.array([[-lengthEqualizer/alphaFac2,                         -lengthEqualizer/alphaFac2,                                  0*lengthEqualizer],
                            [lengthEqualizer/alphaFac2,                          0*lengthEqualizer,                                           0*lengthEqualizer],
                            [0*lengthEqualizer,                                  lengthEqualizer/alphaFac2,                                   0*lengthEqualizer]])
-    elif elementType == "quadrilateral" and polynomialOrder == 1: # 4-node quadrangle
+    elif elementShape == "quadrilateral" and polynomialOrder == 1: # 4-node quadrangle
         dNdisc = np.array([[-1/(2*alphaFac1)*(1/2-etaY/(2*alphaFac1)),          -1/(2*alphaFac1)*(1/2-etaX/(2*alphaFac1)),                   0*lengthEqualizer],
                            [1/(2*alphaFac1)*(1/2-etaY/(2*alphaFac1)),            -1/(2*alphaFac1)*(1/2+etaX/(2*alphaFac1)),                  0*lengthEqualizer],
                            [1/(2*alphaFac1)*(1/2+etaY/(2*alphaFac1)),            1/(2*alphaFac1)*(1/2+etaX/(2*alphaFac1)),                   0*lengthEqualizer],
                            [-1/(2*alphaFac1)*(1/2+etaY/(2*alphaFac1)),           1/(2*alphaFac1)*(1/2-etaX/(2*alphaFac1)),                   0*lengthEqualizer]])
-    elif elementType == "triangular" and polynomialOrder == 2: # 6-node second order triangle
+    elif elementShape == "triangular" and polynomialOrder == 2: # 6-node second order triangle
         dNdisc = np.array([[-4*(1-etaX-etaY-alpha)/alphaFac2**2+1/alphaFac2,    -4*(1-etaX-etaY-alpha)/alphaFac2**2+1/alphaFac2,             0*lengthEqualizer],
                            [(4/alphaFac2**2)*(etaX-alpha)-1/alphaFac2,           0*lengthEqualizer,                                          0*lengthEqualizer],
                            [0*lengthEqualizer,                                   (4/alphaFac2**2)*(etaY-alpha)-1/alphaFac2*lengthEqualizer,  0*lengthEqualizer],
                            [4/alphaFac2**2*(1-2*etaX-etaY),                      (-4/alphaFac2**2)*(etaX-alpha),                             0*lengthEqualizer],
                            [(4/alphaFac2**2)*(etaY-alpha),                       (4/alphaFac2**2)*(etaX-alpha),                              0*lengthEqualizer],
                            [(-4/alphaFac2**2)*(etaY-alpha),                      (4/alphaFac2**2)*(1-etaX-2*etaY),                           0*lengthEqualizer]])
-    elif elementType == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 9: # 9-node second order quadrangle
+    elif elementShape == "quadrilateral" and polynomialOrder == 2 and numPhysNodes == 9: # 9-node second order quadrangle
         dNdisc = np.array([[(etaX/alphaFac1**2-1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1)),      (etaX**2/(2*alphaFac1**2)-etaX/(2*alphaFac1))*(etaY/alphaFac1**2-1/(2*alphaFac1)),      0*lengthEqualizer],
                            [(etaX/alphaFac1**2+1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)-etaY/(2*alphaFac1)),      (etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(etaY/alphaFac1**2-1/(2*alphaFac1)),      0*lengthEqualizer],
                            [(etaX/alphaFac1**2+1/(2*alphaFac1))*(etaY**2/(2*alphaFac1**2)+etaY/(2*alphaFac1)),      (etaX**2/(2*alphaFac1**2)+etaX/(2*alphaFac1))*(etaY/alphaFac1**2+1/(2*alphaFac1)),      0*lengthEqualizer],
