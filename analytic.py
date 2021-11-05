@@ -113,5 +113,3 @@ def pulsatingSphereRadiation(conf,theta,radii,numAnPts,nMax):
 
 
 
-
-

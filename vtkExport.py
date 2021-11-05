@@ -63,44 +63,6 @@ def vtkExport_CellBoundaryValues(contMesh,nodalPressure,name):
                     'abs_pessure': [np.absolute(nodalPressure)]}
         )
 
-def vtkExport_discNodesLocalCoord(discMesh,conf):
-    """
-    Exports .vtk file showing the nodal vectors at the discontinuous nodes. The numerical "point" solution is the 
-    result of the fieldpoint analysis inside continous nodes. 
-    Note: The continous nodes can either come from an additional fieldpoint mesh or the 
-    original geometry mesh.
-    
-    [in]   discMesh          Dictionary containing the discontinous physical mesh properties
-    [in]   conf              Dictionary including all model configuration parameters
-    """
-    
-    nx = discMesh['nodalnvec'][:,0]
-    ny = discMesh['nodalnvec'][:,1]
-    nz = discMesh['nodalnvec'][:,2]
-    
-    t1x = discMesh['nodaltvec1'][:,0]
-    t1y = discMesh['nodaltvec1'][:,1]
-    t1z = discMesh['nodaltvec1'][:,2]
-    
-    t2x = discMesh['nodaltvec2'][:,0]
-    t2y = discMesh['nodaltvec2'][:,1]
-    t2z = discMesh['nodaltvec2'][:,2]
-    
-    equivDiscElementType = getElementType(conf['elementShape'],conf['numPhysNodes'])
-    
-    points = discMesh['nodes']
-    cells = [(equivDiscElementType, discMesh['elements'])]
-    meshio.write_points_cells(
-        "./out/discNodesLocalCoord.vtk",
-        points,
-        cells,
-        # Optionally provide extra data on points, cells, etc.
-        point_data={"n":np.vstack((nx,ny,nz)).T,
-                    "t1":np.vstack((t1x,t1y,t1z)).T,
-                    "t2":np.vstack((t2x,t2y,t2z)).T,
-                    }
-        )
-
 def vtkExport_contGeometry(contMesh):
     """
     Exports "contGeometry.vtk" to the current directory showing the continuous 
@@ -156,4 +118,49 @@ def vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx):
     z = discMesh['nodes'][:,2]
     pointsToVTK("./out/velocityBC", x[veloIdx], y[veloIdx], z[veloIdx], data = {"velocity_BC" : vs[veloIdx,0]})
     pointsToVTK("./out/admittanceBC", x[admIdx], y[admIdx], z[admIdx], data = {"admittance_BC" : Y.diagonal()[admIdx]})
+    
+######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
             
+def vtkExport_discNodesLocalCoord(discMesh,conf):
+    """
+    Exports .vtk file showing the nodal coordinate at the discontinuous nodes. 
+    The numerical "point" solution is the result of the fieldpoint analysis inside continous nodes. 
+    Note: The continous nodes can either come from an additional fieldpoint mesh or the 
+    original geometry mesh.
+    
+    [in]   discMesh          Dictionary containing the discontinous physical mesh properties
+    [in]   conf              Dictionary including all model configuration parameters
+    """
+    
+    nx = discMesh['nodalnvec'][:,0]
+    ny = discMesh['nodalnvec'][:,1]
+    nz = discMesh['nodalnvec'][:,2]
+    
+    try: 
+    
+        t1x = discMesh['nodaltvec1'][:,0]
+        t1y = discMesh['nodaltvec1'][:,1]
+        t1z = discMesh['nodaltvec1'][:,2]
+        
+        t2x = discMesh['nodaltvec2'][:,0]
+        t2y = discMesh['nodaltvec2'][:,1]
+        t2z = discMesh['nodaltvec2'][:,2]
+        
+        point_data={"n":np.vstack((nx,ny,nz)).T,
+                    "t1":np.vstack((t1x,t1y,t1z)).T,
+                    "t2":np.vstack((t2x,t2y,t2z)).T,
+                    }    
+    except KeyError:
+         point_data={"n":np.vstack((nx,ny,nz)).T}
+    
+    equivDiscElementType = getElementType(conf['elementShape'],conf['numPhysNodes'])
+    
+    points = discMesh['nodes']
+    cells = [(equivDiscElementType, discMesh['elements'])]
+    meshio.write_points_cells(
+        "./out/discNodesLocalCoord.vtk",
+        points,
+        cells,
+        # Optionally provide extra data on points, cells, etc.
+        point_data
+        )

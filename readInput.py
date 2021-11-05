@@ -9,7 +9,7 @@ Created on Wed Apr  8 16:50:35 2020
 import numpy as np
 import os
 import meshio
-from localCoordinates import evalContLocCoord, evalDiscLocCoord, calcJacobian, calcNvecJdet, calcTvec
+from localCoordinates import evalContLocCoord, evalDiscLocCoord, calcJacobian, calcNvecJdet
 from shapeIntFunc import get_N, get_dN
 
 def readMesh(file,intExt):
@@ -52,9 +52,9 @@ def readMesh(file,intExt):
     
     # initalize normal vec and centerpoint matrices
     elcenterpoint = np.zeros((numElements,3),dtype=float)
-    elnodalnormals = np.zeros((numNodPerEl, 3, numElements),dtype=float) # elementwise nodal normals
-    #elnodaltangentials1 = np.zeros((numNodPerEl, 3, numElements),dtype=float) # elementwise nodal normals
-    #elnodaltangentials2 = np.zeros((numNodPerEl, 3, numElements),dtype=float) # elementwise nodal normals
+    elnodalnormals = np.zeros((numNodPerEl,3, numElements),dtype=float) # elementwise nodal normals
+    #elnodaltangentials1 = np.zeros((numNodPerEl,3,numElements),dtype=float) # elementwise nodal normals
+    #elnodaltangentials2 = np.zeros((numNodPerEl,3,numElements),dtype=float) # elementwise nodal normals
   
     # parameter space coordinates
     etaCont = evalContLocCoord(elTypes[0])
@@ -110,7 +110,7 @@ def discMeshConversion(contMesh,conf):
     
     [in]   contMesh     Dictionary containing the continuous geometrical mesh properties
     [in]   conf         Dictionary including all model configuration parameters
-    [out]  discMesh     Dictionary containing the disccontinuous physical mesh properties 
+    [out]  discMesh     Dictionary containing the discontinuous physical mesh properties 
     """
 
     # initialize
@@ -119,9 +119,9 @@ def discMeshConversion(contMesh,conf):
     numElements = contMesh['numElements'] # number elements (doesn't change for disc mesh)
     numNodes = numNodPerEl*numElements # number discontinuous nodes
     
-    nodes = np.zeros((numNodes, 3),dtype=float) 
-    nodeTags = np.zeros(numNodes, dtype=int)
-    elements = np.zeros((numElements, numNodPerEl),dtype=float)
+    nodes = np.zeros((numNodes,3),dtype=float) 
+    nodeTags = np.zeros(numNodes,dtype=int)
+    elements = np.zeros((numElements,numNodPerEl),dtype=float)
     nodalnvec = np.zeros((numNodes,3),dtype=float)
     nodaltvec1 = np.zeros((numNodes,3),dtype=float)
     nodaltvec2 = np.zeros((numNodes,3),dtype=float)
@@ -129,9 +129,9 @@ def discMeshConversion(contMesh,conf):
     shapeFunc = get_N(contMesh['elementType'], etaDisc) # linear lagrangian polynomial 
     shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)
 
-    for el in range(contMesh['numElements']): # element loop
+    for el in range(numElements): # element loop
 
-        # extract nodal information on physical continuous mesh
+        # extract nodal information of geometrical continuous mesh
         elindices = contMesh['elements'][el,:] # cont node ids of the current element
         elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
         
@@ -146,10 +146,11 @@ def discMeshConversion(contMesh,conf):
         tVec1Disc_unit,tVec2Disc_unit = calcTvec(J,nVecDisc_unit)
 
         # fill matrices
-        nodes[numNodPerEl*el:numNodPerEl*(el+1),:] = discCoord[:,0,:]
-        nodalnvec[numNodPerEl*el:numNodPerEl*(el+1),:] = nVecDisc_unit
-        nodaltvec1[numNodPerEl*el:numNodPerEl*(el+1),:] = tVec1Disc_unit
-        nodaltvec2[numNodPerEl*el:numNodPerEl*(el+1),:] = tVec2Disc_unit
+        idx = range(numNodPerEl*el,numNodPerEl*(el+1))
+        nodes[idx,:] = discCoord[:,0,:]
+        nodalnvec[idx,:] = nVecDisc_unit
+        nodaltvec1[idx,:] = tVec1Disc_unit
+        nodaltvec2[idx,:] = tVec2Disc_unit
                                                                    
     discMesh = {'nodes':nodes,
         'nodeTags':nodeTags,
@@ -164,3 +165,51 @@ def discMeshConversion(contMesh,conf):
        }
                                                                     
     return discMesh
+
+######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
+
+from localCoordinates import calcTvec
+
+def addTangentialsToDiscMesh(conf,contMesh,discMesh):
+    """
+    Calculates the normalized tangential vectors t1 and t2 in the 
+    discontinuous node positions and adds them to the discMesh dictionary.
+    
+    [in]   contMesh     Dictionary containing the continuous geometrical mesh properties
+    [in]   conf         Dictionary including all model configuration parameters
+    [in]   discMesh     Dictionary containing the discontinuous physical mesh properties (incl. the unit normal vectors)
+    """
+
+    # initialize
+    etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha']) # isoparametric space coord
+    numNodPerEl = conf['numPhysNodes']
+    
+    nodaltvec1 = np.zeros_like(discMesh['nodalnvec'])
+    nodaltvec2 = np.zeros_like(discMesh['nodalnvec'])    
+
+    # caculate shape function derivate for Jacobian
+    shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)
+
+    for el in range(discMesh['numElements']): # element loop
+
+        # extract nodal information of geometrical continuous mesh
+        elindices = contMesh['elements'][el,:] # cont node ids of the current element
+        elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+
+        # calculate tangentials out of the Jacobian and the unit normal vector
+        idx = range(numNodPerEl*el,numNodPerEl*(el+1))
+        nVecDisc_unit = discMesh['nodalnvec'][idx,:]
+        J = calcJacobian(shapeFuncDeriv,elCoord)
+        tVec1Disc_unit,tVec2Disc_unit = calcTvec(J,nVecDisc_unit)
+
+        # fill matrices
+        nodaltvec1[idx,:] = tVec1Disc_unit
+        nodaltvec2[idx,:] = tVec2Disc_unit
+                                                                   
+    discMesh = {
+        'nodaltvec1':nodaltvec1, 
+        'nodaltvec2':nodaltvec2         
+       }
+                                                                    
+    return discMesh
+

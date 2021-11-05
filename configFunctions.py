@@ -172,90 +172,109 @@ def getDiscAlpha(polynomialOrder,elementShape):
     
     return alpha
 
-def materialProps(conf,considerLosses):
+def materialProps(conf):
     """
     Defines and stores material properties for an ambient temperature of T=20°C.
     Values taken from https://www.me.psu.edu/cimbala/me433/Links/Table_A_9_CC_Properties_of_Air.pdf.
-    Formulas for lossy parameters taken from Cutanda2013, DOI: 10.1121/1.4823840
-    Note:   The definition of the second coefficient of viscosity/bulk viscosity is ambiguous.
-            Here, the definition follows https://arxiv.org/pdf/1707.05876.pdf (page 2)
+    Note:   Valid only for dry air (Humidity could be taken into account).
     
     [in]   conf             Dictionary containing all testcase specific frequency independend configuration parameters
-    [in]   considerLosses   Boolean parameter in order to consider or not consider viscothermal losses
-    [out]  conf             Updated dictionary containing the material properties
+    [out]  conf             Updated dictionary containing the isentropic material properties
     """
     
     conf['c'] = 343. # [m/s] speed of sound in air
     conf['rho'] = 1.204 # [kg/m^3] density of air
-    conf['YBC'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance
-    
-    # computation of viscothermal  parameters
-    if considerLosses:    
-        
-        lambda_tc = 2.514e-2 # [W/m/K] thermal conductivity of air
-        Cp = 1007. # [J/kg/K] specific heat 
-        conf['mu'] = 1.825e-5 # [kg/m/s] dynamic viscosity of (or coefficient of viscosity)
-        eta = 0.6*conf['mu'] # [kg/m/s] bulk viscosity
-        conf['gamma'] = 1.40 # [] specific heat ratio of air
-        Mmol = 0.0289644 # [kg/mol] molar mass of air
-        R = 8.3144626 # [J/K/mol] gas constant
-        Rm = R/Mmol # [J/K/kg] mass-specific gas constant
-        conf['beta'] = conf['rho']*Rm # [Pa/K] increase in pressure per unit increase in temperature at constant density for an ideal gas
-        
-        # characteristic lengths
-        conf['l_v'] = (eta + 4/3*conf['mu'])/(conf['rho']*conf['c']) # [m] viscous length 
-        conf['l_h'] = lambda_tc/(conf['rho']*conf['c']*Cp) # [m] thermal length
-        
-        # boundary layer thicknesses (without frequency)
-        conf['delta_v'] = np.sqrt(2*conf['mu']/conf['rho']) # [m] viscous boundary layer
-        conf['delta_h'] = np.sqrt(2*lambda_tc/(conf['rho']*Cp)) # [m] thermal boundary layer        
+    conf['YBC'] = 1./(conf['rho']*conf['c']) # [m^3/Pas] acoustic admittance      
     
     return conf 
 
-def freqDependConfig(conf,curFreq,considerLosses):
+def freqDependConfig(conf,curFreq):
     """
     Defines and stores all frequency dependend model configuration properties.
     Function call updates parameters in each frequency loop.
-    Formulas for lossy parameters taken from Cutanda2013, DOI: 10.1121/1.4823840
-    Note:   Valid only for dry air (Humidity could be taken into account).
-            The formulas for the lossy wavenumbers, tau_a, tau_h, phi_a and phi_h
-            depend on the chosen harmonic time dependence. 
-            Here e^(-i*omega*t) is assumed.
     
     [in]   conf             Dictionary containing all testcase specific frequency independend configuration parameters
     [in]   curFreq          Current calculation frequency.
-    [in]   considerLosses   Boolean parameter in order to consider or not consider viscothermal losses
     [out]  conf             Updated dictionary containing all testcase specific frequency dependend and independend configuration parameters
     """
     
     conf['frq'] = conf['freqList'][curFreq] # [1/s] current frequency
-    conf['omega'] = 2*np.pi*conf['frq'] # [1/s] circular frequency
-
-    k = conf['omega']/conf['c'] # [1/m] wave number
+    conf['omega'] = 2*np.pi*conf['frq'] # [1/s] circular frequency      
+    conf['k'] = conf['omega']/conf['c'] # [1/m] wave number
+    conf['sk'] = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
     
-    # computation of viscothermal/isentropic parameters
-    if considerLosses:
-        
-        # lossy wavenumbers
-        conf['k_a'] = (k**2/(1.-1j*k*(conf['l_v']+(conf['gamma']-1.)*conf['l_h'])-k**2*conf['l_h']*(conf['gamma']-1)*(conf['l_h']-conf['l_v'])))**(1/2) # [1/m] acoustic wavenumber
-        conf['k_h'] = (+1j*k/(conf['l_h']*(1.+1j*k*(conf['gamma']-1.)*(conf['l_h']-conf['l_v']))))**(1/2) # [1/m] thermal wavenumber
-        conf['k_v'] = (+1j*conf['rho']*conf['omega']/conf['mu'])**(1/2) # [1/m] viscous wavenumber
-        
-        # tau_a and tau_h
-        conf['tau_a'] = (conf['gamma']-1.)/(conf['beta']*conf['gamma'])*1./(1.+1j*1./k*conf['l_h']*conf['k_a']**2)
-        conf['tau_h'] = (conf['gamma']-1.)/(conf['beta']*conf['gamma'])*1./(1.+1j*1./k*conf['l_h']*conf['k_h']**2)
-        
-        # phi_a and phi_h
-        conf['phi_a'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./k*conf['l_v']*conf['k_a']**2)
-        conf['phi_h'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./k*conf['l_v']*conf['k_h']**2)
-        
-        # boundary layer thicknesses
-        conf['delta_v'] *= np.sqrt(1/conf['omega']) # [m] viscous boundary layer
-        conf['delta_h'] *= np.sqrt(1/conf['omega']) # [m] thermal boundary layer
+    return conf
 
-    else:
-        
-        conf['k'] = k # [1/m] wave number
-        conf['sk'] = 1j*conf['rho']*conf['c']*conf['k'] # multiplication factor
+######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
+
+def lossyMaterialProps(conf):
+    """
+    Defines and stores the additional material properties required for viscothermal
+    acoustics, for an ambient temperature of T=20°C.
+    Values taken from https://www.me.psu.edu/cimbala/me433/Links/Table_A_9_CC_Properties_of_Air.pdf.
+    Formulas for lossy parameters taken from Cutanda2013, DOI: 10.1121/1.4823840
+    Note:   Valid only for dry air (Humidity could be taken into account).   
+            The definition of the second coefficient of viscosity/bulk viscosity is ambiguous.
+            Here, the definition follows https://arxiv.org/pdf/1707.05876.pdf (page 2)
+    
+    [in]   conf             Dictionary containing all testcase specific, isentropic, frequency independend configuration parameters
+    [out]  conf             Updated dictionary containing the viscothermal material properties
+    """
+
+    # computation of viscothermal  parameters          
+    lambda_tc = 2.514e-2 # [W/m/K] thermal conductivity of air
+    Cp = 1007. # [J/kg/K] specific heat 
+    conf['mu'] = 1.825e-5 # [kg/m/s] dynamic viscosity of (or coefficient of viscosity)
+    eta = 0.6*conf['mu'] # [kg/m/s] bulk viscosity
+    conf['gamma'] = 1.40 # [] specific heat ratio of air
+    Mmol = 0.0289644 # [kg/mol] molar mass of air
+    R = 8.3144626 # [J/K/mol] gas constant
+    Rm = R/Mmol # [J/K/kg] mass-specific gas constant
+    conf['beta'] = conf['rho']*Rm # [Pa/K] increase in pressure per unit increase in temperature at constant density for an ideal gas
+    
+    # characteristic lengths
+    conf['l_v'] = (eta + 4/3*conf['mu'])/(conf['rho']*conf['c']) # [m] viscous length 
+    conf['l_h'] = lambda_tc/(conf['rho']*conf['c']*Cp) # [m] thermal length
+    
+    # boundary layer thicknesses (without frequency)
+    conf['delta_v'] = np.sqrt(2*conf['mu']/conf['rho']) # [m] viscous boundary layer
+    conf['delta_h'] = np.sqrt(2*lambda_tc/(conf['rho']*Cp)) # [m] thermal boundary layer       
+    
+    return conf 
+
+def lossyFreqDependConfig(conf,curFreq):
+    """
+    Defines and stores all frequency dependend model configuration properties
+    required for viscothermal acoustics.
+    Function call updates parameters in each frequency loop.
+    Formulas for lossy parameters taken from Cutanda2013, DOI: 10.1121/1.4823840
+    Note:   The formulas for the lossy wavenumbers, tau_a, tau_h, phi_a and phi_h
+            depend on the chosen harmonic time dependence. 
+            Here e^(-i*omega*t) is assumed.
+    
+    [in]   conf             Dictionary containing all testcase specific, isentropic, frequency dependend and independend configuration parameters
+    [in]   curFreq          Current calculation frequency
+    [out]  conf             Updated dictionary containing all testcase specific, viscothermal, frequency dependend configuration parameters
+    """
+
+    # lossy wavenumbers
+    conf['k_a'] = (conf['k']**2/(1.-1j*conf['k']*(conf['l_v']+(conf['gamma']-1.)*conf['l_h'])-conf['k']**2*conf['l_h']*(conf['gamma']-1)*(conf['l_h']-conf['l_v'])))**(1/2) # [1/m] acoustic wavenumber
+    conf['k_h'] = (+1j*conf['k']/(conf['l_h']*(1.+1j*conf['k']*(conf['gamma']-1.)*(conf['l_h']-conf['l_v']))))**(1/2) # [1/m] thermal wavenumber
+    conf['k_v'] = (+1j*conf['rho']*conf['omega']/conf['mu'])**(1/2) # [1/m] viscous wavenumber
+    
+    # tau_a and tau_h
+    conf['tau_a'] = (conf['gamma']-1.)/(conf['beta']*conf['gamma'])*1./(1.+1j*1./conf['k']*conf['l_h']*conf['k_a']**2)
+    conf['tau_h'] = (conf['gamma']-1.)/(conf['beta']*conf['gamma'])*1./(1.+1j*1./conf['k']*conf['l_h']*conf['k_h']**2)
+    
+    # phi_a and phi_h
+    conf['phi_a'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_a']**2)
+    conf['phi_h'] = -1j/(conf['rho']*conf['omega'])*1./(1.+1j*1./conf['k']*conf['l_v']*conf['k_h']**2)
+    
+    # boundary layer thicknesses
+    conf['delta_v'] *= np.sqrt(1/conf['omega']) # [m] viscous boundary layer
+    conf['delta_h'] *= np.sqrt(1/conf['omega']) # [m] thermal boundary layer
+
+    # delete quantities, which are not required for lossy calculation 
+    del conf['k'], conf['sk'] 
     
     return conf
