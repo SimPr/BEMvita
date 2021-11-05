@@ -394,7 +394,7 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
 
 from shapeIntFunc import get_dNdisc
 from localCoordinates import calc_dNdiscGlobal, calc_dNdiscTang
-from scipy.sparse import coo_matrix, dok_matrix
+from scipy.sparse import dok_matrix
 
 def DT_matrices(conf,contMesh,discMesh):
     """

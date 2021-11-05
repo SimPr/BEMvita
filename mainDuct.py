@@ -37,15 +37,11 @@ def BEM3D():
     plotMesh = True
     plotResults = True
   
-    # package / function imports
+    # main routine package / function imports
     from configFunctions import freqDependConfig, materialProps, configDuct
     from auxiliaryFunctions import shiftIntoSameOrigin, createCartesianFieldPointGrid, createCartesianFieldPointLine, getTaggedBoundaryIndices, getCartesianBoundaryIndices, getUnique1DIndices
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
-    if evaluateAnalytic: from analytic import planeWave1Dduct
-    if plotMesh or plotResults: from plotting import singleValueFreqPlot, errorFreqPlot, contMeshPlot, discMeshPlot, linePlotDuct, contourPlotDuct, gridPlotFPDuct, contour2DPlotFPDuct,contour3DPlotFPDuct, coordPlotFP, valuePlotFP, triSurf3DPlotFP
-    if exportResults: from vtkExport import vtkExport_discNodesLocalCoord, vtkExport_ContNodesBoundaryValues, vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
-    if evaluateError: from errorMeasures import discreteErrorNorm
     
     import numpy as np
     from scipy.io import savemat
@@ -158,7 +154,9 @@ def BEM3D():
 
 ##### PROCESSING: ANALYTIC VALIDATION #########################################
     
-    if evaluateAnalytic:  
+    if evaluateAnalytic:
+        
+        from analytic import planeWave1Dduct
     
         # initialize solution array
         p_analytic_array = np.zeros ((numAnPts,len(conf['freqList'])),dtype=complex)
@@ -185,6 +183,9 @@ def BEM3D():
    
     if evaluateError:
         
+        from errorMeasures import discreteErrorNorm
+        from plotting import errorFreqPlot
+        
         #eps, epsRel = discreteErrorNorm(p_analytic_array,p_fp_array,conf['errorNorm'])
         eps, epsRel = discreteErrorNorm(p_analytic_array,p_array[evalIdx,:],conf['errorNorm'])
         
@@ -195,11 +196,15 @@ def BEM3D():
 ##### POSTPROCESSING: PLOTTING ################################################
     
     if plotMesh:
+        
+        from plotting import contMeshPlot, discMeshPlot
     
         contMeshPlot(contMesh,conf['elementShape'],True,True,True,70,0.07) # inputs: ...,nodeNumOn,centerPteNumOn,NormOn
         discMeshPlot(contMesh,discMesh,conf['elementShape'],False,True,True,False,70,0.07) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
    
     if plotResults:
+        
+        from plotting import singleValueFreqPlot, linePlotDuct, contourPlotDuct, gridPlotFPDuct, contour2DPlotFPDuct,contour3DPlotFPDuct, coordPlotFP, valuePlotFP, triSurf3DPlotFP
     
         # swap sign of real part to equal COMSOL solution (not sure if this is valid)
         #p_array = -np.conjugate(p_array)
@@ -228,6 +233,9 @@ def BEM3D():
         savemat (exportName+".mat",wd_dict)
     
     if exportResults:
+        
+        from vtkExport import vtkExport_discNodesLocalCoord, vtkExport_ContNodesBoundaryValues, vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
+ 
         #vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in continuous nodes of testcase geometry
         vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,exportName) # export fieldpoint results in continuous nodes of fieldpoint geometry
         #vtkExport_CellBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in center nodes of testcase geometry
