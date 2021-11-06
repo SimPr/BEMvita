@@ -283,3 +283,23 @@ def shiftIntoSameOrigin(fpMesh,contMesh):
     fpMesh['nodes'] += diff
     
     return fpMesh
+
+######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
+
+def calcSparsity(M,isSparse):
+    """
+    Calculate the sparsity (percentage of non-zero values) of a given matrix.
+    
+    [in]   M            Scipy sparse or numpy dense matrix
+    [in]   isSparse     Boolean value to determine whether the input matrix is sparse or not
+    """    
+    
+    if isSparse: 
+        
+        sparsity = 1.0 - (M.count_nonzero() / float(M.toarray().size))
+    else:        
+        sparsity = 1.0 - (np.count_nonzero(M) / float(M.size))
+
+    print("Sparsity: ",sparsity*100," %")
+        
+        

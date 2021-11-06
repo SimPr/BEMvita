@@ -15,12 +15,12 @@ from localCoordinates import evalContLocCoord, evalDiscLocCoord, mappingQuadToTr
 ######## (ADAPTIVE) (MAPPED) GAUSS POINTS AND WEIGHTS #########################
 
 #@njit doesn't work (calls function)
-def getAllGaussianPoints():
+def getAllGaussPoints():
     """
-    Calculates 2D local coordinates of Gaussian points on quadrilateral element
+    Calculate 2D local coordinates of Gauss points on quadrilateral element
     and 2D integration weights for all possible Gauss integration orders which might 
     occur during the regular integration. Stores results in new dictionary with 1D 
-    number of Gaussian points as key.
+    number of Gauss points as key.
 
     [out]  GP_dict    Dictionary containing all local 2D coordinates and 2D integration weights
     """
@@ -29,7 +29,7 @@ def getAllGaussianPoints():
     
     for numGP_1D in [4,6,8,10,12,24,36]:
         
-        #GP1D,w1D = np.polynomial.legendre.legGauss(numGP_1D) # get 1D local Gauss point coordinates and weights on standard interval -1,1
+        #GP1D,w1D = np.polynomial.legendre.leggauss(numGP_1D) # get 1D local Gauss point coordinates and weights on standard interval -1,1
         GP1D,w1D = roots_legendre(numGP_1D) # scipy.special faster then np.poly...
         etaGP = np.array(np.meshgrid(GP1D,GP1D)).T.reshape(-1,2) # matrix of local 2D Gauss point coordinates as all combination of 1D coords
         w2D = np.array(np.meshgrid(w1D,w1D)).T.reshape(-1,2) # matrix of all weight combinations
@@ -42,7 +42,7 @@ def getAllGaussianPoints():
 #@njit doesn't work (changing input/output size)
 def evalDecisionCriterion(coordElemNodes,coordCollocPoint):
     """
-    Evaluates the dimensionless minimum distance D as a decission criterion for
+    Evaluate the dimensionless minimum distance D as a decission criterion for
     setting the order of regular Gauss integration. To do so, the distance R between the 
     current collocation point and the nodes of the current element as well as 
     the element side lengths h1 and h2 as distances between two 
@@ -69,13 +69,13 @@ def evalDecisionCriterion(coordElemNodes,coordCollocPoint):
 @njit 
 def numberOfGaussPoints(D):
     """
-    Evaluates the regular Gauss integration order depending on the dimensionless minimum distance 
+    Evaluate the regular Gauss integration order depending on the dimensionless minimum distance 
     D between the current collocation point and nearest node on the current element.
     Taken from Marburg2017, DOI: 10.1007/978-3-319-59038-7_3
     Note: Handling for D <.05 needs to be done!
       
     [in]   D               Dimensionless minimum distance between collocation point and nearest node on element
-    [out]  numGP_1D        1D number of Gaussian points (integration order)
+    [out]  numGP_1D        1D number of Gauss points (integration order)
     """
     #assert D >.05, 'Warning: Relative distance is too small. Please use a finer mesh.'
     
@@ -96,10 +96,549 @@ def numberOfGaussPoints(D):
         
     return numGP_1D
 
+def getAdaptiveGaussPoints(elCoord,pCoord,GP_dict):
+    """
+    Adaptively determine the required number of Gauss points for accurate regular integration
+    and calculates their 2D local coordinates and integration weights.
+    Note: Normally a polynomial transformation of the coordinates in case of near singularity, 
+    should be performed here, but, since Telles transformation doesn't work propperly yet, 
+    transformation excluded. Fix required!
+    
+    [in]  elCoord     Real space coordinates of continuous nodes on current element    
+    [in]  pCoord      Real space coordinates of current collocation/fieldpoint
+    [in]  GP_dict     Dictionary containing local coordinates and integration weights for all possible Gauss integration orders
+    [out] weight      2D Gauss integration weights for chosen integration order
+    [out] numGP_1D    Chosen 1D number of Gauss points
+    """
+
+    relDist,idxRmin = evalDecisionCriterion(elCoord,pCoord)
+    numGP_1D = numberOfGaussPoints(relDist) # get number of Gauss points depending on relative distance   
+    weight = GP_dict[numGP_1D]['weight']# get 2D local coordinates, weights and total number of Gauss points for adaptive numGP
+
+    return weight,numGP_1D
+
+############ REGULAR AND SINGULAR NUMERICAL INTEGRATION (GAUSS) ###############
+
+@njit
+def findSingularity(elindices,pte):
+    """
+    Find the element, of which the current collocation point if part of,
+    so that 3D Green Function becomes singular, and find its node ID.
+    
+    [in]   elindices    Discontinuous node indices of the current element
+    [in]   cp           Node index of current collocation point
+    [out]  singElem     The ID of the singular element
+    [out]  DOF          The element's degree of freedom which represents the singularity
+    """
+            
+    singElem,DOF = np.where(elindices == pte)
+            
+    return singElem[0],DOF[0]
+
+def integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv):
+    """
+    Evaluate the integration kernel functions (Green's fundamental solution and 
+    its normal derivative) for the BEM element matrices.
+    Note: The kernel is the same for the regular and singular integration routine.
+    All Gauss points are considered simultaneously by using 3D array calculations
+    and later on summed up.
+    
+    [in]  conf              Dictionary including all model configuration parameters  
+    [in]  pCoord            Real space coordinates of current collocation/fieldpoint
+    [in]  elCoord           Real space coordinates of continuous nodes on current element  
+    [in]  weightGP          2D Gauss integration weights for chosen integration order
+    [in]  shapeFunc         Continuous shape function evaluated at Gauss points
+    [in]  intFunc           Discontinuous interpolation function evaluated at Gauss points
+    [in]  shapeFuncDeriv    Derivative of continuous shape function evaluated at Gauss points
+    [out] g_el              Single layer potential of Gauss points on current element
+    [out] h_el              Double layer potential f Gauss points on current element
+    [out] c_el              Integral free term of Gauss points on current element
+    """
+      
+    GPcoord = np.matmul(shapeFunc,elCoord) # discontinuous nodal coordinates of the mapped element in real space
+      
+    # Jacobian determinant for isoparametric mapping
+    # unit normal vector in Gauss points x
+    J = calcJacobian (shapeFuncDeriv,elCoord)
+    nxVec_unit,Jdet = calcNvecJdet(J,conf['intExt'])
+ 
+    # Green's function (fundamental solution) G and its derivative dG
+    # as well as the first derivative of the Laplace Kernel dG0 
+    # w.r.t. the normal vector nx (do Rego Silva p. 10)
+    rVec = GPcoord[:,0,:]-pCoord # source point - receiver point (collocation or field point)
+    r = np.linalg.norm(rVec,axis=1) # |x-y| 
+    ikr = 1j*conf['k']*r
+    drdnx = np.einsum("ij,ij->i",rVec/r[:,None],nxVec_unit)
+    G = 1./(4.*np.pi*r)*np.exp(ikr)
+    G0 = 1./(4.*np.pi*r)
+    dGdnx = G*(ikr-1.)/r*drdnx
+    dG0dnx = -G0*drdnx/r
+    
+    # element matrices
+    g_el = G[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+    h_el = dGdnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+    
+    # integral free term determined indirectly through quasi static case (Kaltenbacher p. 91)
+    c_el = dG0dnx*Jdet*weightGP
+    
+    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),-np.sum(c_el) # summation over all Gauss points              
+
+def regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict):
+    """
+    Regular numerical integration, using adaptive Gauss legendre quadrature,
+    and final assembly of BEM element matrices. 
+    
+    [in]  contMesh          Dictionary containing the continuous geometrical mesh properties
+    [in]  conf              Dictionary including all model configuration parameters  
+    [in]  pCoord            Real space coordinates of current collocation/fieldpoint
+    [in]  el                Index of current element  
+    [in]  GP_dict           Dictionary containing all local 2D coordinates and 2D integration weights
+    [in]  shapeInt_dict     Dictionary containing all evaluated shape function, interpolation function and shape function derivates 
+    [out] g_el              Element single layer potential
+    [out] h_el              Element double layer potential
+    [out] c_el              Element integral free term
+    """
+    
+    elindices = contMesh['elements'][el,:] # cont node ids of the current element
+    elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+    
+    # get 2D polynomial transformed local coordinates, weights and total number of Gauss points (number depending on colloc source point distance)
+    weightGP,numGP_1D = getAdaptiveGaussPoints(elCoord,pCoord,GP_dict)
+  
+    # get shape functions, interpolation functions and shape functions derivatives depending on adaptive GP number      
+    shapeFunc,intFunc,shapeFuncDeriv = shapeInt_dict[numGP_1D].values()
+    
+    # element matrices and integral free term
+    g_el,h_el,c_el = integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
+    
+    return g_el,h_el,c_el 
+
+def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
+    """
+    Weakly singular numerical integration, using a polar transformation on triangles and 
+    Gauss legendre quadrature, and final assembly of BEM element matrices.
+    Note: The additional Jacobian for polartransforming the Gauss points to 
+    triangles is considered by multiplication with the Gauss integration weights.
+    
+    [in]  contMesh          Dictionary containing the continuous geometrical mesh properties
+    [in]  conf              Dictionary including all model configuration parameters  
+    [in]  cpCoord           Real space coordinates of current collocation point
+    [in]  el                Index of current element  
+    [in]  DOF               The element's degree of free which represents the singularity
+    [in]  singGP_dict       Dictionary containing the local 2D coordinates and 2D integration weights according to chosen singular integration order
+    [out] g_el              Element single layer potential
+    [out] h_el              Element double layer potential
+    [out] c_el              Element integral free term
+    """
+    numNodes = conf['numPhysNodes']
+    
+    etaCP_sing = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'])[DOF,:] # isoparametric space coord of singular collocation point
+    if conf['elementShape'] == 'triangular':
+        etaCP_sing = mappingTriToQuad(etaCP_sing) # overwrite eta by mapping local triangle coords of CP onto quad to ensure funct. of polarTrafoTriangle
+      
+    elindices = contMesh['elements'][el,:] # cont node ids of the current element
+    elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+      
+    etaGP,weightGP,numGP_2D = singGP_dict.values() # get 2D local coordinates, weights and total number of Gauss points for fix singNumGP 
+    
+    # initialize
+    g_el = np.zeros((numNodes),dtype=complex)
+    h_el = np.zeros((numNodes),dtype=complex)
+    c_el = 0.
+    numTri = 4 # number triangles on (quadrilaterial) element
+
+    for tri in range(numTri): # triangle loop
+            
+            etaTri,JdetTri = polarTrafoTriangle(etaCP_sing,etaGP,tri) # polar transformation on triangle elements  
+        
+            # since Gauss points coordinates get polar transformed for each triangle shape/int functions cannot be precaluculated so easily like in regularIntegration()
+            # shape function derivative 
+            if conf['elementShape'] == 'triangular':
+                shapeFuncDeriv = get_dN_mappedTriToQuad(contMesh['elementType'], etaTri) # shape function derivative for jacobian        
+                etaTri = mappingQuadToTri(etaTri) # overwrite eta with local quad Gauss point coordinates mapped onto triangle element
+            else:              
+                shapeFuncDeriv = get_dN(contMesh['elementType'], etaTri)
+            
+            # shape function
+            shapeFunc = get_N(contMesh['elementType'], etaTri)
+            
+            # interpolation function 
+            intFunc = get_Ndisc(conf['elementShape'],conf['polynomialOrder'],numNodes,conf['discAlpha'],etaTri)
+            
+            g_el_Tri,h_el_Tri,c_el_Tri = integrationKernel(conf,cpCoord,elCoord,weightGP*JdetTri,shapeFunc,intFunc,shapeFuncDeriv) 
+
+            # element matrices
+            g_el += g_el_Tri
+            h_el += h_el_Tri
+
+            # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
+            c_el += c_el_Tri
+
+    return g_el,h_el,c_el
+
+def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing):
+    """
+    Assemble the global system matrices of the isentropic collocation BEM. 
+    
+    [in]  conf                  Dictionary including all model configuration parameters 
+    [in]  discMesh              Dictionary containing the discontinuous physical mesh properties
+    [in]  contMesh              Dictionary containing the continuous geometrical mesh properties
+    [in]  numCollocFieldPoints  Total number of collocation points (boundary solution) or fieldpoints (fieldpoint solution)
+    [in]  pointsCoord           Real space coordinates of all collocation/fieldpoints
+    [in]  performSing           Boolean value to determine wether singular integration is needed or not (e.g. for points exclusively in the field)
+    [out] G                     Single layer potential
+    [out] H                     Double layer potential
+    [out] c0                    Integral free term
+    """
+        
+    GP_dict = getAllGaussPoints() # 2D local coordinates, weights and total number of Gauss points
+    shapeInt_dict = getAllShapeIntFunctions(conf,contMesh['elementType'],GP_dict) # shape functions, interpolation functions and shape functions derivatives
+    singNumGP_1D = 36 # 1D integration order for singular integration
+    
+    ## INITIALIZE ##
+    print("Start assembling G, H matrices ...") 
+    G = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential
+    H = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential
+    c0 = np.zeros((1,numCollocFieldPoints),dtype=float) # integral free term (one for every cp)
+    countSing = 0 # counter to check total number of regular/singular integrations
+    countReg = 0
+
+    ## MATRIX ASSEMBLY ##
+    for pte in range(numCollocFieldPoints): # collocation/field point loop
+        
+        pCoord = pointsCoord[pte,:] # collocation/field point coordinates
+        singElem,DOF = findSingularity(discMesh['elements'],pte)
+                    
+        for el in range(discMesh['numElements']): # element loop
+                 
+            # singularity check
+            if performSing and el == singElem:
+                isSingular = True
+            else: 
+                isSingular = False
+        
+            # ... choose then the relevant integration technique (tbd: near singularity treatment)
+            if isSingular:
+                # singular integration via polar coordinate transformation with fix GP number
+                g_el,h_el,c_el = singularIntegration(contMesh,conf,pCoord,el,DOF,GP_dict[singNumGP_1D])
+                countSing += 1
+                
+            else:
+                # regular Gauss integration with adaptive GP number
+                g_el,h_el,c_el = regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict)
+                countReg += 1
+            
+            # fill matrices with element arrays
+            G[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = g_el
+            H[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = h_el
+            c0[0,pte] += c_el # sum up integral free term for every cp over all elements (=1/0/0.5 inside domain/outside domain/on boundary)
+            
+        if conf['intExt'] == -1: 
+            c0[0,pte] += 1 # complementary for exterior problems
+        outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
+        print(outputMsgC0) # output message to check accuracy
+    
+    print("Performed singular integrations:", countSing)   
+    print("Performed regular integrations:", countReg)
+    
+    return G,H,c0
+
+######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
+
+from shapeIntFunc import get_dNdisc
+from localCoordinates import calc_dNdiscGlobal, calc_dNdiscTang
+from scipy.sparse import dok_matrix
+
+def DT_matrices(conf,contMesh,discMesh):
+    """
+    Assemble the global tangential derivative matrices for viscothermal acoustics. 
+    Note: For memory savings the sparse matrices are stored in scipy csr format.
+    
+    [in]    conf               Dictionary including all model configuration parameters
+    [in]    contMesh           Dictionary containing the continuous geometrical mesh properties    
+    [in]    discMesh           Dictionary containing the discontinuous physical mesh properties    
+    [out]   DT1                Global tangential derivative matrix in t1 direction
+    [out]   DT2                Global tangential derivative matrix in t2 direction
+                               Structure: sparse, block diagonal matrices with square 
+                               blocks of size (number of discontinuous polynomials per element)^2    
+    """
+    
+    # initialize
+    numPhysNodes = conf['numPhysNodes']
+    numNodes = discMesh['numNodes']
+    
+    DT1 = dok_matrix((numNodes,numNodes), dtype=float)
+    DT2 = dok_matrix((numNodes,numNodes), dtype=float)
+      
+    # evaluate the Lagrangian polynomials at the discontinuous nodes
+    etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],numPhysNodes,conf['discAlpha']) # isoparametric space coord
+    shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)
+    intFuncDeriv = get_dNdisc(conf['elementShape'],conf['polynomialOrder'],numPhysNodes,conf['discAlpha'],etaDisc)
+
+    for el in range(contMesh['numElements']): # element loop
+    
+        # extract nodal information of geometrical continous mesh
+        elindices = contMesh['elements'][el,:] # cont node ids of the current element
+        elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+        
+        # get the derivatives of the interpolation functions w.r.t. x,y,z for the considered element
+        J = calcJacobian(shapeFuncDeriv,elCoord)
+        intFuncDeriv_glob = calc_dNdiscGlobal(J,shapeFuncDeriv,intFuncDeriv,conf['intExt'])
+        
+        # get the tangential derivatives w.r.t. to t1,t2 for the considered element
+        intFuncDeriv_t1, intFuncDeriv_t2 = calc_dNdiscTang(J,intFuncDeriv_glob,conf['intExt'])
+        
+        # write element block matrices into global arrays
+        idx = slice(numPhysNodes*el,numPhysNodes*(el+1))
+        DT1[idx,idx] = intFuncDeriv_t1
+        DT2[idx,idx] = intFuncDeriv_t2
+    
+    return DT1.tocsr(),DT2.tocsr()
+
+def viscothermalIntegrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv):
+    """
+    Evaluate the integration kernel functions (Green's fundamental solution and 
+    its normal derivative) for the viscothermal BEM element matrices.
+    Note: The kernel is the same for the regular and singular integration routine.
+    All Gauss points are considered simultaneously by using 3D array calculations
+    and later on summed up.
+    
+    [in]  conf              Dictionary including all model configuration parameters  
+    [in]  pCoord            Real space coordinates of current collocation/fieldpoint
+    [in]  elCoord           Real space coordinates of continuous nodes on current element  
+    [in]  weightGP          2D Gauss integration weights for chosen integration order
+    [in]  shapeFunc         Continuous shape function evaluated at Gauss points
+    [in]  intFunc           Discontinuous interpolation function evaluated at Gauss points
+    [in]  shapeFuncDeriv    Derivative of continuous shape function evaluated at Gauss points
+    [out] g_el_a/h/v        Single layer potential of Gauss points on current element
+    [out] h_el_a/h/v        Double layer potential f Gauss points on current element
+    [out] c_el              Integral free term of Gauss points on current element
+    """
+      
+    GPcoord = np.matmul(shapeFunc,elCoord) # discontinuous nodal coordinates of the mapped element in real space
+      
+    # Jacobian determinant for isoparametric mapping
+    # unit normal vector in Gauss points x
+    J = calcJacobian (shapeFuncDeriv,elCoord)
+    nxVec_unit,Jdet = calcNvecJdet(J,conf['intExt'])
+ 
+    # Green's function (fundamental solution) G and its derivative dG
+    # as well as the first derivative of the Laplace Kernel dG0 
+    # w.r.t. the normal vector nx (do Rego Silva p. 10)
+    rVec = GPcoord[:,0,:]-pCoord # source point - receiver point (collocation or field point)
+    r = np.linalg.norm(rVec,axis=1) # |x-y| 
+    drdnx = np.einsum("ij,ij->i",rVec/r[:,None],nxVec_unit)
+    
+    G_a = 1./(4.*np.pi*r)*np.exp(1j*conf['k_a']*r)
+    dGdnx_a = G_a*(1j*conf['k_a']*r-1.)/r*drdnx
+    G_h = 1./(4.*np.pi*r)*np.exp(1j*conf['k_h']*r)
+    dGdnx_h = G_h*(1j*conf['k_h']*r-1.)/r*drdnx  
+    G_v = 1./(4.*np.pi*r)*np.exp(1j*conf['k_v']*r)
+    dGdnx_v = G_v*(1j*conf['k_v']*r-1.)/r*drdnx          
+    
+    G0 = 1./(4.*np.pi*r)
+    dG0dnx = -G0*drdnx/r
+    
+    # element matrices
+    integrationFactor = intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+    g_el_a = G_a[:,None]*integrationFactor
+    h_el_a = dGdnx_a[:,None]*integrationFactor
+    g_el_h = G_h[:,None]*integrationFactor
+    h_el_h = dGdnx_h[:,None]*integrationFactor
+    g_el_v = G_v[:,None]*integrationFactor
+    h_el_v = dGdnx_v[:,None]*integrationFactor
+    
+    # integral free term determined indirectly through quasi static case (Kaltenbacher p. 91)
+    c_el = dG0dnx*Jdet*weightGP
+    
+    return np.sum(g_el_a,axis=0),np.sum(g_el_h,axis=0),np.sum(g_el_v,axis=0),np.sum(h_el_a,axis=0),np.sum(h_el_h,axis=0),np.sum(h_el_v,axis=0),-np.sum(c_el) # summation over all Gauss points              
+
+def viscothermalRegularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict):
+    """
+    Regular numerical integration, using adaptive Gauss legendre quadrature,
+    and final assembly of viscothermal BEM element matrices. 
+    
+    [in]  contMesh          Dictionary containing the continuous geometrical mesh properties
+    [in]  conf              Dictionary including all model configuration parameters  
+    [in]  pCoord            Real space coordinates of current collocation/fieldpoint
+    [in]  el                Index of current element  
+    [in]  GP_dict           Dictionary containing all local 2D coordinates and 2D integration weights
+    [in]  shapeInt_dict     Dictionary containing all evaluated shape function, interpolation function and shape function derivates 
+    [out] g_el_a/h/v        Element single layer potential
+    [out] h_el_a/h/v        Element double layer potential 
+    [out] c_el              Element integral free term
+    """
+    
+    elindices = contMesh['elements'][el,:] # cont node ids of the current element
+    elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+    
+    # get 2D polynomial transformed local coordinates, weights and total number of Gauss points (number depending on colloc source point distance)
+    weightGP,numGP_1D = getAdaptiveGaussPoints(elCoord,pCoord,GP_dict)
+  
+    # get shape functions, interpolation functions and shape functions derivatives depending on adaptive GP number      
+    shapeFunc,intFunc,shapeFuncDeriv = shapeInt_dict[numGP_1D].values()
+    
+    # element matrices and integral free term
+    g_el_a,g_el_h,g_el_v,h_el_a,h_el_h,h_el_v,c_el = viscothermalIntegrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
+    
+    return g_el_a,g_el_h,g_el_v,h_el_a,h_el_h,h_el_v,c_el 
+
+def viscothermalSingularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
+    """
+    Weakly singular numerical integration, using a polar transformation on 
+    triangles and Gauss legendre quadrature, and final assembly of viscothermal
+    BEM element matrices.
+    Note: The additional Jacobian for polartransforming the Gauss points to 
+    triangles is considered by multiplication with the Gauss integration weights.
+        
+    [in]  contMesh          Dictionary containing the continuous geometrical mesh properties
+    [in]  conf              Dictionary including all model configuration parameters  
+    [in]  cpCoord           Real space coordinates of current collocation point
+    [in]  el                Index of current element  
+    [in]  DOF               The element's degree of free which represents the singularity
+    [in]  singGP_dict       Dictionary containing the local 2D coordinates and 2D integration weights according to chosen singular integration order
+    [out] g_el_a/h/v        Acoustic/thermal/viscous element single layer potential
+    [out] h_el_a/h/v        Acoustic/thermal/viscous element double layer potential
+    [out] c_el              Element integral free term
+    """
+    numNodes = conf['numPhysNodes']
+    
+    etaCP_sing = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'])[DOF,:] # isoparametric space coord of singular collocation point
+    if conf['elementShape'] == 'triangular':
+        etaCP_sing = mappingTriToQuad(etaCP_sing) # overwrite eta by mapping local triangle coords of CP onto quad to ensure funct. of polarTrafoTriangle
+      
+    elindices = contMesh['elements'][el,:] # cont node ids of the current element
+    elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
+      
+    etaGP,weightGP,numGP_2D = singGP_dict.values() # get 2D local coordinates, weights and total number of Gauss points for fix singNumGP 
+    
+    # initialize
+    g_el_a = np.zeros((numNodes),dtype=complex)
+    g_el_h = np.zeros((numNodes),dtype=complex)
+    g_el_v = np.zeros((numNodes),dtype=complex)
+    h_el_a = np.zeros((numNodes),dtype=complex)
+    h_el_h = np.zeros((numNodes),dtype=complex)
+    h_el_v = np.zeros((numNodes),dtype=complex)
+    c_el = 0.
+    
+    numTri = 4 # number triangles on (quadrilaterial) element
+
+    for tri in range(numTri): # triangle loop
+            
+            etaTri,JdetTri = polarTrafoTriangle(etaCP_sing,etaGP,tri) # polar transformation on triangle elements  
+        
+            # since Gauss points coordinates get polar transformed for each triangle shape/int functions cannot be precaluculated so easily like in regularIntegration()
+            # shape function derivative 
+            if conf['elementShape'] == 'triangular':
+                shapeFuncDeriv = get_dN_mappedTriToQuad(contMesh['elementType'], etaTri) # shape function derivative for jacobian        
+                etaTri = mappingQuadToTri(etaTri) # overwrite eta with local quad Gauss point coordinates mapped onto triangle element
+            else:              
+                shapeFuncDeriv = get_dN(contMesh['elementType'], etaTri)
+            
+            # shape function
+            shapeFunc = get_N(contMesh['elementType'], etaTri)
+            
+            # interpolation function 
+            intFunc = get_Ndisc(conf['elementShape'],conf['polynomialOrder'],numNodes,conf['discAlpha'],etaTri)
+            
+            g_el_a_Tri,g_el_h_Tri,g_el_v_Tri,h_el_a_Tri,h_el_h_Tri,h_el_v_Tri,c_el_Tri = viscothermalIntegrationKernel(conf,cpCoord,elCoord,weightGP*JdetTri,shapeFunc,intFunc,shapeFuncDeriv) 
+
+            # element matrices
+            g_el_a += g_el_a_Tri
+            g_el_h += g_el_h_Tri
+            g_el_v += g_el_v_Tri
+            h_el_a += h_el_a_Tri
+            h_el_h += h_el_h_Tri
+            h_el_v += h_el_v_Tri
+
+            # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
+            c_el += c_el_Tri
+
+    return g_el_a,g_el_h,g_el_v,h_el_a,h_el_h,h_el_v,c_el
+
+def assembleViscothermalMatrices(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing):
+    """
+    Assemble the global acoustic, thermal and viscous matrices of the viscothermal collocation BEM
+    by using the isentropic integration routines adapted to 3 different wave numbers resulting
+    in multiple single and double layer potentials (one for each Kirchhoff mode).
+    Note: Since the viscothermal effects are rather local, the matrix entries for large
+    distances between the collocation and integration point become zero, resulting in 
+    sparse matrix patterns for G_h/v and H_h/v. For memory savings the sparse matrices 
+    are stored in scipy csr format.
+    
+    [in]  conf                  Dictionary including all model configuration parameters 
+    [in]  discMesh              Dictionary containing the discontinuous physical mesh properties
+    [in]  contMesh              Dictionary containing the continuous geometrical mesh properties
+    [in]  numCollocFieldPoints  Total number of collocation points (boundary solution) or fieldpoints (fieldpoint solution)
+    [in]  pointsCoord           Real space coordinates of all collocation/fieldpoints
+    [in]  performSing           Boolean value to determine wether singular integration is needed or not (e.g. for points exclusively in the field)
+    [out] G_a/h/v               Acoustic/thermal/viscous single layer potential
+    [out] H_a/h/v               Acoustic/thermal/viscous double layer potential
+    [out] c0                    Integral free term
+    """
+        
+    GP_dict = getAllGaussPoints() # 2D local coordinates, weights and total number of Gauss points
+    shapeInt_dict = getAllShapeIntFunctions(conf,contMesh['elementType'],GP_dict) # shape functions, interpolation functions and shape functions derivatives
+    singNumGP_1D = 36 # 1D integration order for singular integration
+    
+    ## INITIALIZE ##
+    print("Start assembling G, H matrices ...")
+    numNodes = discMesh['numNodes']
+    G_a = np.zeros((numCollocFieldPoints,numNodes),dtype=complex) # acoustic single layer potential
+    G_h = dok_matrix((numCollocFieldPoints,numNodes),dtype=complex) # thermal single layer potential
+    G_v = dok_matrix((numCollocFieldPoints,numNodes),dtype=complex) # viscous single layer potential
+    H_a = np.zeros((numCollocFieldPoints,numNodes),dtype=complex) # acoustic double layer potential
+    H_h = dok_matrix((numCollocFieldPoints,numNodes),dtype=complex) # thermal double layer potential
+    H_v = dok_matrix((numCollocFieldPoints,numNodes),dtype=complex) # viscous double layer potential
+    c0 = np.zeros((1,numCollocFieldPoints),dtype=float) # acoustic integral free term (one for every cp)
+
+    ## MATRIX ASSEMBLY ##
+    for pte in range(numCollocFieldPoints): # collocation/field point loop
+        
+        pCoord = pointsCoord[pte,:] # collocation/field point coordinates
+        singElem,DOF = findSingularity(discMesh['elements'],pte)
+                    
+        for el in range(discMesh['numElements']): # element loop
+                 
+            # singularity check
+            if performSing and el == singElem:
+                isSingular = True
+            else: 
+                isSingular = False
+                    
+            # ... choose then the relevant integration technique (tbd: near singularity treatment)
+            if isSingular:
+                # singular integration via polar coordinate transformation with fix GP number
+                g_el_a,g_el_h,g_el_v,h_el_a,h_el_h,h_el_v,c_el = viscothermalSingularIntegration(contMesh,conf,pCoord,el,DOF,GP_dict[singNumGP_1D])
+                
+            else:
+                # regular Gauss integration with adaptive GP number
+                g_el_a,g_el_h,g_el_v,h_el_a,h_el_h,h_el_v,c_el = viscothermalRegularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict)
+            
+            # fill matrices with element arrays
+            idx = slice(discMesh['numNodPerEl']*el,discMesh['numNodPerEl']*(el+1))
+            G_a[pte,idx] = g_el_a
+            G_h[pte,idx] = g_el_h
+            G_v[pte,idx] = g_el_v
+            H_a[pte,idx] = h_el_a
+            H_h[pte,idx] = h_el_h
+            H_v[pte,idx] = h_el_v
+            c0[0,pte] += c_el
+            
+            if conf['intExt'] == -1: 
+                c0 += 1 # complementary for exterior problems
+            
+        outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
+        print(outputMsgC0) # output message to check accuracy
+            
+    return G_a,G_h.tocsr(),G_v.tocsr(),H_a,H_h.tocsr(),H_v.tocsr(),c0
+
+######## UNUSED/NOT WORKING FUNCTIONS #########################################
+
 def polynomTrafoGaussPoints(etaGP,elementType,idxRmin,D):
     """
     3rd grade polynomial transformation of local 2D Gauss point coordinates to 
-    condense Gaussian points on element close to singularity.
+    condense Gauss points on element close to singularity.
     Taken from Telles1987
     Note: Doesn't work propperly yet, so doesn't get called. Otherwise functions 
     stored in shapeInt_dict need to be updated according to new Gauss point coordinates
@@ -134,7 +673,7 @@ def polynomTrafoGaussPoints(etaGP,elementType,idxRmin,D):
     Jdet2D = 3*a*etaGP**2+2*b*etaGP+c
     Jdet_trans = Jdet2D[:,0]*Jdet2D[:,1]
     
-    # plot Gaussian points before and after trafo
+    # plot Gauss points before and after trafo
     # if .05<D and D <= 1.3: # visualize GP grid for small D
     #     figA, (axA) = pyplot.subplots(nrows=1, figsize=(9, 9))
     #     axA.plot(etaGP[:,0],etaGP[:,1],'rx')
@@ -144,176 +683,17 @@ def polynomTrafoGaussPoints(etaGP,elementType,idxRmin,D):
     
     return etaGP_trans,Jdet_trans
 
-def getAdaptiveGaussianPoints(elCoord,pCoord,GP_dict):
-    """
-    Adaptively determines the required number of Gaussian points for accurate regular integration
-    and calculates their 2D local coordinates and integration weights.
-    Note: Normally a polynomial transformation of the coordinates in case of near singularity, 
-    should be performed here, but, since Telles transformation doesn't work propperly yet, 
-    transformation excluded. Fix required!
-    
-    [in]  elCoord     Real space coordinates of continuous nodes on current element    
-    [in]  pCoord      Real space coordinates of current collocation/fieldpoint
-    [in]  GP_dict     Dictionary containing local coordinates and integration weights for all possible Gauss integration orders
-    [out] weight      2D Gauss integration weights for chosen integration order
-    [out] numGP_1D    Chosen 1D number of Gaussian points
-    """
-
-    relDist,idxRmin = evalDecisionCriterion(elCoord,pCoord)
-    numGP_1D = numberOfGaussPoints(relDist) # get number of Gauss points depending on relative distance   
-    weight = GP_dict[numGP_1D]['weight']# get 2D local coordinates, weights and total number of Gaussian points for adaptive numGP
-
-    return weight,numGP_1D
-
-############ REGULAR AND SINGULAR NUMERICAL INTEGRATION (Gauss) ###############
-
-def integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv):
-    """
-    Evaluates the integration kernel functions (Green's fundamental solution and 
-    its normal derivative) for the BEM element matrices.
-    Note: The kernel is the same for the regular and singular integration routine.
-    
-    [in]  conf              Dictionary including all model configuration parameters  
-    [in]  pCoord            Real space coordinates of current collocation/fieldpoint
-    [in]  elCoord           Real space coordinates of continuous nodes on current element  
-    [in]  weightGP          2D Gauss integration weights for chosen integration order
-    [in]  shapeFunc         Continuous shape function evaluated at Gaussian points
-    [in]  intFunc           Discontinuous interpolation function evaluated at Gaussian points
-    [in]  shapeFuncDeriv    Derivative of continuous shape function evaluated at Gaussian points
-    [out] g_el              Single layer potential of Gaussian points on current element
-    [out] h_el              Double layer potential f Gaussian points on current element
-    [out] c_el              Integral free term of Gaussian points on current element
-    """
-      
-    GPcoord = np.matmul(shapeFunc,elCoord) # discontinuous nodal coordinates of the mapped element in real space
-      
-    # Jacobian determinant for isoparametric mapping
-    # unit normal vector in Gaussian points x
-    J = calcJacobian (shapeFuncDeriv,elCoord)
-    nxVec_unit,Jdet = calcNvecJdet(J,conf['intExt'])
- 
-    # Green's function (fundamental solution) G and its derivative dG
-    # as well as the first derivative of the Laplace Kernel dG0 
-    # w.r.t. the normal vector nx (do Rego Silva p. 10)
-    rVec = GPcoord[:,0,:]-pCoord # source point - receiver point (collocation or field point)
-    r = np.linalg.norm(rVec,axis=1) # |x-y| 
-    ikr = 1j*conf['k']*r
-    drdnx = np.einsum("ij,ij->i",rVec/r[:,None],nxVec_unit)
-    G = 1./(4.*np.pi*r)*np.exp(ikr)
-    G0 = 1./(4.*np.pi*r)
-    dGdnx = G*(ikr-1.)/r*drdnx
-    dG0dnx = -G0*drdnx/r
-    
-    # element matrices
-    g_el = G[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
-    h_el = dGdnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
-    
-    # integral free term determined indirectly through quasi static case (Kaltenbacher p. 91)
-    c_el = dG0dnx*Jdet*weightGP
-    
-    return g_el,h_el,c_el               
-
-def regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict):
-    """
-    Regular numerical integration, using adaptive Gauss legendre quadrature,
-    and final assembly of BEM element matrices. 
-    
-    [in]  contMesh          Dictionary containing the continuous geometrical mesh properties
-    [in]  conf              Dictionary including all model configuration parameters  
-    [in]  pCoord            Real space coordinates of current collocation/fieldpoint
-    [in]  el                Index of current element  
-    [in]  GP_dict           Dictionary containing all local 2D coordinates and 2D integration weights
-    [in]  shapeInt_dict     Dictionary containing all evaluated shape function, interpolation function and shape function derivates 
-    [out] g_el              Element single layer potential
-    [out] h_el              Element double layer potential
-    [out] c_el              Element integral free term
-    """
-    
-    elindices = contMesh['elements'][el,:] # cont node ids of the current element
-    elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
-    
-    # get 2D polynomial transformed local coordinates, weights and total number of Gaussian points (number depending on colloc source point distance)
-    weightGP,numGP_1D = getAdaptiveGaussianPoints(elCoord,pCoord,GP_dict)
-  
-    # get shape functions, interpolation functions and shape functions derivatives depending on adaptive GP number      
-    shapeFunc,intFunc,shapeFuncDeriv = shapeInt_dict[numGP_1D].values()
-    
-    # element matrices and integral free term
-    g_el,h_el,c_el = integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
-    
-    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),-np.sum(c_el) # summation over all Gaussian points
-
-def singularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
-    """
-    Weakly singular numerical integration, using a polar transformation on triangles and 
-    Gauss legendre quadrature, and final assembly of BEM element matrices. 
-    
-    [in]  contMesh          Dictionary containing the continuous geometrical mesh properties
-    [in]  conf              Dictionary including all model configuration parameters  
-    [in]  cpCoord           Real space coordinates of current collocation point
-    [in]  el                Index of current element  
-    [in]  DOF               The element's degree of free which represents the singularity
-    [in]  singGP_dict       Dictionary containing the local 2D coordinates and 2D integration weights according to chosen singular integration order
-    [out] g_el              Element single layer potential
-    [out] h_el              Element double layer potential
-    [out] c_el              Element integral free term
-    """
-
-    etaCP_sing = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'])[DOF,:] # isoparametric space coord of singular collocation point
-    if conf['elementShape'] == 'triangular':
-        etaCP_sing = mappingTriToQuad(etaCP_sing) # overwrite eta by mapping local triangle coords of CP onto quad to ensure funct. of polarTrafoTriangle
-      
-    elindices = contMesh['elements'][el,:] # cont node ids of the current element
-    elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
-      
-    etaGP,weightGP,numGP_2D = singGP_dict.values() # get 2D local coordinates, weights and total number of Gaussian points for fix singNumGP 
-    
-    # initialize
-    g_el = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
-    h_el = np.zeros((numGP_2D,conf['numPhysNodes']),dtype=complex)
-    c_el = np.zeros((numGP_2D,),dtype=float)
-    numTri = 4 # number triangles on (quadrilaterial) element
-
-    for tri in range(numTri): # triangle loop
-            
-            etaTri,JdetTri = polarTrafoTriangle(etaCP_sing,etaGP,tri) # polar transformation on triangle elements  
-        
-            # since Gauss points coordinates get polar transformed for each triangle shape/int functions cannot be precaluculated so easily like in regularIntegration()
-            # shape function derivative 
-            if conf['elementShape'] == 'triangular':
-                shapeFuncDeriv = get_dN_mappedTriToQuad(contMesh['elementType'], etaTri) # shape function derivative for jacobian        
-                etaTri = mappingQuadToTri(etaTri) # overwrite eta with local quad Gauss point coordinates mapped onto triangle element
-            else:              
-                shapeFuncDeriv = get_dN(contMesh['elementType'], etaTri)
-            
-            # shape function
-            shapeFunc = get_N(contMesh['elementType'], etaTri)
-            
-            # interpolation function 
-            intFunc = get_Ndisc(conf['elementShape'],conf['polynomialOrder'],conf['numPhysNodes'],conf['discAlpha'],etaTri)
-            
-            g_el_Tri,h_el_Tri,c_el_Tri = integrationKernel(conf,cpCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv) 
-
-            # element matrices
-            g_el += g_el_Tri*JdetTri[:,None]
-            h_el += h_el_Tri*JdetTri[:,None]
-
-            # integral free term determined indirectly through quasi static problem (Kaltenbacher p. 91)
-            c_el += c_el_Tri*JdetTri
-
-    return np.sum(g_el,axis=0),np.sum(h_el,axis=0),-np.sum(c_el) # summation over all Gaussian points
-
 @njit
 def singularityCheck(elindices,cp):
     """
-    Checks if the current collocation point is part of the current element 
+    Check if the current collocation point is part of the current element 
     (if its node index is equal to one of the DOFs of the element) 
     so that 3D Green Function becomes singular.
     
     [in]   elindices    Discontinuous node indices of the current element
     [in]   cp           Node index of current collocation point
     [out]  isSingular   Boolean value to determine whether singularity was found or not
-    [out]  DOF          The element's degree of free which represents the singularity
+    [out]  DOF          The element's degree of freedom which represents the singularity
     """
       
     isSingular = False
@@ -326,9 +706,14 @@ def singularityCheck(elindices,cp):
         
     return isSingular,DOF
 
-def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing):
+def assembleViscothermalMatrices_separate(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,performSing):
     """
-    Assemble the global system matrices of the isentropic collocation BEM. 
+    Seperately assemble the global acoustic, thermal and viscous matrices of the 
+    viscothermal collocation BEM by using the isentropic integration routines.
+    Note: Since the viscothermal effects are rather local, the matrix entries for large
+    distances between the collocation and integration point become zero, resulting in 
+    sparse matrix patterns for G_h/v and H_h/v. For memory savings the sparse matrices 
+    are stored in scipy csr format.
     
     [in]  conf                  Dictionary including all model configuration parameters 
     [in]  discMesh              Dictionary containing the discontinuous physical mesh properties
@@ -336,108 +721,73 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
     [in]  numCollocFieldPoints  Total number of collocation points (boundary solution) or fieldpoints (fieldpoint solution)
     [in]  pointsCoord           Real space coordinates of all collocation/fieldpoints
     [in]  performSing           Boolean value to determine wether singular integration is needed or not (e.g. for points exclusively in the field)
-    [out] G                     Single layer potential
-    [out] H                     Double layer potential
+    [out] G_a,G_h,G_v           Acoutic, thermal, viscous single layer potential
+    [out] H_a,H_h,H_v           Acoustic, thermal, viscous, double layer potential
     [out] c0                    Integral free term
     """
         
-    GP_dict = getAllGaussianPoints() # 2D local coordinates, weights and total number of Gaussian points
+    GP_dict = getAllGaussPoints() # 2D local coordinates, weights and total number of Gauss points
     shapeInt_dict = getAllShapeIntFunctions(conf,contMesh['elementType'],GP_dict) # shape functions, interpolation functions and shape functions derivatives
     singNumGP_1D = 36 # 1D integration order for singular integration
     
     ## INITIALIZE ##
-    print("Start assembling G, H matrices ...") 
-    G = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential
-    H = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential
-    c0 = np.zeros((1,numCollocFieldPoints),dtype=float) # integral free term (one for every cp)
-    countSing = 0 # counter to check total number of regular/singular integrations
-    countReg = 0
+    print("Start assembling G, H matrices ...")
+    numNodes = discMesh['numNodes']
+    G_a = np.zeros((numCollocFieldPoints,numNodes),dtype=complex) # acoustic single layer potential
+    H_a = np.zeros((numCollocFieldPoints,numNodes),dtype=complex) # acoustic double layer potential
+    G_h = dok_matrix((numCollocFieldPoints,numNodes),dtype=complex) # thermal single layer potential
+    H_h = dok_matrix((numCollocFieldPoints,numNodes),dtype=complex) # thermal double layer potential
+    G_v = dok_matrix((numCollocFieldPoints,numNodes),dtype=complex) # viscous single layer potential
+    H_v = dok_matrix((numCollocFieldPoints,numNodes),dtype=complex) # viscous double layer potential
+    c0 = np.zeros((1,numCollocFieldPoints),dtype=float) # acoustic integral free term (one for every cp)
 
     ## MATRIX ASSEMBLY ##
     for pte in range(numCollocFieldPoints): # collocation/field point loop
         
-        singularityFound = False # for each collocation point there is only one singularity -> perform singularityCheck only until sing found
-        
+        pCoord = pointsCoord[pte,:] # collocation/field point coordinates
+        singElem,DOF = findSingularity(discMesh['elements'],pte)
+                    
         for el in range(discMesh['numElements']): # element loop
-        
-            pCoord = pointsCoord[pte,:] # collocation/field point coordinates
-            
+                 
             # singularity check
-            if performSing and singularityFound == False: isSingular,DOF = singularityCheck(discMesh['elements'][el,:],pte) # for field point analysis only regular integration
-            else: isSingular = False
+            if performSing and el == singElem:
+                isSingular = True
+            else: 
+                isSingular = False
                     
             # ... choose then the relevant integration technique (tbd: near singularity treatment)
             if isSingular:
                 # singular integration via polar coordinate transformation with fix GP number
-                g_el,h_el,c_el = singularIntegration(contMesh,conf,pCoord,el,DOF,GP_dict[singNumGP_1D])
-                countSing += 1
+                conf['k'] = conf['k_a']
+                g_el_a,h_el_a,c_el = singularIntegration(contMesh,conf,pCoord,el,DOF,GP_dict[singNumGP_1D])
+                conf['k'] = conf['k_h']
+                g_el_h,h_el_h,__ = singularIntegration(contMesh,conf,pCoord,el,DOF,GP_dict[singNumGP_1D])
+                conf['k'] = conf['k_v']
+                g_el_v,h_el_v,__ = singularIntegration(contMesh,conf,pCoord,el,DOF,GP_dict[singNumGP_1D])
+                
             else:
                 # regular Gauss integration with adaptive GP number
-                g_el,h_el,c_el = regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict)
-                countReg += 1
+                conf['k'] = conf['k_a']
+                g_el_a,h_el_a,c_el = regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict)
+                conf['k'] = conf['k_h']
+                g_el_h,h_el_h,__ = regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict)
+                conf['k'] = conf['k_v']
+                g_el_v,h_el_v,__ = regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict)
             
             # fill matrices with element arrays
-            G[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = g_el
-            H[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = h_el
+            idx = slice(discMesh['numNodPerEl']*el,discMesh['numNodPerEl']*(el+1))
+            G_a[pte,idx] = g_el_a
+            H_a[pte,idx] = h_el_a
+            G_h[pte,idx] = g_el_h
+            H_h[pte,idx] = h_el_h 
+            G_v[pte,idx] = g_el_v
+            H_v[pte,idx] = h_el_v            
             c0[0,pte] += c_el # sum up integral free term for every cp over all elements (=1/0/0.5 inside domain/outside domain/on boundary)
-            
-        if conf['intExt'] == -1: c0[0,pte] += 1 # complementary for exterior problems
+             
+        if conf['intExt'] == -1: 
+            c0[0,pte] += 1 # complementary for exterior problems
+
         outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
-        print(outputMsgC0) # output message to check singularity
+        print(outputMsgC0) # output message to check accuracy
     
-    print("Performed singular integrations:", countSing)   
-    print("Performed regular integrations:", countReg)
-    
-    return G,H,c0
-
-######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
-
-from shapeIntFunc import get_dNdisc
-from localCoordinates import calc_dNdiscGlobal, calc_dNdiscTang
-from scipy.sparse import dok_matrix
-
-def DT_matrices(conf,contMesh,discMesh):
-    """
-    Assemble the global tangential derivative matrices for viscothermal acoustics. 
-    Note: For memory savings the sparse matrices are stored in scipy csr format.
-    
-    [in]    conf               Dictionary including all model configuration parameters
-    [in]    contMesh           Dictionary containing the continuous geometrical mesh properties    
-    [in]    discMesh           Dictionary containing the discontinuous physical mesh properties    
-    [out]   DT1_matrix         Global tangential derivative matrix in t1 direction
-    [out]   DT2_matrix         Global tangential derivative matrix in t2 direction
-                               Structure: sparse, block diagonal matrices with square 
-                               blocks of size (number of discontinuous polynomials per element)^2    
-    """
-    
-    # initialize
-    numPhysNodes = conf['numPhysNodes']
-    numNodes = discMesh['numNodes']
-    
-    DT1_matrix = dok_matrix((numNodes,numNodes), dtype=float)
-    DT2_matrix = dok_matrix((numNodes,numNodes), dtype=float)
-      
-    # evaluate the Lagrangian polynomials at the discontinuous nodes
-    etaDisc = evalDiscLocCoord(conf['elementShape'],conf['polynomialOrder'],numPhysNodes,conf['discAlpha']) # isoparametric space coord
-    shapeFuncDeriv = get_dN(contMesh['elementType'], etaDisc)
-    intFuncDeriv = get_dNdisc(conf['elementShape'],conf['polynomialOrder'],numPhysNodes,conf['discAlpha'],etaDisc)
-
-    for el in range(contMesh['numElements']): # element loop
-    
-        # extract nodal information of geometrical continous mesh
-        elindices = contMesh['elements'][el,:] # cont node ids of the current element
-        elCoord = contMesh['nodes'][elindices, :] # cont nodal coordinates of the current element
-        
-        # get the derivatives of the interpolation functions w.r.t. x,y,z for the considered element
-        J = calcJacobian(shapeFuncDeriv,elCoord)
-        intFuncDeriv_glob = calc_dNdiscGlobal(J,shapeFuncDeriv,intFuncDeriv,conf['intExt'])
-        
-        # get the tangential derivatives w.r.t. to t1,t2 for the considered element
-        intFuncDeriv_t1, intFuncDeriv_t2 = calc_dNdiscTang(J,intFuncDeriv_glob,conf['intExt'])
-        
-        # write element block matrices into global arrays
-        idx = slice(numPhysNodes*el,numPhysNodes*(el+1))
-        DT1_matrix[idx,idx] = intFuncDeriv_t1
-        DT2_matrix[idx,idx] = intFuncDeriv_t2
-    
-    return DT1_matrix.tocsr(),DT2_matrix.tocsr()
+    return G_a,H_a,G_h.tocsr(),H_h.tocsr(),G_v.tocsr(),H_v.tocsr(),c0

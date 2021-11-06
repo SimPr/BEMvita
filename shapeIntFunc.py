@@ -224,7 +224,7 @@ def getAllShapeIntFunctions(conf,elementType,GP_dict):
     
         # shape function derivative
         if conf['elementShape'] == 'triangular':
-            # mapping of Gaussian quad coordinates from singular/regularIntegration() 
+            # mapping of Gauss quad coordinates from singular/regularIntegration() 
             # onto triangle (according to geometry nodes) for further integration
             # shape function derivate (dNi()) and jacobian change due to coordinate transformation
             dN = get_dN_mappedTriToQuad(elementType, etaGP) # shape function derivative for jacobian        

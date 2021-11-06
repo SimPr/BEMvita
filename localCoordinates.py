@@ -220,7 +220,7 @@ def calcJacobian(shapeFuncDeriv,elCoord):
     2D isoparametric coordinates of boundary elements.
     Taken from [Wu2000 p. 53].
     
-    [in]     shapeFuncDeriv   First derivative of the continuous shape functions evaluated at either the Gaussian points x or the collocation points y 
+    [in]     shapeFuncDeriv   First derivative of the continuous shape functions evaluated at either the Gauss points x or the collocation points y 
     [in]     elCoord          Real space coordinates of the continuous nodes on the current element
     [out]    J                Rectangular Jacobian matrix
                               Structure: points x detaX,detaY x X,Y,Z
@@ -238,7 +238,7 @@ def calcNvecJdet(J,intExt):
     
     [in]     J          Rectangular Jacobian matrix 
     [in]     intExt     Direction of normal vector, depending on interior/exterior analysis type
-    [out]    nVec_unit  Unit normal vector in geometrical nodes or Gaussian/collocation points
+    [out]    nVec_unit  Unit normal vector in geometrical nodes or Gauss/collocation points
                         Structure: points x X,Y,Z
     [out]    Jdet       Scalar determinant for mapping and Gauss integration in isoparametric space
     """

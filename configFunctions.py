@@ -207,7 +207,7 @@ def freqDependConfig(conf,curFreq):
 
 ######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
 
-def lossyMaterialProps(conf):
+def viscothermalMaterialProps(conf):
     """
     Defines and stores the additional material properties required for viscothermal
     acoustics, for an ambient temperature of T=20°C.
@@ -242,7 +242,7 @@ def lossyMaterialProps(conf):
     
     return conf 
 
-def lossyFreqDependConfig(conf,curFreq):
+def viscothermalFreqDependConfig(conf,curFreq):
     """
     Defines and stores all frequency dependend model configuration properties
     required for viscothermal acoustics.

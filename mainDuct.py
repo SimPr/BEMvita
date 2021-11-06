@@ -50,7 +50,7 @@ def BEM3D():
     conf = configDuct()
     materialProps(conf)
     
-    # import and check physical mesh, calc normals and tangentials
+    # import and check physical mesh, calc normals
     contMesh = readMesh(conf['testcase'],conf['intExt'])
 
     # convert to discontinuous mesh by mapping into parameter space
