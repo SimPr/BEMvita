@@ -625,9 +625,8 @@ def assembleViscothermalMatrices(conf,discMesh,contMesh,numCollocFieldPoints,poi
             H_v[pte,idx] = h_el_v
             c0[0,pte] += c_el
             
-            if conf['intExt'] == -1: 
-                c0 += 1 # complementary for exterior problems
-            
+        if conf['intExt'] == -1: 
+            c0[0,pte] += 1 # complementary for exterior problems
         outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
         print(outputMsgC0) # output message to check accuracy
             
