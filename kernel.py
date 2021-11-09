@@ -346,13 +346,14 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
 ######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
 
 from shapeIntFunc import get_dNdisc
-from localCoordinates import calc_dNdiscGlobal, calc_dNdiscTang
-from scipy.sparse import dok_matrix
+from localCoordinates import calc_dNdiscGlobal, calc_dNdiscTang, separateLocalCoordinates, calcLocalCoordinateDiagMatrices
+from auxiliaryFunctions import calcScalarDiagMatrix
+from scipy.sparse import dok_matrix, diags, linalg
 
 def DT_matrices(conf,contMesh,discMesh):
     """
     Assemble the global tangential derivative matrices for viscothermal acoustics. 
-    Note: For memory savings the sparse matrices are stored in scipy csr format.
+    Note: For memory savings the sparse matrices are stored in scipy csc format.
     
     [in]    conf               Dictionary including all model configuration parameters
     [in]    contMesh           Dictionary containing the continuous geometrical mesh properties    
@@ -393,7 +394,7 @@ def DT_matrices(conf,contMesh,discMesh):
         DT1[idx,idx] = intFuncDeriv_t1
         DT2[idx,idx] = intFuncDeriv_t2
     
-    return DT1.tocsr(),DT2.tocsr()
+    return DT1.tocsc(),DT2.tocsc()
 
 def viscothermalIntegrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv):
     """
@@ -564,7 +565,7 @@ def assembleViscothermalMatrices(conf,discMesh,contMesh,numCollocFieldPoints,poi
     Note: Since the viscothermal effects are rather local, the matrix entries for large
     distances between the collocation and integration point become zero, resulting in 
     sparse matrix patterns for G_h/v and H_h/v. For memory savings the sparse matrices 
-    are stored in scipy csr format.
+    are stored in scipy csc format.
     
     [in]  conf                  Dictionary including all model configuration parameters 
     [in]  discMesh              Dictionary containing the discontinuous physical mesh properties
@@ -590,7 +591,7 @@ def assembleViscothermalMatrices(conf,discMesh,contMesh,numCollocFieldPoints,poi
     H_a = np.zeros((numCollocFieldPoints,numNodes),dtype=complex) # acoustic double layer potential
     H_h = dok_matrix((numCollocFieldPoints,numNodes),dtype=complex) # thermal double layer potential
     H_v = dok_matrix((numCollocFieldPoints,numNodes),dtype=complex) # viscous double layer potential
-    c0 = np.zeros((1,numCollocFieldPoints),dtype=float) # acoustic integral free term (one for every cp)
+    c0 = np.zeros((numCollocFieldPoints),dtype=float) # integral free term (one for every cp, not depending on k)
 
     ## MATRIX ASSEMBLY ##
     for pte in range(numCollocFieldPoints): # collocation/field point loop
@@ -623,14 +624,140 @@ def assembleViscothermalMatrices(conf,discMesh,contMesh,numCollocFieldPoints,poi
             H_a[pte,idx] = h_el_a
             H_h[pte,idx] = h_el_h
             H_v[pte,idx] = h_el_v
-            c0[0,pte] += c_el
+            c0[pte] += c_el
             
         if conf['intExt'] == -1: 
-            c0[0,pte] += 1 # complementary for exterior problems
-        outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
+            c0[pte] += 1 # complementary for exterior problems
+        outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[pte],8))
         print(outputMsgC0) # output message to check accuracy
             
-    return G_a,G_h.tocsr(),G_v.tocsr(),H_a,H_h.tocsr(),H_v.tocsr(),c0
+    return G_a,G_h.tocsc(),G_v.tocsc(),H_a,H_h.tocsc(),H_v.tocsc(),c0
+
+def assembleViscothermalSystemMatrix(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,numUnknowns):
+    
+    nN = discMesh['numNodes'] # number of Nodes on element
+    
+    # create local variables for viscothermal constants
+    phi_a = conf['phi_a']
+    phi_h = conf['phi_h']
+    tau_a = conf['tau_a']
+    tau_h = conf['tau_h']
+    del conf
+    
+    # create local arrays and diag matrices for the nodal local coordinate components
+    nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z = separateLocalCoordinates(discMesh)
+    diag_nx,diag_ny,diag_nz,diag_t1x,diag_t1y,diag_t1z,diag_t2x,diag_t2y,diag_t2z = calcLocalCoordinateDiagMatrices(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z)
+    del nx,ny,nz,discMesh
+    
+    # add the integral free term to double layer potential
+    for i in range(nN): # add the integral free term for H_a by looping through diagonal entries to avoid creating a new dense diag matrix
+        H_a[i,i] += c0[i]            
+    H_h += diags(c0) # add the integral free term for H_h by creating a sparse diag matrix          
+    H_v += diags(c0) # add the integral free term for H_v by creating a sparse diag matrix   
+    del c0,i
+    
+    # assemble global matrix depending on requested system size
+    if numUnknowns == 10:
+    
+        S = dok_matrix((nN*10,nN*10),dtype=complex) # global system matrix containing 10 sub-blocks (uncondesed, all physical unknowns remain)
+        
+        diag_phi_a = calcScalarDiagMatrix(phi_a,nN)
+        diag_phi_h = calcScalarDiagMatrix(phi_h,nN)
+        diag_tau_a = calcScalarDiagMatrix(tau_a,nN)
+        diag_tau_h = calcScalarDiagMatrix(tau_h,nN)        
+        
+        # row 1
+        S[0*nN:1*nN,0*nN:1*nN]  = H_a                   # * p_a
+        S[0*nN:1*nN,1*nN:2*nN]  = -G_a                  # * dp_a/dn
+        del H_a,G_a
+        # row 2
+        S[1*nN:2*nN,2*nN:3*nN]  = H_h                   # * p_h
+        S[1*nN:2*nN,3*nN:4*nN]  = -G_h                  # * dp_h/dn
+        del H_h,G_h
+        # row 3
+        S[2*nN:3*nN,4*nN:5*nN]  = H_v                   # * v_vx
+        S[2*nN:3*nN,5*nN:6*nN]  = -G_v                  # * dv_vx/dn
+        del H_v,G_v
+        # row 4
+        S[3*nN:4*nN,6*nN:7*nN]  = S[2*nN:3*nN,4*nN:5*nN]    # * v_vy                                       
+        S[3*nN:4*nN,7*nN:8*nN]  = S[2*nN:3*nN,5*nN:6*nN]    # * dv_vy/dn                                                 
+        # row 5
+        S[4*nN:5*nN,8*nN:9*nN]  = S[2*nN:3*nN,4*nN:5*nN]    # * v_vz                                      
+        S[4*nN:5*nN,9*nN:10*nN] = S[2*nN:3*nN,5*nN:6*nN]    # dv_vz/dn
+        # row 6
+        S[5*nN:6*nN,0*nN:1*nN]  = diag_tau_a            # * p_a
+        S[5*nN:6*nN,2*nN:3*nN]  = diag_tau_h            # * p_h
+        del diag_tau_a,diag_tau_h
+        # row 7
+        S[6*nN:7*nN,1*nN:2*nN]  = diag_phi_a            # * dp_a/dn
+        S[6*nN:7*nN,3*nN:4*nN]  = diag_phi_h            # * dp_h/dn
+        S[6*nN:7*nN,4*nN:5*nN]  = diag_nx               # * v_vx
+        S[6*nN:7*nN,6*nN:7*nN]  = diag_ny               # * v_vy
+        S[6*nN:7*nN,8*nN:9*nN]  = diag_nz               # * v_vz
+        del diag_phi_a,diag_phi_h
+        # row 8
+        S[7*nN:8*nN,0*nN:1*nN]  = DT1.multiply(phi_a)   # * p_a
+        S[7*nN:8*nN,2*nN:3*nN]  = DT1.multiply(phi_h)   # * p_h
+        S[7*nN:8*nN,4*nN:5*nN]  = diag_t1x              # * v_vx
+        S[7*nN:8*nN,6*nN:7*nN]  = diag_t1y              # * v_vy
+        S[7*nN:8*nN,8*nN:9*nN]  = diag_t1z              # * v_vz
+        # row 9
+        S[8*nN:9*nN,0*nN:1*nN]  = DT2.multiply(phi_a)   # * p_a
+        S[8*nN:9*nN,2*nN:3*nN]  = DT2.multiply(phi_h)   # * p_h
+        S[8*nN:9*nN,4*nN:5*nN]  = diag_t2x              # * v_vx
+        S[8*nN:9*nN,6*nN:7*nN]  = diag_t2y              # * v_vy
+        S[8*nN:9*nN,8*nN:9*nN]  = diag_t2z              # * v_vz
+        del phi_a,phi_h,diag_t1x,diag_t1y,diag_t1z,diag_t2x,diag_t2y,diag_t2z
+        # row 10
+        S[9*nN:10*nN,4*nN:5*nN] = DT1.multiply(t1x) + DT2.multiply(t2x)     # * v_vx
+        S[9*nN:10*nN,5*nN:6*nN] = diag_nx                                   # * dv_vx/dn
+        S[9*nN:10*nN,6*nN:7*nN] = DT1.multiply(t1y) + DT2.multiply(t2y)     # * v_vy
+        S[9*nN:10*nN,7*nN:8*nN] = diag_ny                                   # * dv_vy/dn
+        S[9*nN:10*nN,8*nN:9*nN] = DT1.multiply(t1z) + DT2.multiply(t2z)     # * v_vz
+        S[9*nN:10*nN,9*nN:10*nN] = diag_nz                                  # * dv_vz/dn
+        del DT1,DT2,diag_nx,diag_ny,diag_nz,t1x,t1y,t1z,t2x,t2y,t2z 
+        
+        
+    elif numUnknowns == 4:
+        S = dok_matrix((nN*4,nN*4),dtype=complex) # global system matrix containing 4 sub-blocks (partially condensed, using the Schur-complement)
+    
+        # calculate result of the matrix product by use of direct solvers instead 
+        # of explicitly building the inverses A@X = B --> X = A^-1@B
+        G_ainvH_a = np.linalg.solve(G_a,H_a) # dense direct solver
+        del G_a,H_a
+        G_hinvH_h = linalg.spsolve(G_h,H_h) # sparse direct solver
+        del G_h,H_h            
+        G_vinvH_v = linalg.spsolve(G_v,H_v)                        
+        del G_v,H_v
+        
+        # row 1
+        S[0*nN:1*nN,0*nN:1*nN]  = phi_a*G_ainvH_a - G_hinvH_h.multiply(tau_a/tau_h*phi_h)   # * p_a
+        S[0*nN:1*nN,1*nN:2*nN]  = diag_nx   # *v_vx
+        S[0*nN:1*nN,2*nN:3*nN]  = diag_ny   # *v_vy
+        S[0*nN:1*nN,3*nN:4*nN]  = diag_nz   # *v_vz
+        del G_ainvH_a,G_hinvH_h
+        # row 2
+        S[1*nN:2*nN,0*nN:1*nN]  = DT1.multiply(phi_a-tau_a/tau_h*phi_h)   # * p_a
+        S[1*nN:2*nN,1*nN:2*nN]  = diag_t1x   # *v_vx
+        S[1*nN:2*nN,2*nN:3*nN]  = diag_t1y   # *v_vy
+        S[1*nN:2*nN,3*nN:4*nN]  = diag_t1z   # *v_vz
+        del diag_t1x,diag_t1y,diag_t1z
+        # row 3
+        S[2*nN:3*nN,0*nN:1*nN]  = DT2.multiply(phi_a-tau_a/tau_h*phi_h)   # * p_a
+        S[2*nN:3*nN,1*nN:2*nN]  = diag_t2x   # *v_vx
+        S[2*nN:3*nN,2*nN:3*nN]  = diag_t2y   # *v_vy
+        S[2*nN:3*nN,3*nN:4*nN]  = diag_t2z   # *v_vz
+        del phi_a,phi_h,tau_a,tau_h,diag_t2x,diag_t2y,diag_t2z
+        # row 4
+        S[3*nN:4*nN,1*nN:2*nN]  = G_vinvH_v.multiply(diag_nx) + DT1.multiply(t1x) + DT2.multiply(t2x)   # *v_vx
+        S[3*nN:4*nN,2*nN:3*nN]  = G_vinvH_v.multiply(diag_ny) + DT1.multiply(t1y) + DT2.multiply(t2x)   # *v_vy
+        S[3*nN:4*nN,3*nN:4*nN]  = G_vinvH_v.multiply(diag_nz) + DT1.multiply(t1z) + DT2.multiply(t2z)   # *v_vz
+        del G_vinvH_v,DT1,DT2,diag_nx,diag_ny,diag_nz,t1x,t1y,t1z,t2x,t2y,t2z        
+        
+    else: print("Given number of unknowns not implemented yet for viscothermal BEM matrix system!")
+    
+    return S.tocsc()
+
 
 ######## UNUSED/NOT WORKING FUNCTIONS #########################################
 
@@ -712,7 +839,7 @@ def assembleViscothermalMatrices_separate(conf,discMesh,contMesh,numCollocFieldP
     Note: Since the viscothermal effects are rather local, the matrix entries for large
     distances between the collocation and integration point become zero, resulting in 
     sparse matrix patterns for G_h/v and H_h/v. For memory savings the sparse matrices 
-    are stored in scipy csr format.
+    are stored in scipy csc format.
     
     [in]  conf                  Dictionary including all model configuration parameters 
     [in]  discMesh              Dictionary containing the discontinuous physical mesh properties
@@ -789,4 +916,4 @@ def assembleViscothermalMatrices_separate(conf,discMesh,contMesh,numCollocFieldP
         outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
         print(outputMsgC0) # output message to check accuracy
     
-    return G_a,H_a,G_h.tocsr(),H_h.tocsr(),G_v.tocsr(),H_v.tocsr(),c0
+    return G_a,H_a,G_h.tocsc(),H_h.tocsc(),G_v.tocsc(),H_v.tocsc(),c0

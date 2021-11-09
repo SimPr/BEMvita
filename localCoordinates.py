@@ -223,7 +223,7 @@ def calcJacobian(shapeFuncDeriv,elCoord):
     [in]     shapeFuncDeriv   First derivative of the continuous shape functions evaluated at either the Gauss points x or the collocation points y 
     [in]     elCoord          Real space coordinates of the continuous nodes on the current element
     [out]    J                Rectangular Jacobian matrix
-                              Structure: points x detaX,detaY x X,Y,Z
+                              Structure: points x detaX,detaY x x,y,z
     """
        
     J = np.matmul(shapeFuncDeriv,elCoord)
@@ -239,7 +239,7 @@ def calcNvecJdet(J,intExt):
     [in]     J          Rectangular Jacobian matrix 
     [in]     intExt     Direction of normal vector, depending on interior/exterior analysis type
     [out]    nVec_unit  Unit normal vector in geometrical nodes or Gauss/collocation points
-                        Structure: points x X,Y,Z
+                        Structure: points x x,y,z
     [out]    Jdet       Scalar determinant for mapping and Gauss integration in isoparametric space
     """
     
@@ -250,6 +250,8 @@ def calcNvecJdet(J,intExt):
     return nVec_unit,Jdet
 
 ######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
+
+from scipy.sparse import diags
 
 def expandJacobianToSquareDim(J_rect,intExt):
     """
@@ -262,7 +264,7 @@ def expandJacobianToSquareDim(J_rect,intExt):
     [in]     J_rect           Rectangular Jacobian matrix
     [in]     intExt           Direction of normal vector, depending on interior/exterior analysis type   
     [out]    J_square         Square Jacobian matrix
-                              Structure: points x detaX,detaY,etaZ x X,Y,Z
+                              Structure: points x detaX,detaY,etaZ x x,y,z
     """
      
     nvec = np.cross(J_rect[:,0,:],J_rect[:,1,:])*intExt
@@ -278,7 +280,7 @@ def calcTvec(J,nVec_unit):
     [in]     nVec_unit        Unit normal vector (already orientated according to interior/exterior problem)    
     [out]    tVec1_unit       Unit tangential vector in geometrical nodes or collocation points in etaX direction
     [out]    tVec2_unit       Unit tangential vector in geometrical nodes or collocation points in etaY direction
-                              Structure: points x X,Y,Z
+                              Structure: points x x,y,z
     """
     
     # Vectors t1
@@ -308,7 +310,7 @@ def calc_dNdiscGlobal(J_rect,shapeFuncDeriv,intFuncDeriv,intExt):
     [in]    intFuncDeriv       Derivatives of the interpolation functions evaluated at the discontinuous nodes
     [in]    intExt             Direction of normal vector, depending on interior/exterior analysis type
     [out]   intFuncDeriv_glob  Derivatives of the interpolation functions mapped onto global coordinate system
-                               Structure: points x dX,dY,dZ x polynomials, acc. to number definition nodes 
+                               Structure: points x dx,dy,dz x polynomials, acc. to number definition nodes 
     """
        
     # calculate inverse of jacobian
@@ -327,7 +329,22 @@ def calc_dNdiscTang(J,intFuncDeriv_glob,intExt):
     Since direct derivation of the locally defined Lagrangian polynomials is not
     possible, they are first mapped onto the global coordinate system and then 
     projected onto the direction of the tangential vectors, according to:
-        dPhi(eta)/dt1 = dPhi/dx * t1 = nabla(Phi).dot(t) 
+        dPhi(eta)/dt1 = dPhi(eta)/dx o (t_1x*1^T) + dPhi(eta)/dy o (t_1y*1^T) + dPhi(eta)/dz o (t_1z*1^T)
+    which results for one exemplary node i in:
+        dPhi(i)/dt1 = dPhi(i)/dx o (t_1x(i)*1^T) + dPhi(i)/dy o (t_1y(i)*1^T) + dPhi(i)/dz o (t_1z(i)*1^T)       
+    with o being the component-wise hadamard product and with 1^T being a 
+   row array of length(number of interpolation functions per element) to broadcast
+   each X, Y and Z value per point onto all Phis of the element, according to:
+
+        + ..   -      -      -         + ..     -    -    -
+          + p2   -      -      -          + p2    -    -    -
+            + p1   -      -      -           + p1   -    -    -
+                  dPhi1  dPhi2  dPhi3               t1   t1  -->
+               dx   -      -      -              x   -    -    -
+               dy   -      -      -       o      y   -    -    -
+               dz   -      -      -              z   -    -    -                       
+    This is equal to:
+        dPhi(i)/dt1 = t_1(i) dot dPhi(i)/dx_vec        
         
     [in]    J                  Rectangular Jacobian matrix 
     [in]    intFuncDeriv_glob  Mapped derivatives of the interpolation functions evaluated at the discontinuous nodes
@@ -342,8 +359,72 @@ def calc_dNdiscTang(J,intFuncDeriv_glob,intExt):
     # get normelized tangential vectors
     tVec1_unit,tVec2_unit = calcTvec(J,nVec_unit)
 
-    # project onto tangential directions   
+    # project onto tangential directions  
     intFuncDeriv_t1 = np.matmul(tVec1_unit[:,None,:],intFuncDeriv_glob)
     intFuncDeriv_t2 = np.matmul(tVec2_unit[:,None,:],intFuncDeriv_glob)
     
+    #alternatively:
+    #numNdisc = intFuncDeriv_glob.shape[2]
+    # first broadcast 3rd array dimension by multiplying with 1^T in order to get the dx,dy,dz values of all polynomials for each point    
+    # pick array entries according to room direction and directly sum up
+    #J_t1 = intFuncDeriv_glob[:,0,:]*(tVec1_unit[:,0][:,None]*np.ones((numNdisc,1)).T)+intFuncDeriv_glob[:,1,:]*(tVec1_unit[:,1][:,None]*np.ones((numNdisc,1)).T)+intFuncDeriv_glob[:,2,:]*(tVec1_unit[:,2][:,None]*np.ones((numNdisc,1)).T)
+    #J_t2 = intFuncDeriv_glob[:,0,:]*(tVec2_unit[:,0][:,None]*np.ones((numNdisc,1)).T)+intFuncDeriv_glob[:,1,:]*(tVec2_unit[:,1][:,None]*np.ones((numNdisc,1)).T)+intFuncDeriv_glob[:,2,:]*(tVec2_unit[:,2][:,None]*np.ones((numNdisc,1)).T)    
+    # or first multiply and then sum up x,y,z direction per point 
+    #J_t1 = np.sum((tVec1_unit[:,:,None]*np.ones((numNdisc,1,1)).T)*intFuncDeriv_glob,axis=1)
+    #J_t2 = np.sum((tVec2_unit[:,:,None]*np.ones((numNdisc,1,1)).T)*intFuncDeriv_glob,axis=1)
+    # same as:
+    #J_t1 = np.sum(tVec1_unit[:,:,None]*intFuncDeriv_glob,axis=1)
+    #J_t2 = np.sum(tVec2_unit[:,:,None]*intFuncDeriv_glob,axis=1)
+    
     return intFuncDeriv_t1[:,0,:], intFuncDeriv_t2[:,0,:]
+
+def separateLocalCoordinates(discMesh):
+    """
+    Create seperate arrays for x/y/x for the local coordinate vectors defined in
+    the discontinuous nodes.
+    
+    [in]   discMesh     Dictionary containing the discontinuous physical mesh properties
+    [out]  nx,y,z       Array containing the x,y,z coordinates of each nodal normal vector
+    [out]  t1x,y,z      Array containing the x,y,z coordinates of each nodal tangential vector in etaX direction
+    [out]  t2x,y,z      Array containing the x,y,z coordinates of each nodal tangential vector in etaY direction
+    """
+    
+    nx = discMesh['nodalnvec'][:,0]
+    ny = discMesh['nodalnvec'][:,1]
+    nz = discMesh['nodalnvec'][:,2]
+    
+    t1x = discMesh['nodaltvec1'][:,0]
+    t1y = discMesh['nodaltvec1'][:,1]
+    t1z = discMesh['nodaltvec1'][:,2]
+    
+    t2x = discMesh['nodaltvec2'][:,0]
+    t2y = discMesh['nodaltvec2'][:,1]
+    t2z = discMesh['nodaltvec2'][:,2]
+
+    return nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z 
+
+def calcLocalCoordinateDiagMatrices(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z):
+    """
+    Turn local normal and tangential vector coordinates into sparse diagonal matrices.
+    
+    [in]  nx,y,z            Array containing the x,y,z coordinates of each nodal normal vector
+    [in]  t1x,y,z           Array containing the x,y,z coordinates of each nodal tangential vector in etaX direction
+    [in]  t2x,y,z           Array containing the x,y,z coordinates of each nodal tangential vector in etaY direction
+    [out]  diag_nx,y,z      Sparse diagonal matrix containing the x,y,z coordinates of each nodal normal vector
+    [out]  diag_t1x,y,z     Sparse diagonal matrix containing the x,y,z coordinates of each nodal tangential vector in etaX direction
+    [out]  diag_t2x,y,z     Sparse diagonal matrix containing the x,y,z coordinates of each nodal tangential vector in etaY direction
+    """
+ 
+    diag_nx = diags(nx)
+    diag_ny = diags(ny)
+    diag_nz = diags(nz)
+    
+    diag_t1x = diags(t1x)
+    diag_t1y = diags(t1y)
+    diag_t1z = diags(t1z)
+    
+    diag_t2x = diags(t2x)
+    diag_t2y = diags(t2y)
+    diag_t2z = diags(t2z)
+    
+    return diag_nx,diag_ny,diag_nz,diag_t1x,diag_t1y,diag_t1z,diag_t2x,diag_t2y,diag_t2z

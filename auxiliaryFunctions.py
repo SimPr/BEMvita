@@ -285,8 +285,22 @@ def shiftIntoSameOrigin(fpMesh,contMesh):
     return fpMesh
 
 ######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
+from scipy.sparse import diags
 
-def calcSparsity(M,isSparse):
+def calcScalarDiagMatrix(scalar,numNodes):
+    """
+    Create a sparse matrix with a specific value on the main diagonal.
+    
+    [in]   scalar       Scalar quantity
+    [in]   numNodes     Overall number of physical nodes
+    [out]  diag_matrix  Sparse diagonal matrix with specific value on main diagonal
+    """  
+    
+    diag_matrix = diags(scalar*np.ones(numNodes))
+    
+    return diag_matrix
+
+def calcSparsity(M,sparseFormat):
     """
     Calculate the sparsity (percentage of non-zero values) of a given matrix.
     
@@ -294,12 +308,11 @@ def calcSparsity(M,isSparse):
     [in]   isSparse     Boolean value to determine whether the input matrix is sparse or not
     """    
     
-    if isSparse: 
+    if sparseFormat: 
         
         sparsity = 1.0 - (M.count_nonzero() / float(M.toarray().size))
     else:        
         sparsity = 1.0 - (np.count_nonzero(M) / float(M.size))
 
     print("Sparsity: ",sparsity*100," %")
-        
         
