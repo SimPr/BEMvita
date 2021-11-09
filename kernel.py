@@ -565,7 +565,7 @@ def assembleViscothermalMatrices(conf,discMesh,contMesh,numCollocFieldPoints,poi
     Note: Since the viscothermal effects are rather local, the matrix entries for large
     distances between the collocation and integration point become zero, resulting in 
     sparse matrix patterns for G_h/v and H_h/v. For memory savings the sparse matrices 
-    are stored in scipy csc format.
+    are stored in scipy dok --> csc format.
     
     [in]  conf                  Dictionary including all model configuration parameters 
     [in]  discMesh              Dictionary containing the discontinuous physical mesh properties
@@ -634,7 +634,28 @@ def assembleViscothermalMatrices(conf,discMesh,contMesh,numCollocFieldPoints,poi
     return G_a,G_h.tocsc(),G_v.tocsc(),H_a,H_h.tocsc(),H_v.tocsc(),c0
 
 def assembleViscothermalSystemMatrix(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,numUnknowns):
+    """
+    Assemble the global system matrix of the viscothermal collocation BEM, according to:
+        S @ x = rhs
+    in uncondensed (10 DOFs per node), partially condensed (4 DOFs per node)
+    or fully condensed (1 DOF per node) format. The condensation is done using the
+    Schur-complement.
+    Note: Since the sub-blocks of the system matrix are mainly zero, diagonal or sparse
+    the full matrix will be sparse, too. For memory savings it will be stored in 
+    scipy dok --> csc format.
     
+    [in]  conf           Dictionary including all model configuration parameters 
+    [in]  discMesh       Dictionary containing the discontinuous physical mesh properties
+    [in]  G_a/h/v        Acoustic/thermal/viscous single layer potential
+    [in]  H_a/h/v        Acoustic/thermal/viscous double layer potential
+    [in]  c0             Integral free term
+    [in]  DT1            Global tangential derivative matrix in t1 direction
+    [in]  DT2            Global tangential derivative matrix in t2 direction
+    [in]  numUnknowns    Total number unknowns, depending on whether the systen was partially/fully condensed using the Schur-complement
+    [out] S              System matrix (left side of the BEM matrix equation)
+    
+    """
+      
     nN = discMesh['numNodes'] # number of Nodes on element
     
     # create local variables for viscothermal constants
@@ -656,10 +677,25 @@ def assembleViscothermalSystemMatrix(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT
     H_v += diags(c0) # add the integral free term for H_v by creating a sparse diag matrix   
     del c0,i
     
-    # assemble global matrix depending on requested system size
+    # assemble global matrix accordinh to the requested system size
     if numUnknowns == 10:
     
-        S = dok_matrix((nN*10,nN*10),dtype=complex) # global system matrix containing 10 sub-blocks (uncondesed, all physical unknowns remain)
+        """
+        Global system matrix containing 10 sub-blocks (uncondesed, all physical unknowns remain)
+        
+        \ Discretized acoustic BIE                   \      \ p_a      \
+        \ Discretized thermal BIE                    \      \ dp_a/dn  \
+        \ Discretized viscous BIE in x-direction     \      \ p_h      \
+        \ Discretized viscous BIE in y-direction     \      \ dp_h/dn  \
+        \ Discretized viscous BIE in z-direction     \   @  \ v_vx     \
+        \ Isothermal boundary condition              \      \ dv_vx/dn \
+        \ No-slip boundary condition in n-direction  \      \ v_vy     \
+        \ No-slip boundary condition in t1-direction \      \ dv_vy/dn \
+        \ No-slip boundary condition in t2-direction \      \ v_vz     \
+        \ Null-divergence equation                   \      \ dv_vz/dn \
+        """        
+        
+        S = dok_matrix((nN*10,nN*10),dtype=complex)
         
         diag_phi_a = calcScalarDiagMatrix(phi_a,nN)
         diag_phi_h = calcScalarDiagMatrix(phi_h,nN)
@@ -715,11 +751,20 @@ def assembleViscothermalSystemMatrix(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT
         S[9*nN:10*nN,7*nN:8*nN] = diag_ny                                   # * dv_vy/dn
         S[9*nN:10*nN,8*nN:9*nN] = DT1.multiply(t1z) + DT2.multiply(t2z)     # * v_vz
         S[9*nN:10*nN,9*nN:10*nN] = diag_nz                                  # * dv_vz/dn
-        del DT1,DT2,diag_nx,diag_ny,diag_nz,t1x,t1y,t1z,t2x,t2y,t2z 
-        
+        del DT1,DT2,diag_nx,diag_ny,diag_nz,t1x,t1y,t1z,t2x,t2y,t2z       
         
     elif numUnknowns == 4:
-        S = dok_matrix((nN*4,nN*4),dtype=complex) # global system matrix containing 4 sub-blocks (partially condensed, using the Schur-complement)
+            
+        """
+        Global system matrix containing 10 sub-blocks (partially condensed)
+        
+        \ No-slip boundary condition in n-direction  \      \ p_a  \
+        \ No-slip boundary condition in t1-direction \      \ v_vx \
+        \ No-slip boundary condition in t2-direction \   @  \ v_vy \
+        \ Null-divergence equation                   \      \ v_vz \
+        """
+        
+        S = dok_matrix((nN*4,nN*4),dtype=complex)
     
         # calculate result of the matrix product by use of direct solvers instead 
         # of explicitly building the inverses A@X = B --> X = A^-1@B
