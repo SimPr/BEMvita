@@ -287,18 +287,32 @@ def shiftIntoSameOrigin(fpMesh,contMesh):
 ######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
 from scipy.sparse import diags
 
-def calcScalarDiagMatrix(scalar,numNodes):
+def calcDiagMatrixFromScalar(scalar,m):
     """
     Create a sparse matrix with a specific value on the main diagonal.
+    The matrix is square and of size m x m.
     
     [in]   scalar       Scalar quantity
     [in]   numNodes     Overall number of physical nodes
     [out]  diag_matrix  Sparse diagonal matrix with specific value on main diagonal
     """  
     
-    diag_matrix = diags(scalar*np.ones(numNodes))
+    diag_matrix = diags(scalar*np.ones(m))
     
-    return diag_matrix
+    return diag_matrix.tocsc()
+
+def calcDiagMatrixFromArray(array):
+    """
+    Turn given 1D array into sparse diagonal matrix, where the array entries
+    will be on the main diagonal. The matrix is square and of size length(array)^2.
+    
+    [in]   array        1D array
+    [out]  diag_matrix  Sparse diagonal matrix with array values on the main diagonal
+    """  
+    
+    diag_matrix = diags(array)
+    
+    return diag_matrix.tocsc()
 
 def calcSparsity(M,sparseFormat):
     """

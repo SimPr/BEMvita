@@ -407,9 +407,9 @@ def calcLocalCoordinateDiagMatrices(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z):
     """
     Turn local normal and tangential vector coordinates into sparse diagonal matrices.
     
-    [in]  nx,y,z            Array containing the x,y,z coordinates of each nodal normal vector
-    [in]  t1x,y,z           Array containing the x,y,z coordinates of each nodal tangential vector in etaX direction
-    [in]  t2x,y,z           Array containing the x,y,z coordinates of each nodal tangential vector in etaY direction
+    [in]   nx,y,z           Array containing the x,y,z coordinates of each nodal normal vector
+    [in]   t1x,y,z          Array containing the x,y,z coordinates of each nodal tangential vector in etaX direction
+    [in]   t2x,y,z          Array containing the x,y,z coordinates of each nodal tangential vector in etaY direction
     [out]  diag_nx,y,z      Sparse diagonal matrix containing the x,y,z coordinates of each nodal normal vector
     [out]  diag_t1x,y,z     Sparse diagonal matrix containing the x,y,z coordinates of each nodal tangential vector in etaX direction
     [out]  diag_t2x,y,z     Sparse diagonal matrix containing the x,y,z coordinates of each nodal tangential vector in etaY direction

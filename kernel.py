@@ -347,7 +347,7 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
 
 from shapeIntFunc import get_dNdisc
 from localCoordinates import calc_dNdiscGlobal, calc_dNdiscTang, separateLocalCoordinates, calcLocalCoordinateDiagMatrices
-from auxiliaryFunctions import calcScalarDiagMatrix
+from auxiliaryFunctions import calcDiagMatrixFromScalar, calcDiagMatrixFromArray
 from scipy.sparse import dok_matrix, diags, linalg
 
 def tangentialDerivativeMatrices(conf,contMesh,discMesh):
@@ -633,30 +633,36 @@ def assembleViscothermalMatrices(conf,discMesh,contMesh,numCollocFieldPoints,poi
             
     return G_a,G_h.tocsc(),G_v.tocsc(),H_a,H_h.tocsc(),H_v.tocsc(),c0
 
-def assembleViscothermalSystemMatrix(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,numUnknowns):
+def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,v_b_n,v_b_t1,v_b_t2,p_inc,addIncidentPressure,numUnknowns):
     """
-    Assemble the global system matrix of the viscothermal collocation BEM, according to:
+    Assemble the global system matrix and the right-hand-side of the viscothermal 
+    collocation BEM, according to:
         S @ x = rhs
     in uncondensed (10 DOFs per node), partially condensed (4 DOFs per node)
     or fully condensed (1 DOF per node) format. The condensation is done using the
     Schur-complement.
-    Note: Since the sub-blocks of the system matrix are mainly zero, diagonal or sparse
-    the full matrix will be sparse, too. For memory savings it will be stored in 
+    Note: Since the sub-blocks of the uncondensed and partially condensed system matrix are mainly zero, 
+    diagonal or sparse the full matrix will be sparse, too. The same holds for the
+    right-hand-side. For memory savings both will be stored in 
     scipy dok --> csc format. For the null-divergence equation, the tangential vectors 
-    need to be broadcasted by multiplication with 1^T, because the derivation via 
-    DT is build by summation over all interpolation functions. This is not the 
-    case for the normal direction, where the normal vector is diagonalized for matrix multiplication.
+    need to be broadcasted by multiplication with 1^T and then Hadamard-multiplied with DT,
+    because the derivative is build by summation over all interpolation functions. This is not the 
+    case for the normal direction, where the normal vector is diagonalized an then matrix-multiplied.
+    In general the following holds: diag_arr@mat = mat.multiply(arr).
     
-    [in]  conf           Dictionary including all model configuration parameters 
-    [in]  discMesh       Dictionary containing the discontinuous physical mesh properties
-    [in]  G_a/h/v        Acoustic/thermal/viscous single layer potential
-    [in]  H_a/h/v        Acoustic/thermal/viscous double layer potential
-    [in]  c0             Integral free term
-    [in]  DT1            Global tangential derivative matrix in t1 direction
-    [in]  DT2            Global tangential derivative matrix in t2 direction
-    [in]  numUnknowns    Total number unknowns, depending on whether the systen was partially/fully condensed using the Schur-complement
-    [out] S              System matrix
-    
+    [in]  conf                  Dictionary including all model configuration parameters 
+    [in]  discMesh              Dictionary containing the discontinuous physical mesh properties
+    [in]  G_a/h/v               Acoustic/thermal/viscous single layer potential
+    [in]  H_a/h/v               Acoustic/thermal/viscous double layer potential
+    [in]  c0                    Integral free term
+    [in]  DT1                   Global tangential derivative matrix in t1 direction
+    [in]  DT2                   Global tangential derivative matrix in t2 direction
+    [in]  p_inc                 Complex incident pressure field
+    [in]  v_b_n/t1/t2           Normal and tangential boundary velocity
+    [in]  addIncidentPressure   Boolean value to determine wether an incident pressure field is applied as boundary condition or not
+    [in]  numUnknowns           Total number unknowns, depending on whether the systen was partially/fully condensed using the Schur-complement
+    [out] S                     System matrix
+    [out] rhs                   Right-hand-side array
     """
       
     nN = discMesh['numNodes'] # number of Nodes on element
@@ -671,7 +677,7 @@ def assembleViscothermalSystemMatrix(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT
     # create local arrays and diag matrices for the nodal local coordinate components
     nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z = separateLocalCoordinates(discMesh)
     diag_nx,diag_ny,diag_nz,diag_t1x,diag_t1y,diag_t1z,diag_t2x,diag_t2y,diag_t2z = calcLocalCoordinateDiagMatrices(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z)
-    del nx,ny,nz,discMesh
+    del discMesh
     
     # add the integral free term to the double layer potentials
     for i in range(nN): # add the integral free term for H_a by looping through diagonal entries to avoid creating a new dense diag matrix
@@ -680,30 +686,42 @@ def assembleViscothermalSystemMatrix(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT
     H_v += diags(c0) # add the integral free term for H_v by creating a sparse diag matrix   
     del c0,i
     
-    # assemble global matrix accordinh to the requested system size
+    # assemble global matrix according to the requested system size
     if numUnknowns == 10:
     
         """
         Global system matrix containing 10 sub-blocks (uncondesed, all physical unknowns remain)
         
-        \ Discretized acoustic BIE                   \      \ p_a      \
-        \ Discretized thermal BIE                    \      \ dp_a/dn  \
-        \ Discretized viscous BIE in x-direction     \      \ p_h      \
-        \ Discretized viscous BIE in y-direction     \      \ dp_h/dn  \
-        \ Discretized viscous BIE in z-direction     \   @  \ v_vx     \
-        \ Isothermal boundary condition              \      \ dv_vx/dn \
-        \ No-slip boundary condition in n-direction  \      \ v_vy     \
-        \ No-slip boundary condition in t1-direction \      \ dv_vy/dn \
-        \ No-slip boundary condition in t2-direction \      \ v_vz     \
-        \ Null-divergence equation                   \      \ dv_vz/dn \
+        \ Discretized acoustic BIE                   \      \ p_a      \     \ -p_inc \
+        \ Discretized thermal BIE                    \      \ dp_a/dn  \     \    0   \ 
+        \ Discretized viscous BIE in x-direction     \      \ p_h      \     \    0   \
+        \ Discretized viscous BIE in y-direction     \      \ dp_h/dn  \     \    0   \
+        \ Discretized viscous BIE in z-direction     \   @  \ v_vx     \  =  \    0   \
+        \ Isothermal boundary condition              \      \ dv_vx/dn \     \    0   \
+        \ No-slip boundary condition in n-direction  \      \ v_vy     \     \ v_b_n  \
+        \ No-slip boundary condition in t1-direction \      \ dv_vy/dn \     \ v_b_t1 \
+        \ No-slip boundary condition in t2-direction \      \ v_vz     \     \ v_b_t2 \
+        \ Null-divergence equation                   \      \ dv_vz/dn \     \    0   \
         """        
+        del nx,ny,nz
         
         S = dok_matrix((nN*10,nN*10),dtype=complex)
+        rhs = dok_matrix((nN*10,1),dtype=complex)
         
-        diag_phi_a = calcScalarDiagMatrix(phi_a,nN)
-        diag_phi_h = calcScalarDiagMatrix(phi_h,nN)
-        diag_tau_a = calcScalarDiagMatrix(tau_a,nN)
-        diag_tau_h = calcScalarDiagMatrix(tau_h,nN)        
+        # assemble rhs
+        if addIncidentPressure:
+            rhs[0*nN:1*nN,0] = -p_inc
+        rhs[6*nN:7*nN,0] = v_b_n
+        rhs[7*nN:8*nN,0] = v_b_t1
+        rhs[8*nN:9*nN,0] = v_b_t2
+        
+        rhs = rhs.tocsc()
+        
+        # assemble S
+        diag_phi_a = calcDiagMatrixFromScalar(phi_a,nN)
+        diag_phi_h = calcDiagMatrixFromScalar(phi_h,nN)
+        diag_tau_a = calcDiagMatrixFromScalar(tau_a,nN)
+        diag_tau_h = calcDiagMatrixFromScalar(tau_h,nN)        
         
         # row 1
         S[0*nN:1*nN,0*nN:1*nN]  = H_a                   # * p_a
@@ -754,28 +772,43 @@ def assembleViscothermalSystemMatrix(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT
         S[9*nN:10*nN,7*nN:8*nN] = diag_ny                                   # * dv_vy/dn
         S[9*nN:10*nN,8*nN:9*nN] = DT1.multiply(t1z) + DT2.multiply(t2z)     # * v_vz
         S[9*nN:10*nN,9*nN:10*nN] = diag_nz                                  # * dv_vz/dn
-        del DT1,DT2,diag_nx,diag_ny,diag_nz,t1x,t1y,t1z,t2x,t2y,t2z       
+        #del DT1,DT2,diag_nx,diag_ny,diag_nz,t1x,t1y,t1z,t2x,t2y,t2z
+        
+        S = S.tocsc()
         
     elif numUnknowns == 4:
             
         """
-        Global system matrix containing 10 sub-blocks (partially condensed)
+        Global system matrix containing 4 sub-blocks (partially condensed)
         
-        \ No-slip boundary condition in n-direction  \      \ p_a  \
-        \ No-slip boundary condition in t1-direction \      \ v_vx \
-        \ No-slip boundary condition in t2-direction \   @  \ v_vy \
-        \ Null-divergence equation                   \      \ v_vz \
+        \ No-slip boundary condition in n-direction  \      \ p_a  \     \ v_b_n - phi_a*G_a^(-1)@p_inc \
+        \ No-slip boundary condition in t1-direction \      \ v_vx \     \ v_b_t1                       \
+        \ No-slip boundary condition in t2-direction \   @  \ v_vy \  =  \ v_b_t2                       \
+        \ Null-divergence equation                   \      \ v_vz \     \   0                          \
         """
+        del nx,ny,nz
         
         S = dok_matrix((nN*4,nN*4),dtype=complex)
+        rhs = dok_matrix((nN*10,1),dtype=complex)
+        
+        # assemble rhs
+        rhs[0*nN:1*nN,0] = v_b_n
+        if addIncidentPressure:
+            rhs[0*nN:1*nN,0] -= (phi_a*np.linalg.inv(G_a)) @ p_inc
+        rhs[1*nN:2*nN,0] = v_b_t1
+        rhs[2*nN:3*nN,0] = v_b_t2
+        
+        rhs = rhs.tocsc()
     
+        # assemble S
+        
         # calculate result of the matrix product by use of direct solvers instead 
         # of explicitly building the inverses A@X = B --> X = A^-1@B
         G_ainvH_a = np.linalg.solve(G_a,H_a) # dense direct solver
         del G_a,H_a
-        G_hinvH_h = linalg.spsolve(G_h,H_h) # sparse direct solver
+        G_hinvH_h = linalg.spsolve(G_h,H_h).tocsc() # sparse direct solver
         del G_h,H_h            
-        G_vinvH_v = linalg.spsolve(G_v,H_v)                        
+        G_vinvH_v = linalg.spsolve(G_v,H_v).tocsc()                        
         del G_v,H_v
         
         # row 1
@@ -797,14 +830,71 @@ def assembleViscothermalSystemMatrix(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT
         S[2*nN:3*nN,3*nN:4*nN]  = diag_t2z   # *v_vz
         del phi_a,phi_h,tau_a,tau_h,diag_t2x,diag_t2y,diag_t2z
         # row 4
-        S[3*nN:4*nN,1*nN:2*nN]  = G_vinvH_v.multiply(diag_nx) + DT1.multiply(t1x) + DT2.multiply(t2x)   # *v_vx
-        S[3*nN:4*nN,2*nN:3*nN]  = G_vinvH_v.multiply(diag_ny) + DT1.multiply(t1y) + DT2.multiply(t2y)   # *v_vy
-        S[3*nN:4*nN,3*nN:4*nN]  = G_vinvH_v.multiply(diag_nz) + DT1.multiply(t1z) + DT2.multiply(t2z)   # *v_vz
-        del G_vinvH_v,DT1,DT2,diag_nx,diag_ny,diag_nz,t1x,t1y,t1z,t2x,t2y,t2z        
+        S[3*nN:4*nN,1*nN:2*nN]  = diag_nx@G_vinvH_v + DT1.multiply(t1x) + DT2.multiply(t2x)   # *v_vx
+        S[3*nN:4*nN,2*nN:3*nN]  = diag_ny@G_vinvH_v + DT1.multiply(t1y) + DT2.multiply(t2y)   # *v_vy
+        S[3*nN:4*nN,3*nN:4*nN]  = diag_nz@G_vinvH_v + DT1.multiply(t1z) + DT2.multiply(t2z)   # *v_vz
+        #del G_vinvH_v,DT1,DT2,diag_nx,diag_ny,diag_nz,t1x,t1y,t1z,t2x,t2y,t2z 
+        
+        S = S.tocsc()
+        
+    elif numUnknowns == 1:
+            
+        """
+        Global system matrix containing 1 sub-block (fully condensed)
+        
+        \ Null-divergence equation \   @   \ p_a \ = \ ... \
+        """
+
+        # assemble rhs
+        
+        # calculate required inverse of diag matrices for the nodal local coordinate components
+        inv_diag_t1x = calcDiagMatrixFromArray(1/t1x)
+        inv_diag_nz = calcDiagMatrixFromArray(1/nz)
+        del nx,ny,nz,diag_t2y
+    
+        # calculate result of the matrix product by use of direct solvers instead 
+        # of explicitly building the inverses A@X = B --> X = A^-1@B
+        G_ainvH_a = np.linalg.solve(G_a,H_a) # dense direct solver
+        del H_a
+        G_hinvH_h = linalg.spsolve(G_h,H_h).tocsc() # sparse direct solver
+        del G_h,H_h            
+        G_vinvH_v = linalg.spsolve(G_v,H_v).tocsc()                       
+        del G_v,H_v
+        
+        # calculate intermediate coefficients
+        r_ah = phi_a-tau_a/tau_h*phi_h # scalar coefficient for relation between acoustic and thermal pressure
+        
+        # calculate intermediate matrices (TO DO: Check if perfomance can be improved if multiplication is done based on numpy array and not with sparse diag matrices)
+        M_x = inv_diag_t1x @ (diag_nx@G_vinvH_v+ DT1.multiply(t1x) + DT2.multiply(t2x))
+        M_y = diag_ny@G_vinvH_v + DT1.multiply(t1y) + DT2.multiply(t2y)
+        M_z = diag_nz@G_vinvH_v + DT1.multiply(t1z) + DT2.multiply(t2z)
+        del G_vinvH_v,t1x,t1y,t1z,t2x,t2y,t2z
+        M_A = diag_t1y@diag_ny + diag_t1z@diag_nz
+        M_B = inv_diag_t1x @ (diag_nz @ (diag_t1x @ (phi_a*G_ainvH_a - G_hinvH_h.multiply(tau_a/tau_h*phi_h)) - diag_nx.multiply(r_ah)@DT1) + diag_t2z.multiply(r_ah) @ (diag_t1x@DT2 - diag_t2x@DT1))
+        del G_ainvH_a,G_hinvH_h,DT2
+        M_C = inv_diag_t1x @ (diag_nz@diag_nx + diag_t2z@diag_t2x)
+        del inv_diag_t1x,diag_nx
+        M_D = inv_diag_nz @ (diag_t2x + diag_ny@M_C)
+        del diag_t2x
+        M_E = inv_diag_nz @ (diag_t1x + diag_ny@diag_t2z)
+        del diag_t1x
+        
+        rhs = (M_x@M_A - M_y@diag_ny - M_z@diag_nz) @ v_b_n 
+        rhs += (-M_x @ (np.eye(nN) + diag_t1y@M_D + diag_t1z @ M_C) + M_y@M_D + M_z@M_C) @ v_b_t1
+        del M_C,M_D
+        rhs += (M_x @ (diag_t1y@M_E + diag_t1z@diag_t2z) - M_y@M_E - M_z@diag_t2z) @ v_b_t2
+        del M_E,diag_t1y,diag_t1z,diag_t2z
+        if addIncidentPressure:
+            rhs += (-M_x@M_A + M_y@diag_ny + M_z@diag_nz) @ (phi_a*np.linalg.inv(G_a)) @ p_inc           
+        del G_a,diag_nz
+        
+        # assemble S 
+        S = M_x @ (-DT1.multiply(r_ah) + inv_diag_nz@M_A@M_B) - M_y@inv_diag_nz@diag_ny@M_B - M_z@M_B # * p_a
+        #del DT1,M_x,M_y,M_z,M_A,M_B,inv_diag_nz,diag_ny 
         
     else: print("Given number of unknowns not implemented yet for viscothermal BEM matrix system!")
     
-    return S.tocsc()
+    return S, rhs
 
 
 ######## UNUSED/NOT WORKING FUNCTIONS #########################################
