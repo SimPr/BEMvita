@@ -350,7 +350,7 @@ from localCoordinates import calc_dNdiscGlobal, calc_dNdiscTang, separateLocalCo
 from auxiliaryFunctions import calcScalarDiagMatrix
 from scipy.sparse import dok_matrix, diags, linalg
 
-def DT_matrices(conf,contMesh,discMesh):
+def tangentialDerivativeMatrices(conf,contMesh,discMesh):
     """
     Assemble the global tangential derivative matrices for viscothermal acoustics. 
     Note: For memory savings the sparse matrices are stored in scipy csc format.
@@ -642,7 +642,10 @@ def assembleViscothermalSystemMatrix(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT
     Schur-complement.
     Note: Since the sub-blocks of the system matrix are mainly zero, diagonal or sparse
     the full matrix will be sparse, too. For memory savings it will be stored in 
-    scipy dok --> csc format.
+    scipy dok --> csc format. For the null-divergence equation, the tangential vectors 
+    need to be broadcasted by multiplication with 1^T, because the derivation via 
+    DT is build by summation over all interpolation functions. This is not the 
+    case for the normal direction, where the normal vector is diagonalized for matrix multiplication.
     
     [in]  conf           Dictionary including all model configuration parameters 
     [in]  discMesh       Dictionary containing the discontinuous physical mesh properties
@@ -652,7 +655,7 @@ def assembleViscothermalSystemMatrix(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT
     [in]  DT1            Global tangential derivative matrix in t1 direction
     [in]  DT2            Global tangential derivative matrix in t2 direction
     [in]  numUnknowns    Total number unknowns, depending on whether the systen was partially/fully condensed using the Schur-complement
-    [out] S              System matrix (left side of the BEM matrix equation)
+    [out] S              System matrix
     
     """
       
@@ -670,7 +673,7 @@ def assembleViscothermalSystemMatrix(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT
     diag_nx,diag_ny,diag_nz,diag_t1x,diag_t1y,diag_t1z,diag_t2x,diag_t2y,diag_t2z = calcLocalCoordinateDiagMatrices(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z)
     del nx,ny,nz,discMesh
     
-    # add the integral free term to double layer potential
+    # add the integral free term to the double layer potentials
     for i in range(nN): # add the integral free term for H_a by looping through diagonal entries to avoid creating a new dense diag matrix
         H_a[i,i] += c0[i]            
     H_h += diags(c0) # add the integral free term for H_h by creating a sparse diag matrix          
@@ -795,7 +798,7 @@ def assembleViscothermalSystemMatrix(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT
         del phi_a,phi_h,tau_a,tau_h,diag_t2x,diag_t2y,diag_t2z
         # row 4
         S[3*nN:4*nN,1*nN:2*nN]  = G_vinvH_v.multiply(diag_nx) + DT1.multiply(t1x) + DT2.multiply(t2x)   # *v_vx
-        S[3*nN:4*nN,2*nN:3*nN]  = G_vinvH_v.multiply(diag_ny) + DT1.multiply(t1y) + DT2.multiply(t2x)   # *v_vy
+        S[3*nN:4*nN,2*nN:3*nN]  = G_vinvH_v.multiply(diag_ny) + DT1.multiply(t1y) + DT2.multiply(t2y)   # *v_vy
         S[3*nN:4*nN,3*nN:4*nN]  = G_vinvH_v.multiply(diag_nz) + DT1.multiply(t1z) + DT2.multiply(t2z)   # *v_vz
         del G_vinvH_v,DT1,DT2,diag_nx,diag_ny,diag_nz,t1x,t1y,t1z,t2x,t2y,t2z        
         
@@ -808,7 +811,7 @@ def assembleViscothermalSystemMatrix(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT
 
 def polynomTrafoGaussPoints(etaGP,elementType,idxRmin,D):
     """
-    3rd grade polynomial transformation of local 2D Gauss point coordinates to 
+    3rd order polynomial transformation of local 2D Gauss point coordinates to 
     condense Gauss points on element close to singularity.
     Taken from Telles1987
     Note: Doesn't work propperly yet, so doesn't get called. Otherwise functions 
