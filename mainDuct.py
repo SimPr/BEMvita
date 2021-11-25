@@ -65,7 +65,13 @@ def BEM3D():
     
     # get 1D coords and node Ids in direction evalCoord, which are unique in plane evalLocation (required for field point/analytic/plotting/error)
     evalCoords,evalIdx,numAnPts = getUnique1DIndices (conf['evalCoord'],conf['evalLocation'],discMesh['nodes']) 
-    
+
+##### PROCESSING: FMM OCTREE ###########################################
+
+    from octree import Octree
+    octree = Octree(discMesh)
+    sys.exit(0)
+
 ##### PROCESSING: BOUNDARY SOLUTION ###########################################
 
     # initialize solution array
