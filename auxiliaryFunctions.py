@@ -297,9 +297,9 @@ def calcDiagMatrixFromScalar(scalar,m):
     [out]  diag_matrix  Sparse diagonal matrix with specific value on main diagonal
     """  
     
-    diag_matrix = diags(scalar*np.ones(m))
+    diag_matrix = diags(scalar*np.ones(m),format="csc")
     
-    return diag_matrix.tocsc()
+    return diag_matrix
 
 def calcDiagMatrixFromArray(array):
     """
@@ -310,9 +310,9 @@ def calcDiagMatrixFromArray(array):
     [out]  diag_matrix  Sparse diagonal matrix with array values on the main diagonal
     """  
     
-    diag_matrix = diags(array)
+    diag_matrix = diags(array,format="csc")
     
-    return diag_matrix.tocsc()
+    return diag_matrix
 
 def calcSparsity(M,sparseFormat):
     """
@@ -329,4 +329,49 @@ def calcSparsity(M,sparseFormat):
         sparsity = 1.0 - (np.count_nonzero(M) / float(M.size))
 
     print("Sparsity: ",sparsity*100," %")
+    
+def evalTimeAndPeakMemory(module_name,func_name,func_inputs,n_iter):
+    """
+    Evaluate the wall-time and peak memory usage of a function call as 
+    mean value of n_iter repetitions.
+    Adapted from: https://gist.github.com/maciejkula/17d336eae88d3f3529dc
+    
+    [in]   module_name     Name of the module the function is imported from
+    [in]   func_name       Name of the function which shell be analyzed
+    [in]   func_inputs     Tuple of the required input variables for the function call
+    [in]   n_iter          Number of iterations for memory and and evalation
+
+    """  
+
+    from multiprocessing import Process, Queue
+    import resource
+    import time
+    
+    def bench(queue,func,func_inputs):
+        
+        start_time = time.time()
+        start_mem = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        func(*func_inputs)
+        stop_mem = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        stop_time = time.time()
+        queue.put((float(stop_mem - start_mem), float(stop_time - start_time)))
+    
+    print('Calculating memory and time for sparse matrix assembly, %s runs' % (n_iter))
+
+    process = Process()
+    rss, elapsed = [], []
+    module = __import__(module_name)
+    func = getattr(module, func_name)
+
+    for _ in range(n_iter):
+
+        queue = Queue()
+        process = Process(target=bench, args=(queue,func,func_inputs)) # process needs to be executed in separate function to get memory usage
+        process.start()
+        mem, tm = queue.get()
+        rss.append(mem)
+        elapsed.append(tm)
+        process.join()
+
+    print('Memory delta (MiB): %s --- time %s' % (np.mean(rss) / 1024, np.mean(elapsed)))
         

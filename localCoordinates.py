@@ -415,16 +415,16 @@ def calcLocalCoordinateDiagMatrices(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z):
     [out]  diag_t2x,y,z     Sparse diagonal matrix containing the x,y,z coordinates of each nodal tangential vector in etaY direction
     """
  
-    diag_nx = diags(nx)
-    diag_ny = diags(ny)
-    diag_nz = diags(nz)
+    diag_nx = diags(nx,format="csc")
+    diag_ny = diags(ny,format="csc")
+    diag_nz = diags(nz,format="csc")
     
-    diag_t1x = diags(t1x)
-    diag_t1y = diags(t1y)
-    diag_t1z = diags(t1z)
+    diag_t1x = diags(t1x,format="csc")
+    diag_t1y = diags(t1y,format="csc")
+    diag_t1z = diags(t1z,format="csc")
     
-    diag_t2x = diags(t2x)
-    diag_t2y = diags(t2y)
-    diag_t2z = diags(t2z)
+    diag_t2x = diags(t2x,format="csc")
+    diag_t2y = diags(t2y,format="csc")
+    diag_t2z = diags(t2z,format="csc")
     
     return diag_nx,diag_ny,diag_nz,diag_t1x,diag_t1y,diag_t1z,diag_t2x,diag_t2y,diag_t2z
