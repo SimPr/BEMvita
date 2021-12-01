@@ -21,7 +21,7 @@ def test_shapeFunctions():
         etaCont = evalContLocCoord(elementType)
         N = get_N(elementType,etaCont)
         
-        if np.all(np.abs(N-np.eye(N.shape[0]))>10e-17): 
+        if np.all(np.abs(N-np.eye(N.shape[0]))>1e-17): 
             raise Exception("Shape function is broken for "+elementType+" elements!")    
 
 
@@ -44,7 +44,7 @@ def test_interpolationFunctions():
         etaDisc = evalDiscLocCoord(shape,p,n,alpha)
         Ndisc = get_Ndisc(shape,p,n,alpha,etaDisc)
         
-        if np.all(np.abs(Ndisc-np.eye(n))>10e-17): 
+        if np.all(np.abs(Ndisc-np.eye(n))>1e-17): 
             raise Exception("Interpolation function is broken for triangles of order "+str(p)+"!")
    
     shape = "quadrilateral"    
@@ -54,7 +54,7 @@ def test_interpolationFunctions():
         etaDisc = evalDiscLocCoord(shape,p,n,alpha)
         Ndisc = get_Ndisc(shape,p,n,alpha,etaDisc)
         
-        if np.all(np.abs(Ndisc-np.eye(n))>10e-17): 
+        if np.all(np.abs(Ndisc-np.eye(n))>1e-17): 
             raise Exception("Interpolation function is broken for quadrilaterals of order "+str(p)+" with "+str(n)+" physical nodes!")
           
     

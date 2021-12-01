@@ -314,23 +314,24 @@ def calcDiagMatrixFromArray(array):
     
     return diag_matrix
 
-def calcSparsity(M,sparseFormat):
+def calcSparsity(mat):
     """
     Calculate the sparsity (percentage of non-zero values) of a given matrix.
     
     [in]   M            Scipy sparse or numpy dense matrix
-    [in]   isSparse     Boolean value to determine whether the input matrix is sparse or not
     """    
     
-    if sparseFormat: 
-        
-        sparsity = 1.0 - (M.count_nonzero() / float(M.toarray().size))
-    else:        
-        sparsity = 1.0 - (np.count_nonzero(M) / float(M.size))
-
-    print("Sparsity: ",sparsity*100," %")
+    if type(mat).__name__ in ["dok_matrix","lil_matrix","coo_matrix","csr_matrix","csc_matrix"]:       
+        sparsity = 1.0 - (mat.count_nonzero() / float(mat.toarray().size))
+        print("Sparsity: ",sparsity*100," %")
+    elif type(mat).__name__ == "ndarray":        
+        sparsity = 1.0 - (np.count_nonzero(mat) / float(mat.size))
+        print("Sparsity: ",sparsity*100," %")
+    else:
+        print('Error: ' + type(mat).__name__ + ' not supported format!')
     
-def evalTimeAndPeakMemory(module_name,func_name,func_inputs,n_iter):
+    
+def evalProcessTimeAndPeakMemory(module_name,func_name,func_inputs,n_iter):
     """
     Evaluate the wall-time and peak memory usage of a function call as 
     mean value of n_iter repetitions.
@@ -374,5 +375,31 @@ def evalTimeAndPeakMemory(module_name,func_name,func_inputs,n_iter):
         elapsed.append(tm)
         process.join()
 
-    print('Peak memory (MB): %s --- time (s) %s' % (np.mean(rss)*10e-6, np.mean(elapsed)))
+    print('Peak memory (MB): %s --- time (s) %s' % (np.mean(rss)*1e-6, np.mean(elapsed)))
+    
+def calcMatrixMemoryUsage(mat):
+    """
+    Calculate and print out memory usage of a given dense/sparse matrix.
+    
+    [in]   mat      Dense/sparse matrix of certain data type
+    """    
+    
+    if type(mat).__name__ == "ndarray": 
+        np_mem = mat.nbytes*10e-6
+        print(f'Dense numpy array: {np_mem} MB')
+    elif type(mat).__name__ in ["csr_matrix","csc_matrix"]:
+        cs_mem = (mat.data.nbytes + mat.indptr.nbytes + mat.indices.nbytes)*1e-6
+        print(f'Sparse csr/csc matrix: {cs_mem} MB')
+        mtrx = mat.todense()
+        mtrx_mem = (mtrx.nbytes + mtrx.__sizeof__())*1e-6
+        print(f'To dense: {mtrx_mem} MB')
+    elif type(mat).__name__ == "coo_matrix":    
+        # data memory and overhead memory
+        coo_mem = (sum(obj.nbytes for obj in [mat.data, mat.row, mat.col]) + sum(obj.__sizeof__() for obj in [mat, mat.data, mat.row, mat.col]))*1e-6
+        print(f'Sparse coo_matrix: {coo_mem} MB')
+        mtrx = mat.todense()
+        mtrx_mem = (mtrx.nbytes + mtrx.__sizeof__())*1e-6
+        print(f'To dense: {mtrx_mem} MB')
+    else:
+        print('Error: ' + type(mat).__name__ + ' not supported format!')
         

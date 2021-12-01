@@ -136,7 +136,7 @@ def BEM3D():
             
             # solve BEM FP equation: c(y)*p(y)=g^T(y)*vs+g^T(y)*Y*p(x)-h^T(y)*p(x)
             p_fp = np.matmul(g,vs)+np.matmul((np.matmul(g,Y)-h),p_array[:,f][:,None])
-            if np.all(np.abs(c0) > 10e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
+            if np.all(np.abs(c0) > 1e-4): # c0 nearly 0 if poorly clipped field point mesh contains points in- and outside domain
                 p_fp = p_fp/c0.T 
             else: print("Due to some points in complementary domain no division by c0!")
             
