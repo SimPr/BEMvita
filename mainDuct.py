@@ -44,7 +44,15 @@ def BEM3D():
     from kernel import matrixAssembly
     
     import numpy as np
-    from scipy.io import savemat
+    import os
+    
+    # create target directory if non existent
+    dirName = 'out'
+    if not os.path.exists(dirName):
+        os.mkdir(dirName)
+        print("The sub-directory ./"+dirName+" is now created.")
+    else:    
+        print("The sub-directory ./"+dirName+" already exists.")
   
     # load frequency independend model configurations and material properties
     conf = configDuct()
@@ -222,15 +230,18 @@ def BEM3D():
         #contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         #contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         
-        
-        
 ##### POSTPROCESSING: EXPORT ##################################################
-    
-    #wd_dict = {"G": G, "H": H, "Y": Y, "vs": vs, "conf": conf,"p": p_array,"p_analytic":p_analytic_array,"p_fp":p_fp_array,"eps":eps,"epsRel":epsRel}
-   
+      
     if saveResults:    
-        #np.save(exportName+".npy", wd_dict)
-        savemat (exportName+".mat",wd_dict)
+        
+        from scipy.io import savemat
+          
+        #wd_dict = {"G": G, "H": H, "Y": Y, "vs": vs, "conf": conf,"p": p_array,"p_analytic":p_analytic_array,"p_fp":p_fp_array,"eps":eps,"epsRel":epsRel}
+ 
+        #np.save("./out/"+exportName+".npy", wd_dict)
+        savemat ("./out/"+exportName+".mat",wd_dict)
+        
+        print("Saving work space variables to ./out successfull!") 
     
     if exportResults:
         
@@ -244,6 +255,9 @@ def BEM3D():
         vtkExport_discGeometry(discMesh,conf) # export coordinates of discontinuous geometry
         vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx) # export values and coordinates of boundary conditions    
         vtkExport_discNodesLocalCoord(discMesh,conf) # export normals and tangentials in discontinuous nodes as vector quantities  
+        
+        print("Export of .vtk files to ./out successfull!") 
+            
     return #wd_dict
         
 ##### SYSTEM CALL #############################################################

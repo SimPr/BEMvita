@@ -905,7 +905,6 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
     
     return S, rhs
 
-
 ######## UNUSED/NOT WORKING FUNCTIONS #########################################
 
 def polynomTrafoGaussPoints(etaGP,elementType,idxRmin,D):
