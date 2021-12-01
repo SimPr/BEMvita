@@ -676,7 +676,7 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
     # create local arrays and diag matrices for the nodal local coordinate components
     nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z = separateLocalCoordinates(discMesh)
     diag_nx,diag_ny,diag_nz,diag_t1x,diag_t1y,diag_t1z,diag_t2x,diag_t2y,diag_t2z = calcLocalCoordinateDiagMatrices(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z)
-    del discMesh
+    del discMesh,nx,ny
     
     # add the integral free term to the double layer potentials
     for i in range(nN): # add the integral free term for H_a by looping through diagonal entries to avoid creating a new dense diag matrix
@@ -702,7 +702,7 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         \ No-slip boundary condition in t2-direction \      \ v_vz     \     \ v_b_t2 \
         \ Null-divergence equation                   \      \ dv_vz/dn \     \    0   \
         """        
-        del nx,ny,nz
+        del nz
         
         # pre-allocate memory
         S = lil_matrix((nN*10,nN*10),dtype=complex)
@@ -786,7 +786,7 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         \ No-slip boundary condition in t2-direction \   @  \ v_vy \  =  \ v_b_t2                       \
         \ Null-divergence equation                   \      \ v_vz \     \   0                          \
         """
-        del nx,ny,nz
+        del nz
         
         # pre-allocate memory
         S = lil_matrix((nN*4,nN*4),dtype=complex)
@@ -846,7 +846,7 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         
         \ Null-divergence equation \   @   \ p_a \ = \ ... \
         """
-        del nx,ny,diag_t2y
+        del diag_t2y
         
         # calculate required inverse of diag matrices for the nodal local coordinate components
         inv_diag_t1x = calcDiagMatrixFromArray(1/t1x)
@@ -865,7 +865,7 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         # calculate intermediate coefficients
         r_ah = phi_a-tau_a/tau_h*phi_h # scalar coefficient for relation between acoustic and thermal pressure
         
-        # calculate intermediate matrices (TO DO: Check if perfomance can be improved if multiplication is done based on numpy array and not with sparse diag matrices)
+        # calculate intermediate matrices 
         # Note: All matrices, besides M_B, are sparse.
         M_x = inv_diag_t1x.dot(diag_nx.dot(G_vinvH_v)+ DT1.multiply(t1x) + DT2.multiply(t2x))
         M_y = diag_ny.dot(G_vinvH_v) + DT1.multiply(t1y) + DT2.multiply(t2y)

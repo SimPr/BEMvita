@@ -335,6 +335,7 @@ def evalTimeAndPeakMemory(module_name,func_name,func_inputs,n_iter):
     Evaluate the wall-time and peak memory usage of a function call as 
     mean value of n_iter repetitions.
     Adapted from: https://gist.github.com/maciejkula/17d336eae88d3f3529dc
+    and https://newbedev.com/total-memory-used-by-python-process
     
     [in]   module_name     Name of the module the function is imported from
     [in]   func_name       Name of the function which shell be analyzed
@@ -350,13 +351,13 @@ def evalTimeAndPeakMemory(module_name,func_name,func_inputs,n_iter):
     def bench(queue,func,func_inputs):
         
         start_time = time.time()
-        start_mem = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        start_mem = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss # peak memory usage (kilobytes on Linux, bytes on Mac OS) 
         func(*func_inputs)
         stop_mem = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         stop_time = time.time()
         queue.put((float(stop_mem - start_mem), float(stop_time - start_time)))
     
-    print('Calculating memory and time for sparse matrix assembly, %s runs' % (n_iter))
+    print('Calculating memory and time for sparse matrix assembly as mean of %s runs' % (n_iter))
 
     process = Process()
     rss, elapsed = [], []
@@ -373,5 +374,5 @@ def evalTimeAndPeakMemory(module_name,func_name,func_inputs,n_iter):
         elapsed.append(tm)
         process.join()
 
-    print('Memory delta (MiB): %s --- time %s' % (np.mean(rss) / 1024, np.mean(elapsed)))
+    print('Peak memory (MB): %s --- time (s) %s' % (np.mean(rss)*10e-6, np.mean(elapsed)))
         
