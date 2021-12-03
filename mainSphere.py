@@ -31,7 +31,7 @@ def BEM3D():
     # main options (rest in configurationData.py)
     integrateSingular = True
     evaluateFieldPoints, fpGeometry = True , '....stl' # optionally use additional mesh file as field points
-    exportResults, saveResults, exportName = False, False, 'testSphere'
+    exportResults, saveResults, exportName = True, False, 'testSphere'
     evaluateAnalytic = True
     evaluateError, plotError = True, True
     plotMesh = True
@@ -47,12 +47,11 @@ def BEM3D():
     import os
     
     # create target directory if non existent
-    dirName = 'out'
-    if not os.path.exists(dirName):
-        os.mkdir(dirName)
-        print("The sub-directory ./"+dirName+" is now created.")
+    if not os.path.exists("out"):
+        os.mkdir("out")
+        print("The sub-directory ./out is now created.")
     else:    
-        print("The sub-directory ./"+dirName+" already exists.")
+        print("The sub-directory ./out already exists.")
   
     # load frequency independend model configurations and material properties
     conf = configSphere()

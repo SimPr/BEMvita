@@ -642,7 +642,7 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
     or fully condensed (1 DOF per node) format. The condensation is done using the
     Schur-complement. Furthermore, for the fully condensed system, the matrix-matrix-product 
     G^-1@H and a temporary value for the viscous velocities will be returned, to avoid recalculation of all 
-    intermediate matrices for later reconstruction of the condensed DOFs.
+    intermediate matrices while later reconstructing the condensed DOFs.
     Note: 
     - Since the sub-blocks of the uncondensed and partially condensed system matrix are mainly zero, 
     diagonal or sparse the full matrix will be sparse, too. For memory savings 
@@ -653,23 +653,23 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
     because the derivative is build by summation over all interpolation functions. This is not the 
     case for the normal direction, where the normal vector is diagonalized and then matrix-multiplied.
     In general the following holds: diag_arr@mat = (arr*1^T) o mat = mat_sparse.multiply(arr)
-    - A_dense.dot(B_sparse) doesn't work since numpy operator cannot interpret sparse factor
-    A_sparse.dot(B_dense) on the other hand works, because scipy operator passes characteristic 
-    for math operation to second factor. As a remedy use A_dense.dot(B_sparse.toarray()) or A_dense @ B_sparse  
+    - A_dense.dot(B_sparse) doesn't work since the numpy operator cannot interpret sparse factor.
+    A_sparse.dot(B_dense) on the other hand works, because scipy operator the passes characteristic 
+    for the math operation to second factor. As a remedy use A_dense.dot(B_sparse.toarray()) or A_dense @ B_sparse  
     
     [in]  conf                  Dictionary including all model configuration parameters 
     [in]  discMesh              Dictionary containing the discontinuous physical mesh properties
     [in]  G_a/h/v               Dense acoustic/ sparse thermal/viscous single layer potential
     [in]  H_a/h/v               Dense acoustic/ sparse thermal/viscous double layer potential
-    [in]  c0                    integral free term
-    [in]  DT1/2                 Global tangential derivative matrix in t1/t2 direction
+    [in]  c0                    Dense array of integral free terms
+    [in]  DT1/2                 Sparse global tangential derivative matrix in t1/t2 direction
     [in]  v_b_n/t1/t2           CSC-formatted normal and tangential boundary velocity
     [in]  p_inc                 CSC-formatted complex incident pressure field
     [in]  addIncidentPressure   Boolean value to determine wether an incident pressure field is applied as boundary condition or not
     [in]  numUnknowns           Total number unknowns, depending on whether the systen was partially/fully condensed using the Schur-complement
-    [out] S                     Sparse/dense global system matrix
-    [out] rhs                   Sparse/dense right-hand-side array
-    [out] G_a/h/vinvH_a/h/v     Matrix-matrix-product for reconstruction of d/dn unknowns
+    [out] S                     Dense fully condensed/sparse uncondensed/partially condensed global system matrix
+    [out] rhs                   Dense fully condensed/sparse uncondensed/partially condensed right-hand-side array
+    [out] G_a/h/vinvH_a/h/v     Dense acoustic/ sparse thermal/viscous matrix-matrix-product for reconstruction of d/dn unknowns
     [out] v_v_x/y/z_temp        Temporary list of contribution from BC [0] and multiplication factor for p_a [1] for reconstruction of v_v_x/y/z
     """
         
@@ -917,7 +917,7 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         # fully populated anyways, numpy arrays are the more efficient choice here.
         v_b_n,v_b_t1,v_b_t2 = v_b_n.toarray(),v_b_t1.toarray(),v_b_t2.toarray()
            
-        # assemble temporary variables for v_v
+        # assemble temporary variable list for v_v
         v_vx_temp = [- inv_diag_t1x.dot(M_A).dot(v_b_n)
                      + inv_diag_t1x.dot(eye(nN) + diag_t1y.dot(M_D)+ diag_t1z.dot(M_C)).dot(v_b_t1)
                      - inv_diag_t1x.dot(diag_t1y.dot(M_E) + diag_t1z.dot(diag_t2z)).dot(v_b_t2)
@@ -957,12 +957,12 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
 
 def solveSystem(S,rhs,numUnknowns):
     """
-    Solve the system A @ x = b by use of direct sparse or dense solvers, 
+    Solve the viscothermal system S @ x = rhs by use of direct sparse or dense solvers, 
     depending on format of system components as function of number of unknowns.
     
-    [in]  S                     Sparse/dense global system matrix
-    [in]  rhs                   Sparse/dense right-hand-side 
-    [in]  numUnknowns           Total number unknowns, depending on whether the systen was partially/fully condensed using the Schur-complement
+    [in]  S                     Global system matrix
+    [in]  rhs                   Right-hand-side 
+    [in]  numUnknowns           Total number of unknowns, depending on whether the systen was partially/fully condensed
     [out] x                     Nodal solution vector 
     """
     
@@ -975,7 +975,7 @@ def solveSystem(S,rhs,numUnknowns):
 def reconstructUnknowns(conf,numUnknowns,x,G_ainvH_a,G_hinvH_h,G_vinvH_v,v_vx_temp,v_vy_temp,v_vz_temp):
     """
     Separate the physical quantities from the solution vector and reconstruct all
-    DOFs, which were not explicity solved for in the condensed system formulations.
+    viscothermal DOFs, which were not explicity solved for in the condensed system formulations.
     
     [in]  conf                  Dictionary including all model configuration parameters
     [in]  numUnknowns           Total number unknowns, depending on whether the systen was partially/fully condensed using the Schur-complement
