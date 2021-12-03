@@ -306,11 +306,11 @@ def calcDiagMatrixFromArray(array):
     Turn given 1D array into sparse diagonal matrix, where the array entries
     will be on the main diagonal. The matrix is square and of size length(array)^2.
     
-    [in]   array        1D array
+    [in]   array        1D array of dimension (N,1)
     [out]  diag_matrix  Sparse diagonal matrix with array values on the main diagonal
     """  
     
-    diag_matrix = diags(array,format="csc")
+    diag_matrix = diags(array[:,0],format="csc")
     
     return diag_matrix
 
