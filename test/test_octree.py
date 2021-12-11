@@ -1,5 +1,5 @@
 import numpy as np
-from octree import Octree
+from fmm.octree import Octree
 
 def test_CreateBitInterleaved():
     """

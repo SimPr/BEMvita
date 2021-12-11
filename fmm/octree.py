@@ -2,11 +2,11 @@ from __future__ import annotations
 from typing import Optional
 from kernel import getAllGaussianPoints, getAllShapeIntFunctions, singularIntegration, regularIntegration, \
     singularityCheck
-from shapeIntFunc import calcNvecJdet
 import numpy as np
-from py3nj import wigner3j
-from scipy import sparse
-
+from fmm.fmmMath import Wigner
+from fmm.conf import Conf
+from fmm.contMesh import ContMesh
+from fmm.discMesh import DiscMesh
 
 class Morton:
     @staticmethod
@@ -82,7 +82,7 @@ class OctreeNode:
             # select matching nodes and store inside the octree node
             self.elementIds = tree.indexArray[start:end]
 
-            self.npnodes = len(self.elementIds) * tree.discMesh['numNodPerEl']
+            self.npnodes = len(self.elementIds) * tree.discMesh.numNodPerEl
             self.rhs = np.zeros(self.npnodes)
             self.xVec = np.zeros(self.npnodes)
             self.yVec = np.zeros(self.npnodes)
@@ -163,29 +163,26 @@ class Octree:
     GP = getAllGaussianPoints()
 
     def __init__(self, conf, contMesh, discMesh, veloIdx, admIdx):
-        self.conf = conf
-        self.contMesh = contMesh
-        self.discMesh = discMesh
-        self.meshMin: np.ndarray = np.zeros(3)
-        self.meshMax: np.ndarray = np.zeros(3)
+        self.conf:Conf = Conf(conf)
+        self.contMesh = ContMesh(contMesh)
+        self.discMesh = DiscMesh(discMesh)
         self.minBound: np.ndarray = np.zeros(3)
         self.maxBound: np.ndarray = np.zeros(3)
         self.rootDiameter = 0
         self.meshCenter: np.ndarray = np.zeros(3)
-        self.nodes: np.ndarray = contMesh['nodes']
-        self.elements = contMesh['elements']
-        self.elCoords = self.nodes[self.elements.astype(int)]
-        self.elCenters = np.average(self.elCoords, axis=1)
+
         self.interleaved = self.createBitInterleaved()
         self.indexArray = np.argsort(self.interleaved)
         self.interleaved = self.interleaved[self.indexArray]
         self.veloIdx = veloIdx
         self.admIdx = admIdx
-        self.numPNodes = len(self.discMesh['nodes'])
-        self.numNodes = len(self.contMesh['nodes'])
 
-        self.flux = np.zeros(self.discMesh['numNodes'], dtype=float)
-        self.addmittance = np.zeros(self.discMesh['numNodes'], dtype=float)
+        self.b = np.zeros(self.contMesh.numNodes)
+        self.x = np.zeros(self.contMesh.numNodes)
+        self.wigner: Wigner = Wigner(0)
+
+        self.flux = np.zeros(self.discMesh.numNodes, dtype=float)
+        self.addmittance = np.zeros(self.discMesh.numNodes, dtype=float)
 
         # TODO: determine maxLevel
         maxLevel = 2
@@ -222,66 +219,33 @@ class Octree:
         def interleaveSingle(vec3: np.ndarray) -> int:
             return (partitionBits(vec3[0])) << 2 | (partitionBits(vec3[1]) << 1) | (partitionBits(vec3[2]))
 
-        self.meshMin = np.min(self.elCenters, axis=0)
-        self.meshMax = np.max(self.elCenters, axis=0)
-        meshDimensions = self.meshMax - self.meshMin
+        meshMin = np.min(self.contMesh.elcenterpoint, axis=0)
+        meshMax = np.max(self.contMesh.elcenterpoint, axis=0)
+        meshDimensions = meshMax - meshMin
         self.meshCenter = meshDimensions / 2
         self.rootDiameter = np.max(meshDimensions, axis=0)
         self.minBound = self.meshCenter - self.rootDiameter * 0.5
         self.maxBound = self.meshCenter + self.rootDiameter * 0.5
         size = self.rootDiameter + Octree.TOLERANCE
-        normalized = (self.elCenters - self.minBound) / size + Octree.TOLERANCE / 2
+        normalized = (self.contMesh.elcenterpoint - self.minBound) / size + Octree.TOLERANCE / 2
         integer = (normalized * ((2 ** Octree.MAX_LEVELS) - 1)).astype(np.longlong)
         interleaved = np.apply_along_axis(interleaveSingle, axis=1, arr=integer)
         return interleaved
 
     def setup(self):
-        self.flux = np.zeros(self.discMesh['numNodes'], dtype=float)
-        self.addmittance = np.zeros(self.discMesh['numNodes'], dtype=float)
-        self.flux[self.veloIdx] = self.conf['vBC']  # column vector for velocity
-        self.addmittance[self.admIdx] = self.conf['YBC']
+        self.flux = np.zeros(self.discMesh.numNodes, dtype=float)
+        self.addmittance = np.zeros(self.discMesh.numNodes, dtype=float)
+        self.flux[self.veloIdx] = self.conf.vBC
+        self.addmittance[self.admIdx] = self.conf.YBC
         numP = Octree.EXPANSION_ORDER
 
         # init b and x
-        self.b = np.zeros(len(self.nodes))
-        self.x = np.zeros(len(self.nodes))
-
-        # update irhock
-        self.irhock = self.conf['sk']
+        self.b = np.zeros(self.contMesh.numNodes)
+        self.x = np.zeros(self.contMesh.numNodes)
 
         # updateBC
 
-        # self.factorialSequence(2 * OnumP)
-        self.factorial = [1]
-        for i in range(1, 2 * numP):
-            self.factorial.append((i + 1) * self.factorial[i - 1])
-
-        # self.initWnm(numP)
-        def computeW(n1, n2, m1, m2, l):
-            wigner1 = wigner3j(2 * n1, 2 * n2, 2 * l, 0, 0, 0)
-            wigner2 = wigner3j(2 * n1, 2 * n2, 2 * l, 2 * m1, 2 * m2, 2 * (-m1 - m2))
-            ctemp = 0j + 0
-            if (n2 - n1 + l) % 4 == 0:
-                ctemp = 1
-            elif (n2 - n1 + l) % 4 == 1:
-                ctemp = 1j
-
-            elif (n2 - n1 + l) % 4 == 2:
-                ctemp = -1
-            else:
-                ctemp = -1j
-            return ctemp * wigner1 * wigner2 * (2.0 * l + 1.0)
-
-        self.wnm = np.zeros((numP + 1, numP + 1, 2 * numP + 1, 2 * numP + 1, 2 * numP + 1), dtype=complex)
-        for n in range(numP + 1):
-            for n1 in range(numP + 1):
-                for m in range(-n, n + 1):
-                    for m1 in range(-n1, n1 + 1):
-                        for l in range(abs(n - n1), n + n1 + 1):
-                            if (((n1 + n - l) % 2) == 0) and (l >= abs(m + m1)):
-                                self.wnm[n][n1][m + numP][m1 + numP][l] = computeW(n, n1, m, m1, l)
-                                # print(str(n) + "," + str(n1) + "," + str(m) + "," + str(m1) + "," + str(l) + "=" + str(
-                                # self.wnm[n][n1][m + numP][m1 + numP][l]))
+        self.wigner = Wigner(numP)
 
         # self.matToVec(numP)
         self.po = np.zeros((numP + 1, numP + 1))
@@ -324,46 +288,45 @@ class Octree:
 
     def buildNearField(self):
         singNumGP_1D = 36
-        shapeInt_dict = getAllShapeIntFunctions(self.conf, self.contMesh['elementType'], Octree.GP)
+        shapeInt_dict = getAllShapeIntFunctions(self.conf.conf, self.contMesh.elementType, Octree.GP)
 
-        nearField = np.zeros((self.numPNodes, self.numPNodes), dtype=complex)
-        rhs = np.zeros(self.numPNodes, dtype=complex)
+        nearField = np.zeros((self.discMesh.numNodes, self.discMesh.numNodes), dtype=complex)
+        rhs = np.zeros(self.discMesh.numNodes, dtype=complex)
 
         def func(node: OctreeNode):
             neighbor: OctreeNode
             for neighbor in node.getNeighbourList():
                 if not node.leaf and not neighbor.leaf:
+                    # No near-field interaction
                     continue
-                for elId in node.elementIds:
-                    for pnodeIndex in self.discMesh['elements'][elId].astype(int):
-                        pnode = self.discMesh['nodes'][pnodeIndex]
+                for cElId in node.elementIds:
+                    for cPNodeId in self.discMesh.elements[cElId].astype(int):
+                        cPNode = self.discMesh.nodes[cPNodeId]
                         nel: np.ndarray
-                        for nelId in neighbor.elementIds:
-                            isSingular, DOF = singularityCheck(self.discMesh['elements'][nelId].astype(int), pnodeIndex)
+                        for nElId in neighbor.elementIds:
+                            isSingular, DOF = singularityCheck(self.discMesh.elements[nElId].astype(int), cPNodeId)
                             if isSingular:
-                                g_el, h_el, c_el = singularIntegration(self.contMesh, self.conf, pnode, nelId, DOF,
+                                g_el, h_el, c_el = singularIntegration(self.contMesh.contMesh, self.conf.conf, cPNode, nElId, DOF,
                                                                        Octree.GP[singNumGP_1D])
-                                asd = 0
                                 h_el += 0.5
-                                print("sing:" + str(elId) + "," + str(pnodeIndex) + "," + str(nelId) + "," + str(
-                                    (g_el, h_el, c_el)))
+                                # print("sing:" + str(cElId) + "," + str(cPNodeId) + "," + str(nElId) + "," + str(
+                                # (g_el, h_el, c_el)))
                             else:
-                                g_el, h_el, c_el = regularIntegration(self.contMesh, self.conf, pnode, nelId, Octree.GP,
+                                g_el, h_el, c_el = regularIntegration(self.contMesh.contMesh, self.conf.conf, cPNode, nElId,
+                                                                      Octree.GP,
                                                                       shapeInt_dict)
-                                asd = 0
-                                print("reg:" + str(elId) + "," + str(pnodeIndex) + "," + str(nelId) + "," + str(
-                                    (g_el, h_el, c_el)))
+                                # print("reg:" + str(cElId) + "," + str(cPNodeId) + "," + str(nElId) + "," + str(
+                                # (g_el, h_el, c_el)))
 
-
-                            for nPnodeIndex in self.discMesh['elements'][nelId].astype(int):
-                                if self.addmittance[nPnodeIndex] != 0:
-                                    nearField[pnodeIndex,
-                                    self.discMesh['numNodPerEl'] * nelId:self.discMesh['numNodPerEl'] * (nelId + 1)] = h_el - self.conf['sk'] * g_el * self.addmittance[nPnodeIndex]
+                            for nPNodeId in self.discMesh.elements[nElId].astype(int):
+                                if self.addmittance[nPNodeId] != 0:
+                                    nearField[cPNodeId, self.discMesh.numNodPerEl * nElId:self.discMesh.numNodPerEl * (
+                                            nElId + 1)] = h_el - self.conf.sk * g_el * self.addmittance[
+                                        nPNodeId]
                                 else:
-                                    nearField[pnodeIndex,
-                                    self.discMesh['numNodPerEl'] * nelId:self.discMesh['numNodPerEl'] * (
-                                                nelId + 1)] = h_el
-                                    rhs[pnodeIndex] -= self.conf['sk'] * g_el * self.flux[nPnodeIndex]
+                                    nearField[cPNodeId, self.discMesh.numNodPerEl * nElId:self.discMesh.numNodPerEl * (
+                                            nElId + 1)] = h_el
+                                    rhs[cPNodeId] -= self.conf.sk * g_el * self.flux[nPNodeId]
 
         self.root.iterate(func, downward=True)
         print(nearField.sum(), np.linalg.norm(nearField))

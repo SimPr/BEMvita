@@ -1,0 +1,11 @@
+class DiscMesh:
+    def __init__(self, discMesh):
+        self.discMesh = discMesh
+        self.nodes = discMesh['nodes']
+        self.nodeTags = discMesh['nodeTags']
+        self.groupTags = discMesh['groupTags']
+        self.elements = discMesh['elements']
+        self.numNodes = discMesh['numNodes']
+        self.numElements = discMesh['numElements']
+        self.numNodPerEl = discMesh['numNodPerEl']
+        self.nodalnvec = discMesh['nodalnvec']
