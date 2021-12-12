@@ -7,6 +7,8 @@ from fmm.fmmMath import Wigner
 from fmm.conf import Conf
 from fmm.contMesh import ContMesh
 from fmm.discMesh import DiscMesh
+from scipy import sparse
+import scipy.sparse.linalg
 
 class Morton:
     @staticmethod
@@ -163,7 +165,7 @@ class Octree:
     GP = getAllGaussianPoints()
 
     def __init__(self, conf, contMesh, discMesh, veloIdx, admIdx):
-        self.conf:Conf = Conf(conf)
+        self.conf: Conf = Conf(conf)
         self.contMesh = ContMesh(contMesh)
         self.discMesh = DiscMesh(discMesh)
         self.minBound: np.ndarray = np.zeros(3)
@@ -290,7 +292,7 @@ class Octree:
         singNumGP_1D = 36
         shapeInt_dict = getAllShapeIntFunctions(self.conf.conf, self.contMesh.elementType, Octree.GP)
 
-        nearField = np.zeros((self.discMesh.numNodes, self.discMesh.numNodes), dtype=complex)
+        data, i, j = [], [], []
         rhs = np.zeros(self.discMesh.numNodes, dtype=complex)
 
         def func(node: OctreeNode):
@@ -306,13 +308,15 @@ class Octree:
                         for nElId in neighbor.elementIds:
                             isSingular, DOF = singularityCheck(self.discMesh.elements[nElId].astype(int), cPNodeId)
                             if isSingular:
-                                g_el, h_el, c_el = singularIntegration(self.contMesh.contMesh, self.conf.conf, cPNode, nElId, DOF,
+                                g_el, h_el, c_el = singularIntegration(self.contMesh.contMesh, self.conf.conf, cPNode,
+                                                                       nElId, DOF,
                                                                        Octree.GP[singNumGP_1D])
                                 h_el += 0.5
                                 # print("sing:" + str(cElId) + "," + str(cPNodeId) + "," + str(nElId) + "," + str(
                                 # (g_el, h_el, c_el)))
                             else:
-                                g_el, h_el, c_el = regularIntegration(self.contMesh.contMesh, self.conf.conf, cPNode, nElId,
+                                g_el, h_el, c_el = regularIntegration(self.contMesh.contMesh, self.conf.conf, cPNode,
+                                                                      nElId,
                                                                       Octree.GP,
                                                                       shapeInt_dict)
                                 # print("reg:" + str(cElId) + "," + str(cPNodeId) + "," + str(nElId) + "," + str(
@@ -320,16 +324,21 @@ class Octree:
 
                             for nPNodeId in self.discMesh.elements[nElId].astype(int):
                                 if self.addmittance[nPNodeId] != 0:
-                                    nearField[cPNodeId, self.discMesh.numNodPerEl * nElId:self.discMesh.numNodPerEl * (
-                                            nElId + 1)] = h_el - self.conf.sk * g_el * self.addmittance[
-                                        nPNodeId]
+                                    for k in range(self.discMesh.numNodPerEl):
+                                        i.append(cPNodeId)
+                                        j.append(nElId + k)
+                                        data.append(complex(h_el - self.conf.sk * g_el * self.addmittance[nPNodeId]))
                                 else:
-                                    nearField[cPNodeId, self.discMesh.numNodPerEl * nElId:self.discMesh.numNodPerEl * (
-                                            nElId + 1)] = h_el
+                                    for k in range(self.discMesh.numNodPerEl):
+                                        i.append(cPNodeId)
+                                        j.append(nElId + k)
+                                        data.append(complex(h_el))
                                     rhs[cPNodeId] -= self.conf.sk * g_el * self.flux[nPNodeId]
 
         self.root.iterate(func, downward=True)
-        print(nearField.sum(), np.linalg.norm(nearField))
+        nearField = sparse.coo_matrix((data,(i,j)), shape=(self.discMesh.numNodes, self.discMesh.numNodes))
+        print(nearField.sum(), sparse.linalg.norm(nearField, ord='fro'))
+        #print(nearField.sum(), np.linalg.norm(nearField))
         print(rhs.sum(), np.linalg.norm(rhs))
         asd = 0
 
