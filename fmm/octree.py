@@ -338,9 +338,13 @@ class Octree:
         self.root.iterate(func, downward=True)
         nearField = sparse.coo_matrix((data,(i,j)), shape=(self.discMesh.numNodes, self.discMesh.numNodes))
         print(nearField.sum(), sparse.linalg.norm(nearField, ord='fro'))
-        #print(nearField.sum(), np.linalg.norm(nearField))
         print(rhs.sum(), np.linalg.norm(rhs))
-        asd = 0
+
+        def saveRhsInLeaves(leaf:OctreeNode):
+            if leaf.leaf:
+                leaf.rhs = leaf.rhs + rhs[leaf.tree.discMesh.elements[leaf.elementIds].astype(int).flatten()]
+
+        self.root.iterate(saveRhsInLeaves, downward=True)
 
     def upwardRhs(self):
         def func(node: OctreeNode):
