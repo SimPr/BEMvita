@@ -9,6 +9,8 @@ from fmm.contMesh import ContMesh
 from fmm.discMesh import DiscMesh
 from scipy import sparse
 import scipy.sparse.linalg
+from shapeIntFunc import calcNvecJdet
+
 
 class Morton:
     @staticmethod
@@ -143,7 +145,25 @@ class OctreeNode:
             func(self)
 
     def P2Mrhs(self):
-        pass
+        if self.npnodes > 0:
+            ngp = 6
+            shapeInt_dict = getAllShapeIntFunctions(self.tree.conf.conf, self.tree.contMesh.elementType, Octree.GP)
+
+            shapeFunc, intFunc, shapeFuncDeriv = shapeInt_dict[ngp].values()
+            for elId in self.elementIds:
+                print("elId=" + str(elId))
+                nxVec_unit, Jdet = calcNvecJdet(shapeFuncDeriv,
+                                                self.tree.contMesh.nodes[self.tree.contMesh.elements[elId]],
+                                                self.tree.conf.intExt)
+                print(nxVec_unit)
+                print(Jdet)
+                for pNodeId in self.tree.discMesh.elements[elId].astype(int):
+                    if self.tree.addmittance[pNodeId] != 0:
+                        pass
+                    else:
+                        pass
+
+            print("")
 
     def M2Mrhs(self):
         pass
@@ -336,11 +356,11 @@ class Octree:
                                     rhs[cPNodeId] -= self.conf.sk * g_el * self.flux[nPNodeId]
 
         self.root.iterate(func, downward=True)
-        nearField = sparse.coo_matrix((data,(i,j)), shape=(self.discMesh.numNodes, self.discMesh.numNodes))
+        nearField = sparse.coo_matrix((data, (i, j)), shape=(self.discMesh.numNodes, self.discMesh.numNodes))
         print(nearField.sum(), sparse.linalg.norm(nearField, ord='fro'))
         print(rhs.sum(), np.linalg.norm(rhs))
 
-        def saveRhsInLeaves(leaf:OctreeNode):
+        def saveRhsInLeaves(leaf: OctreeNode):
             if leaf.leaf:
                 leaf.rhs = leaf.rhs + rhs[leaf.tree.discMesh.elements[leaf.elementIds].astype(int).flatten()]
 
