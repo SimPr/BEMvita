@@ -3,14 +3,13 @@ from typing import Optional
 from kernel import getAllGaussianPoints, getAllShapeIntFunctions, singularIntegration, regularIntegration, \
     singularityCheck
 import numpy as np
-from fmm.fmmMath import Wigner
+from fmm.fmmMath import *
 from fmm.conf import Conf
 from fmm.contMesh import ContMesh
 from fmm.discMesh import DiscMesh
 from scipy import sparse
 import scipy.sparse.linalg
 from shapeIntFunc import calcNvecJdet
-
 
 class Morton:
     @staticmethod
@@ -71,8 +70,8 @@ class OctreeNode:
         self.neighbours: Optional[OctreeNode] = None
         self.interactions: Optional[OctreeNode] = None
 
-        self.Mn: np.ndarray = np.zeros((Octree.EXPANSION_ORDER + 1, Octree.EXPANSION_ORDER + 1), dtype=complex)
-        self.Ln: np.ndarray = np.zeros((Octree.EXPANSION_ORDER + 1, Octree.EXPANSION_ORDER + 1), dtype=complex)
+        self.Mn: np.ndarray = np.zeros((Octree.EXPANSION_ORDER + 1, Octree.EXPANSION_ORDER*2 + 1), dtype=complex)
+        self.Ln: np.ndarray = np.zeros((Octree.EXPANSION_ORDER + 1, Octree.EXPANSION_ORDER*2 + 1), dtype=complex)
 
         if self.leaf:
             # calculate nodes within the leaf cell
@@ -148,21 +147,38 @@ class OctreeNode:
         if self.npnodes > 0:
             ngp = 6
             shapeInt_dict = getAllShapeIntFunctions(self.tree.conf.conf, self.tree.contMesh.elementType, Octree.GP)
-
             shapeFunc, intFunc, shapeFuncDeriv = shapeInt_dict[ngp].values()
+
             for elId in self.elementIds:
                 print("elId=" + str(elId))
+                elCoord = self.tree.contMesh.nodes[self.tree.contMesh.elements[elId]]
+                GPcoord = np.matmul(shapeFunc, elCoord)
                 nxVec_unit, Jdet = calcNvecJdet(shapeFuncDeriv,
-                                                self.tree.contMesh.nodes[self.tree.contMesh.elements[elId]],
+                                                elCoord,
                                                 self.tree.conf.intExt)
                 print(nxVec_unit)
                 print(Jdet)
+
+                localPNodeId = 0
                 for pNodeId in self.tree.discMesh.elements[elId].astype(int):
                     if self.tree.addmittance[pNodeId] != 0:
-                        pass
+                        for n in range(0, Octree.EXPANSION_ORDER + 1):
+                            for m in range(-n,n+1):
+                                z = toSphericalVec((GPcoord - self.center).reshape((-1,3)))
+                                tmp = Octree.GP[ngp]['weight'] * self.tree.flux[pNodeId] * intFunc[:,localPNodeId,0] * self.tree.conf.sk * Jdet * np.conj(Inm(m, n, self.tree.conf.k, z))
+                                self.Mn[n][m + Octree.EXPANSION_ORDER] -= np.sum(tmp, axis=0)
                     else:
-                        pass
+                        #for i in range(ngp ** 2):
+                        for n in range(0, Octree.EXPANSION_ORDER + 1):
+                            for m in range(-n,n+1):
+                                z = toSphericalVec((GPcoord - self.center).reshape((-1,3)))
+                                tmp = Octree.GP[ngp]['weight'] * self.tree.flux[pNodeId] * intFunc[:,localPNodeId,0] * self.tree.conf.sk * Jdet * np.conj(Inm(m, n, self.tree.conf.k, z))
+                                self.Mn[n][m + Octree.EXPANSION_ORDER] -= np.sum(tmp, axis=0)
 
+                    localPNodeId += 1
+                print("element done")
+
+            print(self.Mn.sum(), np.linalg.norm(self.Mn))
             print("")
 
     def M2Mrhs(self):
@@ -294,8 +310,8 @@ class Octree:
 
     def buildOperators(self, numP):
         def func(node: OctreeNode):
-            node.Mn = np.zeros((numP + 1, numP + 1), dtype=complex)
-            node.Ln = np.zeros((numP + 1, numP + 1), dtype=complex)
+            node.Mn = np.zeros((numP + 1, numP * 2 + 1), dtype=complex)
+            node.Ln = np.zeros((numP + 1, numP * 2 + 1), dtype=complex)
             if node.leaf:
                 node.rhs = np.zeros(node.npnodes)
                 node.xVec = np.zeros(node.npnodes)

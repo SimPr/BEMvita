@@ -6,20 +6,126 @@ from sympy.physics.wigner import wigner_3j
 import numpy as np
 
 
-def sphericalBessel(v, z, n):
-    return scipy.special.jvp(v, z, n)
+def sphericalBessel(n, z):
+    return scipy.special.spherical_jn(n, z, derivative=False)
 
 
 def sphericalHankelFirstKind(n, z):
     return scipy.special.spherical_jn(n, z, derivative=False) + 1j * scipy.special.spherical_yn(n, z, derivative=False)
 
 
-def Ymn(m, n, theta, phi):
-    return scipy.special.sph_harm(m, n, theta, phi)
+def toSpherical(x, y, z):
+    # physical convention
+    r = math.sqrt(x ** 2 + y ** 2 + z ** 2)
+    theta = math.acos(z / r)
+    if x > 0:
+        phi = math.atan(y / x)
+    elif x < 0:
+        phi = math.atan(y / x) + math.pi
+    else:
+        phi = math.pi / 2
+    return r, theta, phi
+
+
+def toCartesian(r, theta, phi):
+    # physical convention
+    x = r * math.cos(phi) * math.sin(theta)
+    y = r * math.sin(phi) * math.sin(theta)
+    z = r * math.cos(theta)
+    return x, y, z
+
+
+def toSphericalVec(cartesian):
+    cartesian = cartesian.reshape((-1, 3)).astype(float)
+    spherical = np.zeros_like(cartesian)
+    x = cartesian[:, 0]
+    y = cartesian[:, 1]
+    z = cartesian[:, 2]
+    xy2 = x ** 2 + y ** 2
+    spherical[:, 0] = np.sqrt(xy2 + z ** 2)
+    spherical[:, 1] = np.arctan2(np.sqrt(xy2), z)
+    spherical[:, 2] = np.arctan2(y, x)
+    return spherical
+
+
+def toCartesianVec(spherical):
+    spherical = spherical.reshape((-1, 3)).astype(float)
+    cartesian = np.zeros_like(spherical)
+    r = spherical[:, 0]
+    theta = spherical[:, 1]
+    phi = spherical[:, 2]
+    cartesian[:, 0] = r * np.cos(phi) * np.sin(theta)
+    cartesian[:, 1] = r * np.sin(phi) * np.sin(theta)
+    cartesian[:, 2] = r * np.cos(theta)
+    return cartesian
+
+
+def Ynm(m, n, theta, phi):
+    # physical convention: swap phi and theta
+    # remove Condon–Shortley phase
+    return scipy.special.sph_harm(m, n, phi, theta) * (-1) ** m
+
+
+def SphericalHarmonicsFactor(n):
+    return math.sqrt((2 * n + 1) / (4 * math.pi))
+
+
+def AssociatedLegendre(m, n, x):
+    return scipy.special.lpmv(m, n, x) * (-1) ** m
 
 
 def Pl(l):
     return scipy.special.legendre(l)
+
+
+def Inm(m, n, k: complex, spherical):
+    spherical = spherical.reshape((-1, 3)).astype(float)
+    r = spherical[:, 0]
+    theta = spherical[:, 1]
+    phi = spherical[:, 2]
+    result = Ynm(m, n, theta, phi) * sphericalBessel(n, k.real * r) / SphericalHarmonicsFactor(n)
+    return result
+
+
+def derivInm(m, n, k: complex, spherical, nvec):
+    spherical = spherical.reshape((-1, 3)).astype(float)
+    r = spherical[:, 0]
+    theta = spherical[:, 1]
+    phi = spherical[:, 2]
+
+    sintheta = np.sin(theta)
+
+    costheta = np.cos(theta)
+    sinphi = np.sin(phi)
+    cosphi = np.cos(phi)
+    expo1 = cosphi + 1j * sinphi
+
+    if n - 1 >= abs(m + 1):
+        lege1 = AssociatedLegendre(m + 1, n - 1, costheta)
+    else:
+        lege1 = np.zeros_like(costheta)
+
+    lege2 = AssociatedLegendre(m, n, costheta)
+
+    if n - 1 >= abs(m + 1):
+        lege3 = AssociatedLegendre(m + 1, n, costheta)
+    else:
+        lege3 = np.zeros_like(costheta)
+
+    tmpExpo = np.exp(-m * phi * 1j)
+    Cnm = np.sqrt(math.factorial(n - m) / math.factorial(n + m))
+
+    temp1 = sphericalBessel(n, (r * k).real) * lege1
+    temp2 = sphericalBessel(n, (r * k).real) * lege2
+    temp3 = sphericalBessel(n + 1, (r * k).real) * lege2
+    temp4 = -temp1 / r
+    temp5 = m * temp2 / (r * sintheta)
+    temp6 = -k * sintheta * temp3
+    x = (temp4 + temp6) * cosphi + temp5 * expo1
+    y = (temp4 + temp6) * sinphi - temp5 * expo1 * 1j
+    z = ((n - m) * temp2 / r - k * temp3) * costheta + sintheta * sphericalBessel(n, (r * k).real) * lege3 / r
+
+    return (x * nvec[0] + y * nvec[1] + z * nvec[2]) * Cnm * tmpExpo
 
 
 class Wigner:
@@ -81,12 +187,27 @@ def benchMark(repeat: int, func, args):
 
 
 def main():
-    a = 200
+    """a = 200
     n = 1000
     x = [[a]] * n
     benchMark(1, BigFactorial.calc, x)
-    benchMark(1, math.factorial, x)
+    benchMark(1, math.factorial, x)"""
 
+    """cartesian = np.asarray([1, 1, 1])
+    print(cartesian)
+    spherical = toSpherical(*cartesian)
+    print(spherical)
+    cartesian = toCartesian(*spherical)
+    print(cartesian)
+
+    cartesian = np.asarray([[1, 1, 1],[2, 2, 2]])
+    print(cartesian)
+    spherical = toSphericalVec(cartesian)
+    print(spherical)
+    cartesian = toCartesianVec(spherical)
+    print(cartesian)"""
+    print("")
+    derivInm(-1,1,1.8318324510727657,np.asarray([[0.74784021548614554,1.1111681741741744,0.88393541200341097],[0.74784021548614554,1.1111681741741744,0.88393541200341097]]), np.asarray([1,0,0]))
 
 if __name__ == '__main__':
     main()
