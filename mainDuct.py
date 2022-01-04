@@ -75,6 +75,7 @@ def BEM3D():
         print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz started!")
         freqDependConfig(conf, f)
         octree.setup()
+        octree.solve()
     sys.exit(0)
 
 ##### PROCESSING: BOUNDARY SOLUTION ###########################################

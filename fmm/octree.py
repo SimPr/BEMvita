@@ -97,6 +97,14 @@ class OctreeNode:
                 self.children[i].parent = self
         self.tree.hierarchy[level][(self.x, self.y, self.z)] = self
 
+    def reset(self):
+        self.Mn = np.zeros((Octree.EXPANSION_ORDER + 1, Octree.EXPANSION_ORDER * 2 + 1), dtype=complex)
+        self.Ln = np.zeros((Octree.EXPANSION_ORDER + 1, Octree.EXPANSION_ORDER * 2 + 1), dtype=complex)
+        if self.leaf:
+            self.rhs = np.zeros(self.npnodes)
+            self.xVec = np.zeros(self.npnodes)
+            self.yVec = np.zeros(self.npnodes)
+
     def __str__(self):
         return "[" + str(self.level) + "][" + str(self.x) + "," + str(self.y) + "," + str(self.z) + "]" + str(
             self.npnodes)
@@ -282,7 +290,7 @@ class OctreeNode:
                 localDofId += 1
 
 
-class Octree:
+class Octree(scipy.sparse.linalg.LinearOperator):
     MAX_LEVELS = 21  # 64 bit can contain 21 3-tuples
     TOLERANCE = 1e-16  # ensures no nodes are at the domain of the unit cube
     EXPANSION_ORDER = 2
@@ -292,6 +300,9 @@ class Octree:
         self.conf: Conf = Conf(conf)
         self.contMesh = ContMesh(contMesh)
         self.discMesh = DiscMesh(discMesh)
+
+        super().__init__(None, (self.contMesh.numNodes, self.contMesh.numNodes))
+
         self.minBound: np.ndarray = np.zeros(3)
         self.maxBound: np.ndarray = np.zeros(3)
         self.rootDiameter = 0
@@ -303,8 +314,9 @@ class Octree:
         self.veloIdx = veloIdx
         self.admIdx = admIdx
 
-        self.b = np.zeros(self.contMesh.numNodes)
-        self.x = np.zeros(self.contMesh.numNodes)
+        self.b = np.zeros(self.discMesh.numNodes)
+        self.x = np.zeros(self.discMesh.numNodes)
+        self.y = np.zeros(self.discMesh.numNodes)
         self.wigner: Wigner = Wigner(0)
 
         self.flux = np.zeros(self.discMesh.numNodes, dtype=float)
@@ -315,6 +327,8 @@ class Octree:
         # initialise hierarchy before creating the nodes
         self.hierarchy = [{} for _ in range(maxLevel + 1)]
         self.root = OctreeNode(self, 0, 0, maxLevel)
+
+        self.nearField = None
 
         # debug output to check if lists are correct
 
@@ -366,8 +380,8 @@ class Octree:
         numP = Octree.EXPANSION_ORDER
 
         # init b and x
-        self.b = np.zeros(self.contMesh.numNodes)
-        self.x = np.zeros(self.contMesh.numNodes)
+        self.b = np.zeros(self.discMesh.numNodes)
+        self.x = np.zeros(self.discMesh.numNodes)
 
         # updateBC
 
@@ -390,11 +404,12 @@ class Octree:
 
         self.buildOperators(numP)
 
-        # getRhs
+        # get rhs
+        def func(node:OctreeNode):
+            if node.leaf:
+                self.b[self.discMesh.nodes[node.elementIds]] = node.rhs
 
-        # solve
-        # x = 0
-        # solve System
+        self.iterate(func)
 
     def buildOperators(self, numP):
         def func(node: OctreeNode):
@@ -460,8 +475,8 @@ class Octree:
                                     rhs[cPNodeId] -= self.conf.sk * g_el * self.flux[nPNodeId]
 
         self.root.iterate(func, downward=True)
-        nearField = sparse.coo_matrix((data, (i, j)), shape=(self.discMesh.numNodes, self.discMesh.numNodes))
-        print(nearField.sum(), sparse.linalg.norm(nearField, ord='fro'))
+        self.nearField = sparse.coo_matrix((data, (i, j)), shape=(self.discMesh.numNodes, self.discMesh.numNodes))
+        print(self.nearField.sum(), sparse.linalg.norm(self.nearField, ord='fro'))
         print(rhs.sum(), np.linalg.norm(rhs))
 
         def saveRhsInLeaves(leaf: OctreeNode):
@@ -474,6 +489,15 @@ class Octree:
         def func(node: OctreeNode):
             if node.leaf:
                 node.P2Mrhs()
+            else:
+                node.M2M()
+
+        self.root.iterate(func, downward=False)
+
+    def upward(self):
+        def func(node: OctreeNode):
+            if node.leaf:
+                node.P2M()
             else:
                 node.M2M()
 
@@ -504,3 +528,27 @@ class Octree:
                     node.yVec = np.zeros_like(node.yVec)
 
         self.root.iterate(func, downward=True)
+
+    def _matvec(self, x):
+        def func(node: OctreeNode):
+            node.reset()
+            if node.leaf:
+                node.xVec = x[self.discMesh.nodes[node.elementIds]]
+
+        self.iterate(func)
+        self.upward()
+        self.sideward()
+        self.downward()
+
+        y = self.nearField @ x
+
+        def func(node: OctreeNode):
+            if node.leaf:
+                self.y[self.discMesh.nodes[node.elementIds]] = node.yVec
+
+        self.iterate(func)
+        return y
+
+    def solve(self):
+        self.x = np.zeros(self.discMesh.numNodes)
+        scipy.sparse.linalg.gmres(self, self.b)
