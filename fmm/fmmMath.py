@@ -77,6 +77,13 @@ def AssociatedLegendre(m, n, x):
 def Pl(l):
     return scipy.special.legendre(l)
 
+def Onm(m, n, k: complex, spherical):
+    spherical = spherical.reshape((-1, 3)).astype(float)
+    r = spherical[:, 0]
+    theta = spherical[:, 1]
+    phi = spherical[:, 2]
+    result = Ynm(m, n, theta, phi) * sphericalHankelFirstKind(n, k.real * r) / SphericalHarmonicsFactor(n)
+    return result
 
 def Inm(m, n, k: complex, spherical):
     spherical = spherical.reshape((-1, 3)).astype(float)

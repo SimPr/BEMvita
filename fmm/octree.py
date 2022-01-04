@@ -144,49 +144,60 @@ class OctreeNode:
                 c.iterate(func, downward)
             func(self)
 
-    def P2Mrhs(self):
+    def P2MHelper(self, ngp, fun):
         if self.npnodes > 0:
-            ngp = 6
             shapeInt_dict = getAllShapeIntFunctions(self.tree.conf.conf, self.tree.contMesh.elementType, Octree.GP)
             shapeFunc, intFunc, shapeFuncDeriv = shapeInt_dict[ngp].values()
 
+            localDofId = 0
             for elId in self.elementIds:
                 print("elId=" + str(elId))
                 elCoord = self.tree.contMesh.nodes[self.tree.contMesh.elements[elId]]
                 GPcoord = np.matmul(shapeFunc, elCoord)
-                nxVec_unit, Jdet = calcNvecJdet(shapeFuncDeriv,
-                                                elCoord,
-                                                self.tree.conf.intExt)
-                print(nxVec_unit)
-                print(Jdet)
+                nxVec_unit, Jdet = calcNvecJdet(shapeFuncDeriv, elCoord, self.tree.conf.intExt)
 
                 localPNodeId = 0
                 for pNodeId in self.tree.discMesh.elements[elId].astype(int):
-                    if self.tree.addmittance[pNodeId] != 0:
-                        for n in range(0, Octree.EXPANSION_ORDER + 1):
-                            for m in range(-n, n + 1):
-                                z = toSphericalVec((GPcoord - self.center).reshape((-1, 3)))
-                                tmp = Octree.GP[ngp]['weight'] * self.tree.flux[pNodeId] * intFunc[:, localPNodeId,
-                                                                                           0] * self.tree.conf.sk * Jdet * np.conj(
-                                    Inm(m, n, self.tree.conf.k, z))
-                                self.Mn[n][m + Octree.EXPANSION_ORDER] -= np.sum(tmp, axis=0)
-                    else:
-                        # for i in range(ngp ** 2):
-                        for n in range(0, Octree.EXPANSION_ORDER + 1):
-                            for m in range(-n, n + 1):
-                                z = toSphericalVec((GPcoord - self.center).reshape((-1, 3)))
-                                tmp = Octree.GP[ngp]['weight'] * self.tree.flux[pNodeId] * intFunc[:, localPNodeId,
-                                                                                           0] * self.tree.conf.sk * Jdet * np.conj(
-                                    Inm(m, n, self.tree.conf.k, z))
-                                self.Mn[n][m + Octree.EXPANSION_ORDER] -= np.sum(tmp, axis=0)
-
+                    fun(pNodeId, localDofId, localPNodeId, GPcoord, nxVec_unit, Jdet, shapeFunc, intFunc, shapeFuncDeriv)
                     localPNodeId += 1
-                print("element done")
+                    localDofId += 1
 
-            print(self.Mn.sum(), np.linalg.norm(self.Mn))
-            print("")
+    def P2Mrhs(self):
+        ngp = 6
 
-    def M2Mrhs(self):
+        def fun(pNodeId, localDofId, localPNodeId, GPcoord, nxVec_unit, Jdet, shapeFunc, intFunc, shapeFuncDeriv):
+            for n in range(0, Octree.EXPANSION_ORDER + 1):
+                for m in range(-n, n + 1):
+                    z = toSphericalVec((GPcoord - self.center).reshape((-1, 3)))
+                    tmp = Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId, 0] * self.tree.conf.sk * self.tree.flux[pNodeId] * np.conj(
+                        Inm(m, n, self.tree.conf.k, z))
+                    self.Mn[n][m + Octree.EXPANSION_ORDER] -= np.sum(tmp, axis=0)
+
+        self.P2MHelper(ngp, fun)
+
+    def P2M(self):
+        ngp = 6
+
+        def fun(pNodeId, localDofId, localPNodeId, GPcoord, nxVec_unit, Jdet, shapeFunc, intFunc, shapeFuncDeriv):
+            if self.tree.addmittance[pNodeId] != 0:
+                for n in range(0, Octree.EXPANSION_ORDER + 1):
+                    for m in range(-n, n + 1):
+                        z = toSphericalVec((GPcoord - self.center).reshape((-1, 3)))
+                        tmp = Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId, 0] * (self.tree.conf.sk * self.tree.addmittance[pNodeId] * np.conj(
+                            Inm(m, n, self.tree.conf.k, z)) * self.xVec[localDofId] - derivInm(m, n, self.tree.conf.sk, z, nxVec_unit) * self.xVec[0])
+                        self.Mn[n][m + Octree.EXPANSION_ORDER] -= np.sum(tmp, axis=0)
+            else:
+                for n in range(0, Octree.EXPANSION_ORDER + 1):
+                    for m in range(-n, n + 1):
+                        z = toSphericalVec((GPcoord - self.center).reshape((-1, 3)))
+                        tmp = Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId, 0] * derivInm(m, n, self.tree.conf.sk, z, nxVec_unit) * self.xVec[0]
+                        self.Mn[n][m + Octree.EXPANSION_ORDER] += np.sum(tmp, axis=0)
+
+        self.P2MHelper(ngp, fun)
+
+    def M2M(self):
+        # skips all but a specific child
+        # TODO: remove debug test
         if str(self) != "[2][0,1,1]0":
             return
         print("")
@@ -205,23 +216,70 @@ class OctreeNode:
                             for l in range(abs(n - n1), n + n1 + 1):
                                 if (((n1 + n - l) % 2) == 0) and (l >= abs(m + m1)):
                                     print("Inm=" + str(Inm(-m - m1, l, self.tree.conf.k, rvecSph)))
-                                    print((2.0 * n1 + 1.0),"*",pn1,"*", self.tree.wigner.wnm[n][n1][m + Octree.EXPANSION_ORDER][m1 + Octree.EXPANSION_ORDER][l], "*", Inm(-m - m1, l, self.tree.conf.k, rvecSph), "*", child.Mn[n1][-m1 + Octree.EXPANSION_ORDER])
+                                    print((2.0 * n1 + 1.0), "*", pn1, "*", self.tree.wigner.wnm[n][n1][m + Octree.EXPANSION_ORDER][m1 + Octree.EXPANSION_ORDER][l], "*",
+                                          Inm(-m - m1, l, self.tree.conf.k, rvecSph), "*", child.Mn[n1][-m1 + Octree.EXPANSION_ORDER])
                                     ctmp += (2.0 * n1 + 1.0) * pn1 * self.tree.wigner.wnm[n][n1][m + Octree.EXPANSION_ORDER][m1 + Octree.EXPANSION_ORDER][l] * \
-                                        Inm(-m - m1, l, self.tree.conf.k, rvecSph) * child.Mn[n1][-m1 + Octree.EXPANSION_ORDER]
+                                            Inm(-m - m1, l, self.tree.conf.k, rvecSph) * child.Mn[n1][-m1 + Octree.EXPANSION_ORDER]
                                     print(ctmp)
                     print(ctmp)
                     self.Mn[n][m + Octree.EXPANSION_ORDER] += ctmp
 
-
-
     def M2L(self):
-        pass
+        for inter in self.getInteractionList():
+            rvec = inter.center - self.center
+            rvecSph = toSphericalVec(rvec)
+            for n in range(0, Octree.EXPANSION_ORDER + 1):
+                for m in range(-n, n + 1):
+                    ctmp = 0 + 0j
+                    for n1 in range(0, Octree.EXPANSION_ORDER + 1):
+                        for m1 in range(-n1, n1 + 1):
+                            pn1 = (-1) ** (m1 % 2)
+                            for l in range(abs(n - n1), n + n1 + 1):
+                                if (((n1 + n - l) % 2) == 0) and (l >= abs(m + m1)):
+                                    ctmp += (2.0 * n1 + 1.0) * pn1 * self.tree.wigner.wnm[n][n1][m + Octree.EXPANSION_ORDER][m1 + Octree.EXPANSION_ORDER][l] * \
+                                            Onm(m + m1, l, self.tree.conf.k, rvecSph) * inter.Mn[n1][-m1 + Octree.EXPANSION_ORDER]
+
+                    print(ctmp)
+                    self.Mn[n][m + Octree.EXPANSION_ORDER] += ctmp
 
     def L2L(self):
-        pass
+        for child in self.getChildren():
+            rvec = child.center - self.center
+            rvecSph = toSphericalVec(rvec)
+            for n in range(0, Octree.EXPANSION_ORDER + 1):
+                for m in range(-n, n + 1):
+                    ctmp = 0 + 0j
+                    for n1 in range(0, Octree.EXPANSION_ORDER + 1):
+                        for m1 in range(-n1, n1 + 1):
+                            pn1 = (-1) ** (m1 % 2)
+                            for l in range(abs(n - n1), n + n1 + 1):
+                                if (((n1 + n - l) % 2) == 0) and (l >= abs(m + m1)):
+                                    ctmp += (2.0 * n1 + 1.0) * pn1 * self.tree.wigner.wnm[n][n1][m + Octree.EXPANSION_ORDER][m1 + Octree.EXPANSION_ORDER][l] * \
+                                            Inm(m - m1, l, self.tree.conf.k, rvecSph) * child.Ln[n1][-m1 + Octree.EXPANSION_ORDER]
+
+                    print(ctmp)
+                    self.Ln[n][m + Octree.EXPANSION_ORDER] += ctmp
 
     def L2P(self):
-        pass
+        localDofId = 0
+        for elId in self.elementIds:
+            print("elId=" + str(elId))
+            elCoord = self.tree.contMesh.nodes[self.tree.contMesh.elements[elId]]
+
+            localPNodeId = 0
+            for pNodeId in self.tree.discMesh.elements[elId].astype(int):
+                rvec = self.tree.discMesh.nodes[pNodeId] - self.center
+                rvecSph = toSphericalVec(rvec)
+
+                ctmp = 0 + 0j
+                for n in range(0, Octree.EXPANSION_ORDER + 1):
+                    for m in range(-n, n + 1):
+                        itmp = np.conj(Inm(n, m + Octree.EXPANSION_ORDER, self.tree.conf.k, rvecSph))
+                        ctmp += (2.0 * n + 1.0) * itmp * self.Ln[n][m + Octree.EXPANSION_ORDER]
+                self.yVec[localDofId] += ctmp * 1j * self.tree.conf.k * 1.0 / (4.0 * np.pi)
+
+                localPNodeId += 1
+                localDofId += 1
 
 
 class Octree:
@@ -417,7 +475,7 @@ class Octree:
             if node.leaf:
                 node.P2Mrhs()
             else:
-                node.M2Mrhs()
+                node.M2M()
 
         self.root.iterate(func, downward=False)
 
