@@ -132,7 +132,7 @@ def derivInm(m, n, k: complex, spherical, nvec):
     y = (temp4 + temp6) * sinphi - temp5 * expo1 * 1j
     z = ((n - m) * temp2 / r - k * temp3) * costheta + sintheta * sphericalBessel(n, (r * k).real) * lege3 / r
 
-    return (x * nvec[0] + y * nvec[1] + z * nvec[2]) * Cnm * tmpExpo
+    return (x * nvec[:,0] + y * nvec[:,1] + z * nvec[:,2]) * Cnm * tmpExpo
 
 
 class Wigner:

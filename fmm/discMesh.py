@@ -4,7 +4,7 @@ class DiscMesh:
         self.nodes = discMesh['nodes']
         self.nodeTags = discMesh['nodeTags']
         self.groupTags = discMesh['groupTags']
-        self.elements = discMesh['elements']
+        self.elements = discMesh['elements'].astype(int)
         self.numNodes = discMesh['numNodes']
         self.numElements = discMesh['numElements']
         self.numNodPerEl = discMesh['numNodPerEl']
