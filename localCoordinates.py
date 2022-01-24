@@ -403,6 +403,46 @@ def separateNodalCoordinates(discMesh):
 
     return nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z
 
+def mappingCartesianToSpherical(cartesianCoords):
+    """
+    Map 3-dimensional cartesian coordinates to spherical coordinates
+    according to physics ISO standard 80000-2:2019.
+    Taken from: https://en.wikipedia.org/wiki/Spherical_coordinate_system
+    
+    [in]    cartesianCoords     Cartesian x,y,z coordinates of the evaluation points
+    [out]   radii               Radial distance of the evaluation points from the cartesian coordinate origin
+    [out]   theta               Inclination angle wrt the polar axis z (in radians)
+    [out]   phi                 Azimuthal angle wrt the xy-plane, which is orthogonal to the polar axis (in radians)    
+    """
+
+    radii = np.sqrt(cartesianCoords[:,0]**2+cartesianCoords[:,1]**2+cartesianCoords[:,2]**2)
+    theta = np.arccos(cartesianCoords[:,2]/radii)
+    numPts = len(radii)
+    
+    phi = np.zeros((numPts),dtype=float)
+    phi[np.where(cartesianCoords[:,0] > 0.)] = np.arctan(cartesianCoords[:,1]/cartesianCoords[:,0])[np.where(cartesianCoords[:,0] > 0.)]
+    phi[np.where(cartesianCoords[:,0] < 0.)] = np.arctan(cartesianCoords[:,1]/cartesianCoords[:,0])[np.where(cartesianCoords[:,0] < 0.)] + np.pi
+    phi[np.where(cartesianCoords[:,0] == 0.)] = np.pi/2
+    
+    return radii,theta,phi,numPts
+
+def mapping3DVecFromGlobalToNodal(discMesh,vec_x,vec_y,vec_z):
+    """
+    Map a 3-dimensional vector, e.g. a velocity, from the global xyz-coordinate
+    system to the local, node-based system in normal and tangential direction.
+    
+    [in]   discMesh    Dictionary containing the discontinuous physical mesh properties
+    [in]   vec_x/y/z   Array containing the nodal x/y/z values of a 3D vectorial quantity
+    [out]  vec_n/t1    Array containing the nodal normal/tangential value of a 3D vectorial quantity
+    """
+    
+    nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z = separateNodalCoordinates(discMesh)
+    
+    vec_n = nx*vec_x + ny*vec_y + nz*vec_z
+    vec_t1 = t1x*vec_x + t1y*vec_y + t1z*vec_z
+    vec_t2 = t2x*vec_x + t2y*vec_y + t2z*vec_z
+    
+    return vec_n,vec_t1,vec_t2
 
 ######## UNUSED/NOT WORKING FUNCTIONS #########################################
 
@@ -411,12 +451,12 @@ def calcLocalCoordinateDiagMatrices(nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z):
     """
     Turn local normal and tangential vector coordinates into sparse diagonal matrices.
     
-    [in]   nx,y,z           Array containing the x,y,z coordinates of each nodal normal vector
-    [in]   t1x,y,z          Array containing the x,y,z coordinates of each nodal tangential vector in etaX direction
-    [in]   t2x,y,z          Array containing the x,y,z coordinates of each nodal tangential vector in etaY direction
-    [out]  diag_nx,y,z      Sparse diagonal matrix containing the x,y,z coordinates of each nodal normal vector
-    [out]  diag_t1x,y,z     Sparse diagonal matrix containing the x,y,z coordinates of each nodal tangential vector in etaX direction
-    [out]  diag_t2x,y,z     Sparse diagonal matrix containing the x,y,z coordinates of each nodal tangential vector in etaY direction
+    [in]   nx/y/z           Array containing the x/y/z coordinates of each nodal normal vector
+    [in]   t1x/y/z          Array containing the x/y/z coordinates of each nodal tangential vector in etaX direction
+    [in]   t2x/y/z          Array containing the x/y/z coordinates of each nodal tangential vector in etaY direction
+    [out]  diag_nx/y/z      Sparse diagonal matrix containing the x/y/z coordinates of each nodal normal vector
+    [out]  diag_t1x/y/z     Sparse diagonal matrix containing the x/y/z coordinates of each nodal tangential vector in etaX direction
+    [out]  diag_t2x/y/z     Sparse diagonal matrix containing the x/y/z coordinates of each nodal tangential vector in etaY direction
     """
  
     diag_nx = diags(nx,format="csc")
