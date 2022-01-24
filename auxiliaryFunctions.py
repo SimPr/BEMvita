@@ -204,7 +204,7 @@ def createCartesianFieldPointLine(conf,coordValues,coord,discCoord):
         
     return numFP, FPcoord
 
-def samplePolarCoords(conf,buffer):
+def createPolarFieldPoints(conf,buffer):
     """
     Generates a polar 2D grid of points to analytically/numerically analyze 
     the interior or exterior domain solution. The grid will be sampled according
@@ -214,17 +214,17 @@ def samplePolarCoords(conf,buffer):
     1D line of points.
     Note: Only tested for sphere problem.
     
-    [in]   conf         Dictionary including all model configuration parameters
-    [in]   buffer       Minimum distance between model boundary and nearest fieldpoint
-    [in]   theta        Anglular coordinates of the evaluation points
-    [in]   radii        Radial coordinates of the evaluation points
-    [in]   numPts       Number of evaluation points
+    [in]    conf         Dictionary including all model configuration parameters
+    [in]    buffer       Minimum distance between model boundary and nearest fieldpoint
+    [out]   radii        Radial distance of the evaluation points from the cartesian coordinate origin
+    [out]   phi          Anglular coordinates of the evaluation points (in radians)
+    [out]   numPts       Number of evaluation points
     """
    
     # calculate angle spacing
-    dtheta = 360./conf['numTangentialPts']		
-    theta = np.arange(0.,360.,dtheta)
-    theta = theta*np.pi/180.	
+    dPhi = 360./conf['numTangentialPts']		
+    phi = np.arange(0.,360.,dPhi) + conf['phaseShift']
+    phi = phi*np.pi/180	
     
     if conf['intExt'] == 1: # generate grid of FPs in interior domain
         dRadius = (conf['radius']-buffer)/conf['numRadialPts']
@@ -233,15 +233,18 @@ def samplePolarCoords(conf,buffer):
         dRadius = (conf['maxRadius']-(conf['radius']+buffer))/conf['numRadialPts']
         radii = np.arange(conf['radius']+buffer,conf['maxRadius'],dRadius)
        
-    numPts = conf['numRadialPts']*conf['numTangentialPts']
+    numFP = conf['numRadialPts']*conf['numTangentialPts']
         
-    return theta,radii,numPts
+    return radii,phi,numFP
 
-def createSphericalFieldPoints(conf,buffer):
+def createPolarFieldPointsInCartesianCoords(conf,buffer):
     """
     Generates a 2D grid of fieldpoints to analyze the interior or exterior domain solution. 
     While one coordinate will be set constant as the mid value between the minimum and maximum 
-    of the model's dimension, the other two coordinated will be sampled in a polar manner.
+    of the model's dimension, the other two coordinates will be sampled in a polar manner. 
+    The angular distance phi is referenced from the first axis of the remaining 
+    2D coordinate system, e.g. from x=0 for fieldpoints on the xy - plane with z being set
+    constant. To start at another axis of the 2D plane, define phaseShift in conf.
     Note: Only tested for sphere problem.
     
     [in]   conf         Dictionary including all model configuration parameters
@@ -249,16 +252,15 @@ def createSphericalFieldPoints(conf,buffer):
     [out]  numFP        Number of fieldpoints in polar 2D grid
     [out]  FPcoord      3D real space coordinates of fieldpoints in polar 2D grid
     """
-    theta,radii,numFP = samplePolarCoords(conf,buffer)
+    radii,phi,numFP = createPolarFieldPoints(conf,buffer)
     	
     FPcoord = np.zeros((3,numFP),dtype=float)
-    FPcoord[conf['constCoord'],:] = 0  
     remainingIdx = np.where(np.array([0,1,2]) != conf['constCoord'])[0]
     
     # calculating coordinates of field points
     for i in range(conf['numTangentialPts']):
-        FPcoord[remainingIdx[0],i*conf['numRadialPts']:(i+1)*conf['numRadialPts']] = radii*np.cos(theta[i])
-        FPcoord[remainingIdx[1],i*conf['numRadialPts']:(i+1)*conf['numRadialPts']] = radii*np.sin(theta[i])
+        FPcoord[remainingIdx[0],i*conf['numRadialPts']:(i+1)*conf['numRadialPts']] = radii*np.cos(phi[i])
+        FPcoord[remainingIdx[1],i*conf['numRadialPts']:(i+1)*conf['numRadialPts']] = radii*np.sin(phi[i])
 
     return numFP,FPcoord.T
 
@@ -286,6 +288,11 @@ def shiftIntoSameOrigin(fpMesh,contMesh):
 
 ######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
 from scipy.sparse import diags
+from multiprocessing import Process, Queue
+import resource
+import time
+
+from localCoordinates import separateNodalCoordinates
 
 def calcDiagMatrixFromScalar(scalar,m):
     """
@@ -343,11 +350,7 @@ def evalProcessTimeAndPeakMemory(module_name,func_name,func_inputs,n_iter):
     [in]   func_inputs     Tuple of the required input variables for the function call
     [in]   n_iter          Number of iterations for memory and and evalation
 
-    """  
-
-    from multiprocessing import Process, Queue
-    import resource
-    import time
+    """
     
     def bench(queue,func,func_inputs):
         

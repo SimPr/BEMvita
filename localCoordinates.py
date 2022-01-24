@@ -378,15 +378,15 @@ def calc_dNdiscTang(J,intFuncDeriv_glob,intExt):
     
     return intFuncDeriv_t1[:,0,:], intFuncDeriv_t2[:,0,:]
 
-def separateLocalCoordinates(discMesh):
+def separateNodalCoordinates(discMesh):
     """
     Create seperate arrays for x/y/x for the local coordinate vectors defined in
     the discontinuous nodes.
     
     [in]   discMesh     Dictionary containing the discontinuous physical mesh properties
-    [out]  nx,y,z       Array containing the x,y,z coordinates of each nodal normal vector
-    [out]  t1x,y,z      Array containing the x,y,z coordinates of each nodal tangential vector in etaX direction
-    [out]  t2x,y,z      Array containing the x,y,z coordinates of each nodal tangential vector in etaY direction
+    [out]  nx/y/z       Array containing the x/y/z coordinates of each nodal normal vector
+    [out]  t1x/y/z      Array containing the x/y/z coordinates of each nodal tangential vector in etaX direction
+    [out]  t2x/y/z      Array containing the x/y/z coordinates of each nodal tangential vector in etaY direction
     """
     
     nx = discMesh['nodalnvec'][:,0:1] # 2nd dimension is sliced instead of indexed to get a (N,1) dimensional array
@@ -401,7 +401,7 @@ def separateLocalCoordinates(discMesh):
     t2y = discMesh['nodaltvec2'][:,1:2]
     t2z = discMesh['nodaltvec2'][:,2:3]
 
-    return nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z 
+    return nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z
 
 
 ######## UNUSED/NOT WORKING FUNCTIONS #########################################

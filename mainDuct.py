@@ -39,7 +39,7 @@ def BEM3D():
   
     # main routine package / function imports
     from configFunctions import freqDependConfig, materialProps, configDuct
-    from auxiliaryFunctions import shiftIntoSameOrigin, createCartesianFieldPointGrid, createCartesianFieldPointLine, getTaggedBoundaryIndices, getCartesianBoundaryIndices, getUnique1DIndices
+    from auxiliaryFunctions import getTaggedBoundaryIndices, getCartesianBoundaryIndices, getUnique1DIndices
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
     
@@ -107,11 +107,13 @@ def BEM3D():
         
         # checks
         #row_sum = np.sum(H,axis=1) # should be nearly 0 for f=0Hz 
-        #p_abs = np.absolute(p) # should be close to rho*c for Y=1/rho*c and 0 for standing wave at Y=0
+        #p_abs = np.abs(p) # should be close to rho*c for Y=1/rho*c and 0 for standing wave at Y=0
 
 ##### PROCESSING: FIELD POINT EVALUATION ###################################### 
        
-    if evaluateFieldPoints: 
+    if evaluateFieldPoints:
+        
+        from auxiliaryFunctions import shiftIntoSameOrigin, createCartesianFieldPointGrid, createCartesianFieldPointLine
            
         # create or load field points
          
@@ -196,8 +198,8 @@ def BEM3D():
         #eps, epsRel = discreteErrorNorm(p_analytic_array,p_fp_array,conf['errorNorm'])
         eps, epsRel = discreteErrorNorm(p_analytic_array,p_array[evalIdx,:],conf['errorNorm'])
         
-        print("Absolute and relative L2 error: "+ str(eps)+", "+str(epsRel)) 
-        
+        print("Absolute and relative L"+str(conf['errorNorm'])+"-error for the acoustic pressure at "+str(conf['freqList'])+" Hz wrt magnitude: "+ str(eps)+" Pa, "+str(epsRel)+" %") 
+            
         if plotError: errorFreqPlot(conf['freqList'],eps,epsRel)   
         
 ##### POSTPROCESSING: PLOTTING ################################################
@@ -206,26 +208,36 @@ def BEM3D():
         
         from plotting import contMeshPlot, discMeshPlot
     
-        contMeshPlot(contMesh,conf['elementShape'],True,True,True,70,0.07) # inputs: ...,nodeNumOn,centerPteNumOn,NormOn
-        discMeshPlot(contMesh,discMesh,conf['elementShape'],False,True,True,False,70,0.07) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
-   
+        contMeshPlot(contMesh,conf['elementShape'],True,True,True,-45,0.15) # inputs: ...,nodeNumOn,centerPteNumOn,NormOn
+        discMeshPlot(contMesh,discMesh,conf['elementShape'],False,True,True,False,-45,0.2) # inputs:...,nodeNumOn,discNodeNumOn,NormOn,TangOn
+        
+        
     if plotResults:
         
-        from plotting import singleValueFreqPlot, linePlotDuct, contourPlotDuct, gridPlotFPDuct, contour2DPlotFPDuct,contour3DPlotFPDuct, coordPlotFP, valuePlotFP, triSurf3DPlotFP
-    
+        from plotting import coord2DPlot,coord3DPlot,contMeshPlot
+        from plotting import line2DPlotFP,linePlotDuct,multiFreq1DAbsPlot,multiFreq1DPlot,contourPlotDuct
+        from plotting import gridPlotFPDuct,triSurf3DPlotFP,contour2DPlotFPDuct,contour3DPlotFPDuct
+ 
         # swap sign of real part to equal COMSOL solution (not sure if this is valid)
         #p_array = -np.conjugate(p_array)
         #p_fp_array = -np.conjugate(p_fp_array)
         
         # plotting calls
-        coordPlotFP(conf,FPcoord.T,conf['constCoord'])
-        #valuePlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'])
+        # coordinate visualization
+        coord2DPlot(FPcoord.T,conf['constCoord'])
+        coord3DPlot(FPcoord)
+        contMeshPlot(fpMesh,"triangular",False,False,False,-45,0.2) 
+        # line results    
+        #line2DPlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'])
         #linePlotDuct(conf,evalCoords,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
         #linePlotDuct(conf,evalCoords,evalIdx,FPcoord,0,p_analytic_array,p_fp_array)
         linePlotDuct(conf,evalCoords,evalIdx,0,p_array,p_analytic_array,0)
+        #multiFreq1DPlot(conf['freqList'],FPcoord[:,0],evalCoords,"x","[m]",p_array[evalIdx,:],p_analytic_array,p_fp_array,"acoustic pressure","[Pa]")
+        multiFreq1DPlot(conf['freqList'],FPcoord[:,0],evalCoords,"x","[m]",p_array[evalIdx,:],p_analytic_array,p_fp_array,"Acoustic pressure","[Pa]")
         contourPlotDuct(conf,f,evalCoords,evalIdx,20,p_array,discMesh['nodes'])
-        triSurf3DPlotFP(conf,FPcoord.T,f,p_fp_array.imag,conf['constCoord'],-45)
+        # grid results
         #gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
+        triSurf3DPlotFP(conf['freqList'][f],FPcoord.T,p_fp_array[:,f],"acoustic pressure","[Pa]",conf['constCoord'],-45)
         #contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         #contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         
@@ -244,7 +256,7 @@ def BEM3D():
     
     if exportResults:
         
-        from vtkExport import vtkExport_discNodesLocalCoord, vtkExport_ContNodesBoundaryValues, vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
+        from vtkExport import vtkExport_discNodesNodalCoord, vtkExport_ContNodesBoundaryValues, vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
  
         #vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in continuous nodes of testcase geometry
         vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,exportName) # export fieldpoint results in continuous nodes of fieldpoint geometry
@@ -253,7 +265,7 @@ def BEM3D():
         vtkExport_contGeometry(contMesh) # export coordinates of continuous geometry
         vtkExport_discGeometry(discMesh,conf) # export coordinates of discontinuous geometry
         vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx) # export values and coordinates of boundary conditions    
-        vtkExport_discNodesLocalCoord(discMesh,conf) # export normals and tangentials in discontinuous nodes as vector quantities  
+        vtkExport_discNodesNodalCoord(discMesh,conf) # export normals and tangentials in discontinuous nodes as vector quantities  
         
         print("Export of .vtk files to ./out successfull!") 
             

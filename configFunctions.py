@@ -24,8 +24,8 @@ def configSphere():
     
     # field point sampling / plotting
     radius = 1. # radius of sphere model
-    maxRadius, numRadialPts, numTangentialPts = 20*radius, 80, 1 # properties for spherical FP sampling  
-    constCoord = 2 # constant coordinate for 2D plots of 3D model: 0/1/2 for x/y/z
+    maxRadius, numRadialPts, numTangentialPts, phaseShift = 20*radius, 80, 1, 0 # properties for spherical FP sampling  
+    constCoord = 1 # constant coordinate for 2D plots of 3D model: 0/1/2 for x/y/z
     
     # analysis type
     intExt = -1 # 1/-1 for interior/exterior problem
@@ -58,6 +58,7 @@ def configSphere():
             'maxRadius':maxRadius,
             'numRadialPts':numRadialPts,
             'numTangentialPts':numTangentialPts,
+            'phaseShift':phaseShift,
             'constCoord':constCoord,
             'intExt':intExt,
             'elementShape':elementShape,
@@ -275,6 +276,6 @@ def viscothermalFreqDependConfig(conf,curFreq):
     conf['delta_h'] *= np.sqrt(1/conf['omega']) # [m] thermal boundary layer
 
     # delete quantities, which are not required for lossy calculation 
-    del conf['k'], conf['sk'] 
+    del conf['sk'] 
     
     return conf

@@ -121,7 +121,7 @@ def vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx):
     
 ######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
             
-def vtkExport_discNodesLocalCoord(discMesh,conf):
+def vtkExport_discNodesNodalCoord(discMesh,conf):
     """
     Exports .vtk file showing the nodal coordinate at the discontinuous nodes. 
     The numerical "point" solution is the result of the fieldpoint analysis inside continous nodes. 

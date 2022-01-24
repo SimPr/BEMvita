@@ -63,8 +63,8 @@ def readMesh(file,intExt):
 
     for el in range(numElements): # element loop
     
-        # Find the position of the center of the element
-        elcenterpoint[el,:] = np.mean(nodes[elements[el,:],:], axis=0) 
+        # Find the theoretical center of the element as mean of the nodal positions
+        elcenterpoint[el,:] = np.mean(nodes[elements[el,:],:], axis=0) # for p>1 order elements this is not accurate
         
         # extract nodal coordinates
         elindices = elements[el,:] # node ids of the current element

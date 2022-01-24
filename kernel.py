@@ -346,7 +346,7 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
 ######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
 
 from shapeIntFunc import get_dNdisc
-from localCoordinates import calc_dNdiscGlobal, calc_dNdiscTang, separateLocalCoordinates
+from localCoordinates import calc_dNdiscGlobal, calc_dNdiscTang, separateNodalCoordinates
 from auxiliaryFunctions import calcDiagMatrixFromScalar, calcDiagMatrixFromArray
 from scipy.sparse import lil_matrix, diags, linalg, eye
 
@@ -358,8 +358,7 @@ def tangentialDerivativeMatrices(conf,contMesh,discMesh):
     [in]    conf               Dictionary including all model configuration parameters
     [in]    contMesh           Dictionary containing the continuous geometrical mesh properties    
     [in]    discMesh           Dictionary containing the discontinuous physical mesh properties    
-    [out]   DT1                Global tangential derivative matrix in t1 direction
-    [out]   DT2                Global tangential derivative matrix in t2 direction
+    [out]   DT1/2              Global tangential derivative matrix in t1/t2 direction
                                Structure: sparse, block diagonal matrices with square 
                                blocks of size (number of discontinuous polynomials per element)^2    
     """
@@ -683,7 +682,7 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
     del conf
     
     # create local arrays and diag matrices for the nodal local coordinate components
-    nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z = separateLocalCoordinates(discMesh)
+    nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z = separateNodalCoordinates(discMesh)
     diag_nx = calcDiagMatrixFromArray(nx)
     diag_ny = calcDiagMatrixFromArray(ny)
     diag_nz = calcDiagMatrixFromArray(nz)
@@ -944,7 +943,7 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         del M_E,diag_t1y,diag_t1z,diag_t2z
         if addIncidentPressure:
             rhs += (-M_x.dot(M_A) + M_y.dot(diag_ny) + M_z.dot(diag_nz)).dot(phi_a*G_aInv) @ p_inc # @-operator for sparse-dense-product          
-        del G_aInv,diag_nz,phi_a
+            del G_aInv,diag_nz,phi_a
         
         # assemble S 
         # Multiplication by M_B turns S from csc to dense numpy format.

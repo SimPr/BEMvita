@@ -6,7 +6,7 @@ Created on Tue Apr 14 17:03:20 2020
 @author: Simone Preuss <simone.preuss@tum.de>
 """
 import numpy as np
-from scipy import special as sp
+from scipy import special
 
 def planeWave1Dduct(conf,evalx):
     """
@@ -49,9 +49,28 @@ def pulsatingSphereSurf_abs(conf):
     p_analytic_surf_abs = conf['rho']*conf['c']*conf['vBC']*conf['k']*conf['radius']/np.sqrt(1+conf['k']**2*conf['radius']**2)
     #print('Analytic solution for surface pressure: '+str(p_analytic_surf_abs)+' Pa')
     
-    return p_analytic_surf_abs 
+    return p_analytic_surf_abs
 
-def pulsatingSphereScattering(conf,theta,radii,numAnPts,nMax,p0):
+def pulsatingSphere(conf,radii,numAnPts):
+    """
+    Evaluates the analytical solution of the complex acoustic pressure radiated by
+    a pulsating sphere.
+    Taken from Wu2000 (adapted to neg. harmonic ansatz), ISBN: 978-1-85312-570-6
+    
+    [in]   conf         Dictionary including all model configuration parameters
+    [in]   radii        Radial coordinates of the evaluation point, representing the distances from the center of the sphere
+    [in]   numAnPts     Number of spacial positions for analytical evaluation
+    [out]  p_analytic   Analytical solution of complex acoustic pressure
+    """
+    
+    p_analytic = np.zeros((numAnPts,1),dtype=complex)
+    R = conf['radius']   
+    p = (-1j)*conf['omega']*conf['rho']*R**2/(1-1j*conf['k']*R)*np.exp(1j*conf['k']*(radii-R))/radii
+    p_analytic [:,0] = conf['intExt']*conf['vBC']*p # for exterior problem v points in neg. normal direction
+    
+    return p_analytic
+
+def scatteringSphere(conf,theta,radii,numAnPts,nMax,p0):
     """
     Evaluates the analytic solution of the complex acoustic pressure 
     for a plane wave scattered by a sphere.
@@ -67,47 +86,24 @@ def pulsatingSphereScattering(conf,theta,radii,numAnPts,nMax,p0):
     [out]  p_analytic   Analytical solution of complex acoustic pressure
     """
     p_analytic = np.zeros((numAnPts,1),dtype=complex)
-    R = radii[0]        
+    R = conf['radius']        
     arg = conf['k']*R
     arg2 = conf['k']*radii
     arg3 = np.cos(theta)
     Sum = 0
     
     for order in range(nMax):
-        besselSph = sp.spherical_jn(order,arg2,derivative=False) # same as p_analytic_surf_abs*(np.exp(1j*arg2*arg3)
-        hankelSph = besselSph+1j*sp.spherical_yn(order,arg2,derivative=False) # Hn=Jn+iYn
-        deriv_besselSph = sp.spherical_jn(order,arg,derivative=True)
-        deriv_hankelSph = deriv_besselSph + 1j*sp.spherical_yn(order,arg,derivative=True) 
-        legendre = sp.lpmv(0,order,arg3)
-        #print('bessel der:'+str(deriv_besselSph))
-        #print('hankel der:'+str(deriv_hankelSph))
-        #print('hankel:'+str(hankelSph))
-        Sum += (1j)**order*(2*order+1)*legendre*(deriv_besselSph/deriv_hankelSph*hankelSph+besselSph)
+        besselSph = special.spherical_jn(order,arg2,derivative=False) # same as p_analytic_surf_abs*(np.exp(1j*arg2*arg3)
+        hankelSph = besselSph+1j*special.spherical_yn(order,arg2,derivative=False) # Hn=Jn+iYn
+        deriv_besselSph = special.spherical_jn(order,arg,derivative=True)
+        deriv_hankelSph = deriv_besselSph + 1j*special.spherical_yn(order,arg,derivative=True) 
+        legendre = special.lpmv(0,order,arg3)
+        Sum += (1j)**order*(2*order+1)*(deriv_besselSph/deriv_hankelSph)*legendre*hankelSph + besselSph
     
     p_analytic [:,0] = -Sum*p0
     
     return p_analytic
 
-def pulsatingSphereRadiation(conf,theta,radii,numAnPts,nMax):
-    """
-    Evaluates the analytical solution of the complex acoustic pressure radiated by
-    a pulsating sphere.
-    Taken from Wu2000 (adapted to neg. harmonic ansatz), ISBN: 978-1-85312-570-6
-    
-    [in]   conf         Dictionary including all model configuration parameters
-    [in]   theta        Anglular coordinates of the evaluation point
-    [in]   radii        Radial coordinates of the evaluation point, representing the distances from the center of the sphere
-    [in]   numAnPts     Number of spacial positions for analytical evaluation
-    [in]   nMax         Maximum order for series expansion of hankel & bessel functions
-    [out]  p_analytic   Analytical solution of complex acoustic pressure
-    """
-    
-    p_analytic = np.zeros((numAnPts,1),dtype=complex)
-    R = radii[0]    
-    p = R**2/radii*(-1j)*conf['rho']*conf['omega']/(1-1j*conf['k']*R)*np.exp(1j*conf['k']*(radii-R))
-    p_analytic [:,0] = -conf['vBC']*p # for exterior problem v points in neg. normal direction
-    
-    return p_analytic
 
 
 
