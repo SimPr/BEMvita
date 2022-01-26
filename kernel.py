@@ -411,7 +411,7 @@ def viscothermalIntegrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc
     [in]  intFunc           Discontinuous interpolation function evaluated at Gauss points
     [in]  shapeFuncDeriv    Derivative of continuous shape function evaluated at Gauss points
     [out] g_el_a/h/v        Single layer potential of Gauss points on current element
-    [out] h_el_a/h/v        Double layer potential f Gauss points on current element
+    [out] h_el_a/h/v        Double layer potential of Gauss points on current element
     [out] c_el              Integral free term of Gauss points on current element
     """
       
@@ -652,8 +652,8 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
     because the derivative is build by summation over all interpolation functions. This is not the 
     case for the normal direction, where the normal vector is diagonalized and then matrix-multiplied.
     In general the following holds: diag_arr@mat = (arr*1^T) o mat = mat_sparse.multiply(arr)
-    - A_dense.dot(B_sparse) doesn't work since the numpy operator cannot interpret sparse factor.
-    A_sparse.dot(B_dense) on the other hand works, because scipy operator the passes characteristic 
+    - A_dense.dot(B_sparse) doesn't work since the numpy operator cannot interpret the sparse multiplication factor.
+    A_sparse.dot(B_dense) on the other hand works, because scipy operator passes characteristic 
     for the math operation to second factor. As a remedy use A_dense.dot(B_sparse.toarray()) or A_dense @ B_sparse  
     
     [in]  conf                  Dictionary including all model configuration parameters 
