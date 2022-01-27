@@ -654,4 +654,4 @@ class Octree(scipy.sparse.linalg.LinearOperator):
     def solve(self):
         print("solve")
         self.x = np.zeros(self.discMesh.numNodes, dtype=complex)
-        self.x = scipy.sparse.linalg.gmres(self, self.b, maxiter=10, restart=6)
+        self.x = scipy.sparse.linalg.gmres(self, self.b, maxiter=500, restart=500, tol=10**-8, atol=10**-8)
