@@ -73,7 +73,9 @@ class OctreeNode:
         :param level: Level of the cell in the octree (level 0 is the root)
         :param maxLevel: Maximum level in the octree
         """
-        self.cache = {}
+        self.cache = {
+            "P2M": {}
+        }
 
         self.tree: Octree = tree
         self.leaf: bool = level == maxLevel
@@ -199,23 +201,23 @@ class OctreeNode:
         ngp = 6
 
         def fun(pNodeId, localDofId, localPNodeId, GPcoord, nxVec_unit, Jdet, shapeFunc, intFunc, shapeFuncDeriv):
-            if "P2M" not in self.cache:
+            if pNodeId not in self.cache["P2M"]:
                 z = toSphericalVec((GPcoord - self.center).reshape((-1, 3)))
                 inmDCache = FastDerivInm(2 * Octree.EXPANSION_ORDER, self.tree.conf.k, z, nxVec_unit)
                 inmCache = FastInm(2 * Octree.EXPANSION_ORDER, self.tree.conf.k, z)
-                self.cache["P2M"] = {
+                self.cache["P2M"][pNodeId] = {
                     "inmDCache": inmDCache,
                     "inmCache": inmCache,
                     "a": Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId, 0],
                     "b": self.tree.conf.sk * self.tree.addmittance[pNodeId],
                     "c": Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId, 0]
                 }
-            inmDCache = self.cache["P2M"]["inmDCache"]
-            inmCache = self.cache["P2M"]["inmCache"]
+            inmDCache = self.cache["P2M"][pNodeId]["inmDCache"]
+            inmCache = self.cache["P2M"][pNodeId]["inmCache"]
 
             if self.tree.addmittance[pNodeId] != 0:
-                a = self.cache["P2M"]["a"]
-                b = self.cache["P2M"]["b"]
+                a = self.cache["P2M"][pNodeId]["a"]
+                b = self.cache["P2M"][pNodeId]["b"]
                 for n in range(0, Octree.EXPANSION_ORDER + 1):
                     for m in range(-n, n + 1):
                         inmD = inmDCache[(n, m)]
@@ -223,7 +225,7 @@ class OctreeNode:
                         tmp = a * (b * np.conj(inm) * self.xVec[localDofId] - inmD * self.xVec[0])
                         self.Mn[n][m + Octree.EXPANSION_ORDER] -= np.sum(tmp, axis=0)
             else:
-                c = self.cache["P2M"]["c"]
+                c = self.cache["P2M"][pNodeId]["c"]
                 for n in range(0, Octree.EXPANSION_ORDER + 1):
                     for m in range(-n, n + 1):
                         inmD = inmDCache[(n, m)]
