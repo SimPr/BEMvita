@@ -10,6 +10,13 @@ from fmm.discMesh import DiscMesh
 from scipy import sparse
 import scipy.sparse.linalg
 from shapeIntFunc import calcNvecJdet
+import cProfile
+
+
+class OctreeHelper:
+    @staticmethod
+    def run():
+        print(":(")
 
 
 def printMatrix(matrix):
@@ -66,6 +73,8 @@ class OctreeNode:
         :param level: Level of the cell in the octree (level 0 is the root)
         :param maxLevel: Maximum level in the octree
         """
+        self.cache = {}
+
         self.tree: Octree = tree
         self.leaf: bool = level == maxLevel
         self.parent: Optional[OctreeNode] = None
@@ -155,16 +164,6 @@ class OctreeNode:
             self.interactions = list(self.interactions.difference(self.getNeighbourList()))
         return self.interactions
 
-    """def iterate(self, func, downward=True):
-        if downward:
-            func(self)
-            for c in self.getChildren():
-                c.iterate(func, downward)
-        else:
-            for c in self.getChildren():
-                c.iterate(func, downward)
-            func(self)"""
-
     def P2MHelper(self, ngp, fun):
         if self.npnodes > 0:
             shapeInt_dict = getAllShapeIntFunctions(self.tree.conf.conf, self.tree.contMesh.elementType, Octree.GP)
@@ -172,7 +171,6 @@ class OctreeNode:
 
             localDofId = 0
             for elId in self.elementIds:
-                # print("elId=" + str(elId))
                 elCoord = self.tree.contMesh.nodes[self.tree.contMesh.elements[elId]]
                 GPcoord = np.matmul(shapeFunc, elCoord)
                 nxVec_unit, Jdet = calcNvecJdet(shapeFuncDeriv, elCoord, self.tree.conf.intExt)
@@ -187,11 +185,12 @@ class OctreeNode:
         ngp = 6
 
         def fun(pNodeId, localDofId, localPNodeId, GPcoord, nxVec_unit, Jdet, shapeFunc, intFunc, shapeFuncDeriv):
+            z = toSphericalVec((GPcoord - self.center).reshape((-1, 3)))
+            inmCache = FastInm(2 * Octree.EXPANSION_ORDER, self.tree.conf.k, z)
             for n in range(0, Octree.EXPANSION_ORDER + 1):
                 for m in range(-n, n + 1):
-                    z = toSphericalVec((GPcoord - self.center).reshape((-1, 3)))
-                    tmp = Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId, 0] * self.tree.conf.sk * self.tree.flux[pNodeId] * np.conj(
-                        Inm(m, n, self.tree.conf.k, z))
+                    inm = inmCache[(n, m)]
+                    tmp = Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId, 0] * self.tree.conf.sk * self.tree.flux[pNodeId] * np.conj(inm)
                     self.Mn[n][m + Octree.EXPANSION_ORDER] -= np.sum(tmp, axis=0)
 
         self.P2MHelper(ngp, fun)
@@ -200,18 +199,35 @@ class OctreeNode:
         ngp = 6
 
         def fun(pNodeId, localDofId, localPNodeId, GPcoord, nxVec_unit, Jdet, shapeFunc, intFunc, shapeFuncDeriv):
+            if "P2M" not in self.cache:
+                z = toSphericalVec((GPcoord - self.center).reshape((-1, 3)))
+                inmDCache = FastDerivInm(2 * Octree.EXPANSION_ORDER, self.tree.conf.k, z, nxVec_unit)
+                inmCache = FastInm(2 * Octree.EXPANSION_ORDER, self.tree.conf.k, z)
+                self.cache["P2M"] = {
+                    "inmDCache": inmDCache,
+                    "inmCache": inmCache,
+                    "a": Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId, 0],
+                    "b": self.tree.conf.sk * self.tree.addmittance[pNodeId],
+                    "c": Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId, 0]
+                }
+            inmDCache = self.cache["P2M"]["inmDCache"]
+            inmCache = self.cache["P2M"]["inmCache"]
+
             if self.tree.addmittance[pNodeId] != 0:
+                a = self.cache["P2M"]["a"]
+                b = self.cache["P2M"]["b"]
                 for n in range(0, Octree.EXPANSION_ORDER + 1):
                     for m in range(-n, n + 1):
-                        z = toSphericalVec((GPcoord - self.center).reshape((-1, 3)))
-                        tmp = Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId, 0] * (self.tree.conf.sk * self.tree.addmittance[pNodeId] * np.conj(
-                            Inm(m, n, self.tree.conf.k, z)) * self.xVec[localDofId] - derivInm(m, n, self.tree.conf.sk, z, nxVec_unit) * self.xVec[0])
+                        inmD = inmDCache[(n, m)]
+                        inm = inmCache[(n, m)]
+                        tmp = a * (b * np.conj(inm) * self.xVec[localDofId] - inmD * self.xVec[0])
                         self.Mn[n][m + Octree.EXPANSION_ORDER] -= np.sum(tmp, axis=0)
             else:
+                c = self.cache["P2M"]["c"]
                 for n in range(0, Octree.EXPANSION_ORDER + 1):
                     for m in range(-n, n + 1):
-                        z = toSphericalVec((GPcoord - self.center).reshape((-1, 3)))
-                        tmp = Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId, 0] * derivInm(m, n, self.tree.conf.sk, z, nxVec_unit) * self.xVec[0]
+                        inmD = inmDCache[(n, m)]
+                        tmp = inmD * c * self.xVec[0]
                         self.Mn[n][m + Octree.EXPANSION_ORDER] += np.sum(tmp, axis=0)
 
         self.P2MHelper(ngp, fun)
@@ -219,8 +235,13 @@ class OctreeNode:
     def M2M(self):
         child: OctreeNode
         for child in self.children:
+            if np.max(child.Mn) == 0 and np.min(child.Mn) == 0:
+                continue
             rvec = child.center - self.center
             rvecSph = toSphericalVec(rvec)
+
+            inmCache = FastInm(2 * Octree.EXPANSION_ORDER, self.tree.conf.k, rvecSph)
+
             for n in range(0, Octree.EXPANSION_ORDER + 1):
                 for m in range(-n, n + 1):
                     ctmp = 0 + 0j
@@ -229,19 +250,39 @@ class OctreeNode:
                             pn1 = (-1) ** (m1 % 2)
                             for l in range(abs(n - n1), n + n1 + 1):
                                 if (((n1 + n - l) % 2) == 0) and (l >= abs(m + m1)):
-                                    # print("Inm=" + str(Inm(-m - m1, l, self.tree.conf.k, rvecSph)))
-                                    # print((2.0 * n1 + 1.0), "*", pn1, "*", self.tree.wigner.wnm[n][n1][m + Octree.EXPANSION_ORDER][m1 + Octree.EXPANSION_ORDER][l], "*",
-                                    #     Inm(-m - m1, l, self.tree.conf.k, rvecSph), "*", child.Mn[n1][-m1 + Octree.EXPANSION_ORDER])
+                                    inm = inmCache[(l, -m - m1)]
                                     ctmp += (2.0 * n1 + 1.0) * pn1 * self.tree.wigner.wnm[n][n1][m + Octree.EXPANSION_ORDER][m1 + Octree.EXPANSION_ORDER][l] * \
-                                            Inm(-m - m1, l, self.tree.conf.k, rvecSph) * child.Mn[n1][-m1 + Octree.EXPANSION_ORDER]
-                                    # print(ctmp)
-                    # print(ctmp)
+                                            inm * child.Mn[n1][-m1 + Octree.EXPANSION_ORDER]
                     self.Mn[n][m + Octree.EXPANSION_ORDER] += ctmp
+
+    def M2LBody(self, pn1, inter, n, m, n1, m1, l, onmCache):
+        if (((n1 + n - l) % 2) == 0) and (l >= abs(m + m1)):
+            interMn = inter.Mn[n1][m1 + Octree.EXPANSION_ORDER]
+            wigner = self.tree.wigner.wnm[n1][n][m1 + Octree.EXPANSION_ORDER][m + Octree.EXPANSION_ORDER][l]
+            onm = onmCache[(l, m + m1)]
+            return (2 * n1 + 1) * pn1 * wigner * onm * interMn
+        return 0
 
     def M2L(self):
         for inter in self.getInteractionList():
+            if np.max(inter.Mn) == 0 and np.min(inter.Mn) == 0:
+                continue
+
             rvec = self.center - inter.center
-            rvecSph = toSphericalVec(rvec)
+            rvecSph = toSphericalVec(rvec).flatten()
+            rvecSphKey = (rvecSph * 1000000).astype(int)
+            rvecSphKey = (rvecSphKey[0], rvecSphKey[1], rvecSphKey[2])
+
+            if rvecSphKey not in self.tree.cache["M2L"]:
+                onmCache = FastOnm(2 * Octree.EXPANSION_ORDER, self.tree.conf.k, rvecSph)
+                for (k, v) in onmCache.cache.items():
+                    onmCache.cache[k] = v[0]
+                self.tree.cache["M2L"][rvecSphKey] = {
+                    "onmCache": onmCache
+                }
+
+            onmCache = self.tree.cache["M2L"][rvecSphKey]["onmCache"]
+
             for n in range(0, Octree.EXPANSION_ORDER + 1):
                 for m in range(-n, n + 1):
                     ctmp = 0 + 0j
@@ -249,20 +290,30 @@ class OctreeNode:
                         for m1 in range(-n1, n1 + 1):
                             pn1 = (-1) ** ((m1 + m) % 2)
                             for l in range(abs(n - n1), n + n1 + 1):
-                                if (((n1 + n - l) % 2) == 0) and (l >= abs(m + m1)):
-                                    wigner = self.tree.wigner.wnm[n1][n][m1 + Octree.EXPANSION_ORDER][m + Octree.EXPANSION_ORDER][l]
-                                    onm = Onm(m + m1, l, self.tree.conf.k, rvecSph)
-                                    interMn = inter.Mn[n1][m1 + Octree.EXPANSION_ORDER]
-                                    ctmp += (2.0 * n1 + 1.0) * pn1 * wigner * onm * interMn
+                                ctmp += self.M2LBody(pn1, inter, n, m, n1, m1, l, onmCache)
 
-                    if ctmp != 0:
-                        print(ctmp)
                     self.Ln[n][m + Octree.EXPANSION_ORDER] += ctmp
 
     def L2L(self):
+        if np.max(self.Ln) == 0 and np.min(self.Ln) == 0:
+            return
+
         for child in self.getChildren():
             rvec = child.center - self.center
-            rvecSph = toSphericalVec(rvec)
+            rvecSph = toSphericalVec(rvec).flatten()
+            rvecSphKey = (rvecSph * 1000000).astype(int)
+            rvecSphKey = (rvecSphKey[0], rvecSphKey[1], rvecSphKey[2])
+
+            if rvecSphKey not in self.tree.cache["L2L"]:
+                inmCache = FastInm(2 * Octree.EXPANSION_ORDER, self.tree.conf.k, rvecSph)
+                for (k, v) in inmCache.cache.items():
+                    inmCache.cache[k] = v[0]
+                self.tree.cache["L2L"][rvecSphKey] = {
+                    "inmCache": inmCache
+                }
+
+            inmCache = self.tree.cache["L2L"][rvecSphKey]["inmCache"]
+
             for n in range(0, Octree.EXPANSION_ORDER + 1):
                 for m in range(-n, n + 1):
                     ctmp = 0 + 0j
@@ -272,28 +323,26 @@ class OctreeNode:
                             for l in range(abs(n - n1), n + n1 + 1):
                                 if (((n1 + n - l) % 2) == 0) and (l >= abs(m - m1)):
                                     w = self.tree.wigner.wnm[n1][n][m1 + Octree.EXPANSION_ORDER][-m + Octree.EXPANSION_ORDER][l]
-                                    inm = Inm(m - m1, l, self.tree.conf.k, rvecSph)
+                                    inm = inmCache[(l, m - m1)]
                                     ln = self.Ln[n1][m1 + Octree.EXPANSION_ORDER]
                                     ctmp += (2.0 * n1 + 1.0) * pn1 * w * inm * ln
 
-                    print(ctmp)
                     child.Ln[n][m + Octree.EXPANSION_ORDER] += ctmp
 
     def L2P(self):
+        if np.max(self.Ln) == 0 and np.min(self.Ln) == 0:
+            return
         localDofId = 0
         for elId in self.elementIds:
-            print("elId=" + str(elId))
-            elCoord = self.tree.contMesh.nodes[self.tree.contMesh.elements[elId]]
-
             localPNodeId = 0
             for pNodeId in self.tree.discMesh.elements[elId]:
                 rvec = self.tree.discMesh.nodes[pNodeId] - self.center
                 rvecSph = toSphericalVec(rvec)
-
+                inmCache = FastInm(2 * Octree.EXPANSION_ORDER, self.tree.conf.k, rvecSph)
                 ctmp = 0 + 0j
                 for n in range(0, Octree.EXPANSION_ORDER + 1):
                     for m in range(-n, n + 1):
-                        itmp = np.conj(Inm(m, n, self.tree.conf.k, rvecSph)).flatten()[0]
+                        itmp = np.conj(inmCache[(n, m)]).flatten()[0]
                         ctmp += (2.0 * n + 1.0) * itmp * self.Ln[n][m + Octree.EXPANSION_ORDER]
                 add = ctmp * 1j * self.tree.conf.k * 1.0 / (4.0 * np.pi)
                 self.yVec[localDofId] += add
@@ -309,6 +358,11 @@ class Octree(scipy.sparse.linalg.LinearOperator):
     GP = getAllGaussianPoints()
 
     def __init__(self, conf, contMesh, discMesh, veloIdx, admIdx):
+        self.cache = {
+            "M2L": {},
+            "L2L": {}
+        }
+
         self.conf: Conf = Conf(conf)
         self.contMesh = ContMesh(contMesh)
         self.discMesh = DiscMesh(discMesh)
@@ -345,6 +399,8 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.nearField = None
         self.clusters[0] = [self.root]
         self.nonEmptyClusters[0] = [self.root]
+
+        self.solverIterations = 0
         for i in range(1, maxLevel + 1):
             for cluster in self.clusters[i - 1]:
                 for child in cluster.getChildren():
@@ -451,21 +507,19 @@ class Octree(scipy.sparse.linalg.LinearOperator):
 
         self.iterate(func, downward=False)
         self.buildNearField()
+
         # printMatrix(self.nearField)
         self.upwardRhs()
-        print("upwards results")
         printMatrix(self.nonEmptyClusters[3][0].Mn)
         printMatrix(self.nonEmptyClusters[2][0].Mn)
         printMatrix(self.nonEmptyClusters[1][0].Mn)
         printMatrix(self.nonEmptyClusters[0][0].Mn)
         self.sideward()
-        print("sideward results")
         printMatrix(self.nonEmptyClusters[3][3].Ln)
         printMatrix(self.nonEmptyClusters[2][8].Ln)
         printMatrix(self.nonEmptyClusters[1][0].Ln)
         printMatrix(self.nonEmptyClusters[0][0].Ln)
         self.downward()
-        print("downward results")
         printMatrix(self.nonEmptyClusters[3][3].Ln)
         printMatrix(self.nonEmptyClusters[2][8].Ln)
         printMatrix(self.nonEmptyClusters[1][0].Ln)
@@ -497,15 +551,11 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                                                                        nElId, DOF,
                                                                        Octree.GP[singNumGP_1D])
                                 h_el += 0.5
-                                # print("sing:" + str(cElId) + "," + str(cPNodeId) + "," + str(nElId) + "," + str(
-                                # (g_el, h_el, c_el)))
                             else:
                                 g_el, h_el, c_el = regularIntegration(self.contMesh.contMesh, self.conf.conf, cPNode,
                                                                       nElId,
                                                                       Octree.GP,
                                                                       shapeInt_dict)
-                                # print("reg:" + str(cElId) + "," + str(cPNodeId) + "," + str(nElId) + "," + str(
-                                # (g_el, h_el, c_el)))
 
                             for nPNodeId in self.discMesh.elements[nElId]:
                                 if self.addmittance[nPNodeId] != 0:
@@ -521,7 +571,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                                     rhs[cPNodeId] -= self.conf.sk * g_el * self.flux[nPNodeId]
 
         self.iterate(func, downward=True)
-        self.nearField = sparse.coo_matrix((data, (i, j)), shape=(self.discMesh.numNodes, self.discMesh.numNodes))
+        self.nearField = sparse.coo_matrix((data, (i, j)), shape=(self.discMesh.numNodes, self.discMesh.numNodes), dtype=complex)
         print(self.nearField.sum(), sparse.linalg.norm(self.nearField, ord='fro'))
         print(rhs.sum(), np.linalg.norm(rhs))
 
@@ -576,10 +626,14 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.iterate(func, downward=True, skipEmpty=True)
 
     def _matvec(self, x):
+        self.solverIterations += 1
+        print("solverIterations = " + str(self.solverIterations))
+
         def func(node: OctreeNode):
             node.reset()
             if node.leaf:
                 node.xVec = x[self.discMesh.elements[node.elementIds].flatten()]
+
 
         self.iterate(func)
         self.upward()
@@ -598,4 +652,4 @@ class Octree(scipy.sparse.linalg.LinearOperator):
     def solve(self):
         print("solve")
         self.x = np.zeros(self.discMesh.numNodes, dtype=complex)
-        self.y = scipy.sparse.linalg.gmres(self, self.b)
+        self.x = scipy.sparse.linalg.gmres(self, self.b, maxiter=10, restart=6)

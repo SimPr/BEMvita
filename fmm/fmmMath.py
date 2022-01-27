@@ -74,65 +74,96 @@ def AssociatedLegendre(m, n, x):
     return scipy.special.lpmv(m, n, x) * (-1) ** m
 
 
-def Pl(l):
-    return scipy.special.legendre(l)
+class FastOnm:
+    def __init__(self, maxOrder, k: complex, spherical):
+        self.cache = {}
+        for n in range(maxOrder + 1):
+            for m in range(-n, n + 1):
+                self.cache[(n, m)] = FastOnm._calc(m, n, k, spherical)
 
-def Onm(m, n, k: complex, spherical):
-    spherical = spherical.reshape((-1, 3)).astype(float)
-    r = spherical[:, 0]
-    theta = spherical[:, 1]
-    phi = spherical[:, 2]
-    result = Ynm(m, n, theta, phi) * sphericalHankelFirstKind(n, k.real * r) / SphericalHarmonicsFactor(n)
-    return result
+    @staticmethod
+    def _calc(m, n, k: complex, spherical):
+        spherical = spherical.reshape((-1, 3)).astype(float)
+        r = spherical[:, 0]
+        theta = spherical[:, 1]
+        phi = spherical[:, 2]
+        result = Ynm(m, n, theta, phi) * sphericalHankelFirstKind(n, k.real * r) / SphericalHarmonicsFactor(n)
+        return result.flatten()
 
-def Inm(m, n, k: complex, spherical):
-    spherical = spherical.reshape((-1, 3)).astype(float)
-    r = spherical[:, 0]
-    theta = spherical[:, 1]
-    phi = spherical[:, 2]
-    result = Ynm(m, n, theta, phi) * sphericalBessel(n, k.real * r) / SphericalHarmonicsFactor(n)
-    return result
+    def __getitem__(self, item):
+        return self.cache[item]
 
 
-def derivInm(m, n, k: complex, spherical, nvec):
-    spherical = spherical.reshape((-1, 3)).astype(float)
-    r = spherical[:, 0]
-    theta = spherical[:, 1]
-    phi = spherical[:, 2]
+class FastInm:
+    def __init__(self, maxOrder, k: complex, spherical):
+        self.cache = {}
+        for n in range(maxOrder + 1):
+            for m in range(-n, n + 1):
+                self.cache[(n, m)] = FastInm._calc(m, n, k, spherical)
 
-    sintheta = np.sin(theta)
+    @staticmethod
+    def _calc(m, n, k: complex, spherical):
+        spherical = spherical.reshape((-1, 3)).astype(float)
+        r = spherical[:, 0]
+        theta = spherical[:, 1]
+        phi = spherical[:, 2]
+        result = Ynm(m, n, theta, phi) * sphericalBessel(n, k.real * r) / SphericalHarmonicsFactor(n)
+        return result.flatten()
 
-    costheta = np.cos(theta)
-    sinphi = np.sin(phi)
-    cosphi = np.cos(phi)
-    expo1 = cosphi + 1j * sinphi
+    def __getitem__(self, item):
+        return self.cache[item]
 
-    if n - 1 >= abs(m + 1):
-        lege1 = AssociatedLegendre(m + 1, n - 1, costheta)
-    else:
-        lege1 = np.zeros_like(costheta)
 
-    lege2 = AssociatedLegendre(m, n, costheta)
+class FastDerivInm:
+    def __init__(self, maxOrder, k: complex, spherical, nvec):
+        self.cache = {}
+        for n in range(maxOrder + 1):
+            for m in range(-n, n + 1):
+                self.cache[(n, m)] = FastDerivInm._calc(m, n, k, spherical, nvec)
 
-    if n - 1 >= abs(m + 1):
-        lege3 = AssociatedLegendre(m + 1, n, costheta)
-    else:
-        lege3 = np.zeros_like(costheta)
+    @staticmethod
+    def _calc(m, n, k: complex, spherical, nvec):
+        spherical = spherical.reshape((-1, 3)).astype(float)
+        r = spherical[:, 0]
+        theta = spherical[:, 1]
+        phi = spherical[:, 2]
 
-    tmpExpo = np.exp(-m * phi * 1j)
-    Cnm = np.sqrt(math.factorial(n - m) / math.factorial(n + m))
+        sintheta = np.sin(theta)
 
-    temp1 = sphericalBessel(n, (r * k).real) * lege1
-    temp2 = sphericalBessel(n, (r * k).real) * lege2
-    temp3 = sphericalBessel(n + 1, (r * k).real) * lege2
-    temp4 = -temp1 / r
-    temp5 = m * temp2 / (r * sintheta)
-    temp6 = -k * sintheta * temp3
-    x = (temp4 + temp6) * cosphi + temp5 * expo1
-    y = (temp4 + temp6) * sinphi - temp5 * expo1 * 1j
-    z = ((n - m) * temp2 / r - k * temp3) * costheta + sintheta * sphericalBessel(n, (r * k).real) * lege3 / r
+        costheta = np.cos(theta)
+        sinphi = np.sin(phi)
+        cosphi = np.cos(phi)
+        expo1 = cosphi + 1j * sinphi
 
-    return (x * nvec[:,0] + y * nvec[:,1] + z * nvec[:,2]) * Cnm * tmpExpo
+        if n - 1 >= abs(m + 1):
+            lege1 = AssociatedLegendre(m + 1, n - 1, costheta)
+        else:
+            lege1 = np.zeros_like(costheta)
+
+        lege2 = AssociatedLegendre(m, n, costheta)
+
+        if n - 1 >= abs(m + 1):
+            lege3 = AssociatedLegendre(m + 1, n, costheta)
+        else:
+            lege3 = np.zeros_like(costheta)
+
+        tmpExpo = np.exp(-m * phi * 1j)
+        Cnm = np.sqrt(math.factorial(n - m) / math.factorial(n + m))
+
+        temp1 = sphericalBessel(n, (r * k).real) * lege1
+        temp2 = sphericalBessel(n, (r * k).real) * lege2
+        temp3 = sphericalBessel(n + 1, (r * k).real) * lege2
+        temp4 = -temp1 / r
+        temp5 = m * temp2 / (r * sintheta)
+        temp6 = -k * sintheta * temp3
+        x = (temp4 + temp6) * cosphi + temp5 * expo1
+        y = (temp4 + temp6) * sinphi - temp5 * expo1 * 1j
+        z = ((n - m) * temp2 / r - k * temp3) * costheta + sintheta * sphericalBessel(n, (r * k).real) * lege3 / r
+
+        return ((x * nvec[:, 0] + y * nvec[:, 1] + z * nvec[:, 2]) * Cnm * tmpExpo).flatten()
+
+    def __getitem__(self, item):
+        return self.cache[item]
 
 
 class Wigner:
@@ -194,27 +225,8 @@ def benchMark(repeat: int, func, args):
 
 
 def main():
-    """a = 200
-    n = 1000
-    x = [[a]] * n
-    benchMark(1, BigFactorial.calc, x)
-    benchMark(1, math.factorial, x)"""
+    pass
 
-    """cartesian = np.asarray([1, 1, 1])
-    print(cartesian)
-    spherical = toSpherical(*cartesian)
-    print(spherical)
-    cartesian = toCartesian(*spherical)
-    print(cartesian)
-
-    cartesian = np.asarray([[1, 1, 1],[2, 2, 2]])
-    print(cartesian)
-    spherical = toSphericalVec(cartesian)
-    print(spherical)
-    cartesian = toCartesianVec(spherical)
-    print(cartesian)"""
-    print("")
-    derivInm(-1,1,1.8318324510727657,np.asarray([[0.74784021548614554,1.1111681741741744,0.88393541200341097],[0.74784021548614554,1.1111681741741744,0.88393541200341097]]), np.asarray([1,0,0]))
 
 if __name__ == '__main__':
     main()
