@@ -646,7 +646,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
 
         def func(node: OctreeNode):
             if node.leaf:
-                y[self.discMesh.elements[node.elementIds].flatten()] = node.yVec
+                y[self.discMesh.elements[node.elementIds].flatten()] += node.yVec
 
         self.iterate(func)
         return y
