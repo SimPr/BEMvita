@@ -229,7 +229,7 @@ class OctreeNode:
                 for n in range(0, Octree.EXPANSION_ORDER + 1):
                     for m in range(-n, n + 1):
                         inmD = inmDCache[(n, m)]
-                        tmp = inmD * c * self.xVec[0]
+                        tmp = inmD * c * self.xVec[localDofId]
                         self.Mn[n][m + Octree.EXPANSION_ORDER] += np.sum(tmp, axis=0)
 
         self.P2MHelper(ngp, fun)

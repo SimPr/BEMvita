@@ -142,7 +142,7 @@ class FastDerivInm:
 
         lege2 = AssociatedLegendre(m, n, costheta)
 
-        if n - 1 >= abs(m + 1):
+        if n >= abs(m + 1):
             lege3 = AssociatedLegendre(m + 1, n, costheta)
         else:
             lege3 = np.zeros_like(costheta)
