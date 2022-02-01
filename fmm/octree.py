@@ -2,7 +2,6 @@ from __future__ import annotations
 from typing import Optional
 from kernel import getAllGaussianPoints, getAllShapeIntFunctions, singularIntegration, regularIntegration, \
     singularityCheck
-import numpy as np
 from fmm.fmmMath import *
 from fmm.conf import Conf
 from fmm.contMesh import ContMesh
@@ -10,13 +9,6 @@ from fmm.discMesh import DiscMesh
 from scipy import sparse
 import scipy.sparse.linalg
 from shapeIntFunc import calcNvecJdet
-import cProfile
-
-
-class OctreeHelper:
-    @staticmethod
-    def run():
-        print(":(")
 
 
 def printMatrix(matrix):
@@ -122,6 +114,10 @@ class OctreeNode:
         self.tree.hierarchy[level][(self.x, self.y, self.z)] = self
 
     def reset(self):
+        """
+        Resets the OctreeNode, so that a new calculation can be started.
+        :return:
+        """
         self.Mn = np.zeros((Octree.EXPANSION_ORDER + 1, Octree.EXPANSION_ORDER * 2 + 1), dtype=complex)
         self.Ln = np.zeros((Octree.EXPANSION_ORDER + 1, Octree.EXPANSION_ORDER * 2 + 1), dtype=complex)
         if self.leaf:
@@ -143,6 +139,11 @@ class OctreeNode:
         return self.parent
 
     def getNeighbourList(self) -> [OctreeNode]:
+        """
+        Returns the neighbor list of the OctreeNode for the near field calculation.
+        Neighbors include the OctreeNode itself.
+        :return: List of OctreeNodes
+        """
         if self.neighbours is None:
             self.neighbours = []
             for x in range(-1, 2):
@@ -154,6 +155,10 @@ class OctreeNode:
         return self.neighbours
 
     def getInteractionList(self) -> [OctreeNode]:
+        """
+        Returns the interaction list of the OctreeNode for the M2L operator.
+        :return: List of OctreeNodes
+        """
         if self.interactions is None:
             if self.level <= 1:
                 return []
@@ -167,6 +172,20 @@ class OctreeNode:
         return self.interactions
 
     def P2MHelper(self, ngp, fun):
+        """
+        Iterate over all nodes in the elements of the cell and apply Gauss integration.
+        :param ngp: Number of Gauss points per dimension (integer)
+        :param fun: Function to apply on every node
+            fun(pNodeId, localDofId, localPNodeId, GPcoord, nxVec_unit, Jdet, shapeFunc, intFunc, shapeFuncDeriv)
+            pNodeId = global node index
+            localDofId = local degree of freedom index (index of node in cell)
+            localPNodeId = local node index (index of node in element)
+            GPcoord = coordinates of the Gauss points
+            nxVec_unit = normal vector
+            shapeFunc = shape function
+            intFunc = interpolation function
+            shapeFuncDeriv = derivative of shape function
+        """
         if self.npnodes > 0:
             shapeInt_dict = getAllShapeIntFunctions(self.tree.conf.conf, self.tree.contMesh.elementType, Octree.GP)
             shapeFunc, intFunc, shapeFuncDeriv = shapeInt_dict[ngp].values()
@@ -410,33 +429,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                     if child.npnodes > 0:
                         self.nonEmptyClusters[i].append(child)
 
-        # debug output to check if lists are correct
-
-        def listNeighbours(node: OctreeNode):
-            print("Node=" + str(node))
-            neighbours = str(len(node.getNeighbourList())) + ":"
-            for n in node.getNeighbourList():
-                neighbours += " " + str(n)
-            print("Neighbours=" + neighbours)
-
-        def listInteractions(node: OctreeNode):
-            print("Node=" + str(node))
-            interactions = str(len(node.getInteractionList())) + ":"
-            for n in node.getInteractionList():
-                interactions += " " + str(n)
-            print("Interactions=" + interactions)
-
-        def listCenters(node: OctreeNode):
-            if len(node.elementIds) > 0:
-                print("level = " + str(node.level) + " center = " + str(node.center))
-
-        # self.iterate(listNeighbours)
-        # self.iterate(listInteractions)
-        # self.iterate(listCenters, False)
-
     def iterate(self, func, downward=True, skipEmpty=True):
-        # self.root.iterate(func, downward)
-
         def iterateLevel(level):
             node: OctreeNode
             for node in self.clusters[level]:
@@ -510,24 +503,10 @@ class Octree(scipy.sparse.linalg.LinearOperator):
 
         self.iterate(func, downward=False)
         self.buildNearField()
-
         self.upwardRhs()
-        printMatrix(self.nonEmptyClusters[3][0].Mn)
-        printMatrix(self.nonEmptyClusters[2][0].Mn)
-        printMatrix(self.nonEmptyClusters[1][0].Mn)
-        printMatrix(self.nonEmptyClusters[0][0].Mn)
         self.sideward()
-        printMatrix(self.nonEmptyClusters[3][3].Ln)
-        printMatrix(self.nonEmptyClusters[2][8].Ln)
-        printMatrix(self.nonEmptyClusters[1][0].Ln)
-        printMatrix(self.nonEmptyClusters[0][0].Ln)
         self.downward()
-        printMatrix(self.nonEmptyClusters[3][3].Ln)
-        printMatrix(self.nonEmptyClusters[2][8].Ln)
-        printMatrix(self.nonEmptyClusters[1][0].Ln)
-        printMatrix(self.nonEmptyClusters[0][0].Ln)
         self.saveIntoRhs()
-        print("built operators")
 
     def buildNearField(self):
         singNumGP_1D = 36
@@ -577,10 +556,6 @@ class Octree(scipy.sparse.linalg.LinearOperator):
 
         self.iterate(func, downward=True)
         self.nearField = sparse.coo_matrix((data, (i, j)), shape=(self.discMesh.numNodes, self.discMesh.numNodes), dtype=complex)
-        print(self.nearField.sum(), sparse.linalg.norm(self.nearField, ord='fro'))
-        print(rhs.sum(), np.linalg.norm(rhs))
-        printMatrix(self.nearField)
-        printMatrix(rhs.reshape((1,-1)))
 
         def saveRhsInLeaves(leaf: OctreeNode):
             if leaf.leaf:
@@ -641,7 +616,6 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             if node.leaf:
                 node.xVec = x[self.discMesh.elements[node.elementIds].flatten()]
 
-
         self.iterate(func)
         self.upward()
         self.sideward()
@@ -657,6 +631,5 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         return y
 
     def solve(self):
-        print("solve")
         self.x = np.zeros(self.discMesh.numNodes, dtype=complex)
         self.x = scipy.sparse.linalg.gmres(self, self.b, maxiter=500, restart=500, tol=10**-8, atol=10**-8)

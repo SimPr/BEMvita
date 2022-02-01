@@ -69,13 +69,14 @@ def BEM3D():
 ##### PROCESSING: FMM OCTREE ###########################################
 
     from fmm.octree import Octree
+    from fmm.profiler import profile
     freqDependConfig(conf, 0)
     octree = Octree(conf, contMesh, discMesh, veloIdx, admIdx)
     for f in range(len(conf['freqList'])): # frequency loop
         print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz started!")
         freqDependConfig(conf, f)
-        octree.setup()
-        octree.solve()
+        profile(octree.setup, sort='tottime', filename='out/setup.txt')
+        profile(octree.solve, sort='tottime', filename='out/solve.txt')
     sys.exit(0)
 
 ##### PROCESSING: BOUNDARY SOLUTION ###########################################
