@@ -492,9 +492,10 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         def func(node: OctreeNode):
             if node.leaf:
                 localPNodeId = 0
-                for pNodeId in node.tree.discMesh.elements[node.elementIds]:
-                    self.b[pNodeId] = node.rhs[localPNodeId]
-                    localPNodeId += 1
+                for element in node.tree.discMesh.elements[node.elementIds]:
+                    for pNodeId in element:
+                        self.b[pNodeId] = node.rhs[localPNodeId]
+                        localPNodeId += 1
 
         self.iterate(func, skipEmpty=True)
 
