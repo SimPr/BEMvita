@@ -5,16 +5,43 @@ import time
 from sympy.physics.wigner import wigner_3j
 import numpy as np
 
+"""
+Spherical coordinates are given as (r,theta,phi), where:
+r = radius
+theta = polar angle
+phi = azimuthal angle
+This convention is commonly used in physics.
+"""
+
 
 def sphericalBessel(n, z):
+    """
+    Calculates the spherical Bessel function.
+    :param n: order
+    :param z: spherical coordinate or vector of spherical coordinates
+    :return: complex scalar  or vector
+    """
     return scipy.special.spherical_jn(n, z, derivative=False)
 
 
 def sphericalHankelFirstKind(n, z):
+    """
+    Calculates the spherical Hankel function of the first kind.
+    :param n: order
+    :param z: spherical coordinate or vector of spherical coordinates
+    :return: complex scalar or vector
+    """
     return scipy.special.spherical_jn(n, z, derivative=False) + 1j * scipy.special.spherical_yn(n, z, derivative=False)
 
 
 def toSpherical(x, y, z):
+    """
+    Translates a cartesian coordinate into a spherical coordinate (physical convention).
+    :param x: scalar
+    :param y: scalar
+    :param z: scalar
+    :return: tuple
+    """
     # physical convention
     r = math.sqrt(x ** 2 + y ** 2 + z ** 2)
     theta = math.acos(z / r)
@@ -28,6 +55,13 @@ def toSpherical(x, y, z):
 
 
 def toCartesian(r, theta, phi):
+    """
+    Translates a spherical coordinate (physical convention) into a cartesian coordinate.
+    :param r: scalar
+    :param theta: scalar
+    :param phi: scalar
+    :return: tuple
+    """
     # physical convention
     x = r * math.cos(phi) * math.sin(theta)
     y = r * math.sin(phi) * math.sin(theta)
@@ -36,6 +70,11 @@ def toCartesian(r, theta, phi):
 
 
 def toSphericalVec(cartesian):
+    """
+    Translates a vector of cartesian coordinates into a spherical coordinates (physical convention).
+    :param cartesian: vector
+    :return: vector
+    """
     cartesian = cartesian.reshape((-1, 3)).astype(float)
     spherical = np.zeros_like(cartesian)
     x = cartesian[:, 0]
@@ -49,6 +88,11 @@ def toSphericalVec(cartesian):
 
 
 def toCartesianVec(spherical):
+    """
+    Translates a vector of spherical coordinates (physical convention) into a cartesian coordinates.
+    :param spherical: vector
+    :return: vector
+    """
     spherical = spherical.reshape((-1, 3)).astype(float)
     cartesian = np.zeros_like(spherical)
     r = spherical[:, 0]
@@ -61,20 +105,47 @@ def toCartesianVec(spherical):
 
 
 def Ynm(m, n, theta, phi):
-    # physical convention: swap phi and theta
-    # remove Condon–Shortley phase
+    """
+    Calculates the spherical harmonics of order m and degree n.
+    :param m: order (integer)
+    :param n: degree (integer)
+    :param theta: scalar or vector
+    :param phi: scalar or vector
+    :return: complex scalar or vector
+    """
+    # The scipy function uses a different convention, so phi and theta needs ot be swapped.
+    # remove Condon–Shortley phase: (-1) ** m
     return scipy.special.sph_harm(m, n, phi, theta) * (-1) ** m
 
 
 def SphericalHarmonicsFactor(n):
+    """
+    Calculates a factor used in the spherical harmonics of degree n.
+    :param n: degree (integer)
+    :return: scalar
+    """
+    # The book uses spherical harmonics without this factor, so this function can be used to remove it.
+    # See Formula (6.58) in Liu2009
     return math.sqrt((2 * n + 1) / (4 * math.pi))
 
 
 def AssociatedLegendre(m, n, x):
+    """
+    Calculates the associated Legendre polynomials for order m and degree n.
+    :param m: order (integer)
+    :param n: degree (integer)
+    :param x: parameter
+    :return: scalar
+    """
     return scipy.special.lpmv(m, n, x) * (-1) ** m
 
 
 class FastOnm:
+    """
+    Outer function Onm
+    Formula (6.56) in Liu2009
+    """
+
     def __init__(self, maxOrder, k: complex, spherical):
         self.cache = {}
         for n in range(maxOrder + 1):
@@ -95,6 +166,10 @@ class FastOnm:
 
 
 class FastInm:
+    """
+    Inner function Inm
+    Formula (6.57) in Liu2009
+    """
     def __init__(self, maxOrder, k: complex, spherical):
         self.cache = {}
         for n in range(maxOrder + 1):
@@ -115,6 +190,9 @@ class FastInm:
 
 
 class FastDerivInm:
+    """
+    Derivatibe of inner function Inm
+    """
     def __init__(self, maxOrder, k: complex, spherical, nvec):
         self.cache = {}
         for n in range(maxOrder + 1):
@@ -167,6 +245,10 @@ class FastDerivInm:
 
 
 class Wigner:
+    """
+    W_n,n',m,m',l
+    Formula (6.65) in Liu2009
+    """
     def __init__(self, size: int):
         self.size = size
 
@@ -194,39 +276,3 @@ class Wigner:
 
     def getWnm(self, n1, n2, m1, m2, l_):
         return self.wnm[n1][n2][m1 + self.size][m2 + self.size][l_]
-
-
-class BigFactorial:
-    data = [0, 1]
-    size = 2
-
-    @staticmethod
-    def calc(n: int):
-        """
-        Calculates the factorial. Faster than math.factorial for n>200.
-        So use math.factorial, as nothing close to 200! should ever be needed.
-        :param n:
-        :return:
-        """
-        if n >= BigFactorial.size:
-            for i in range(len(BigFactorial.data), n + 1):
-                BigFactorial.data.append(i * BigFactorial.data[i - 1])
-                BigFactorial.size += 1
-        return BigFactorial.data[n]
-
-
-def benchMark(repeat: int, func, args):
-    start = time.time()
-    for r in range(repeat):
-        for i in range(len(args)):
-            func(*args[i])
-    end = time.time()
-    print(end - start)
-
-
-def main():
-    pass
-
-
-if __name__ == '__main__':
-    main()
