@@ -192,7 +192,7 @@ class OctreeNode:
             for n in range(0, Octree.EXPANSION_ORDER + 1):
                 for m in range(-n, n + 1):
                     inm = inmCache[(n, m)]
-                    tmp = Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId, 0] * self.tree.conf.sk * self.tree.flux[pNodeId] * np.conj(inm)
+                    tmp = Octree.GP[ngp]['weight'] * Jdet * intFunc[:, 0, localPNodeId] * self.tree.conf.sk * self.tree.flux[pNodeId] * np.conj(inm)
                     self.Mn[n][m + Octree.EXPANSION_ORDER] -= np.sum(tmp, axis=0)
 
         self.P2MHelper(ngp, fun)
@@ -208,9 +208,9 @@ class OctreeNode:
                 self.cache["P2M"][pNodeId] = {
                     "inmDCache": inmDCache,
                     "inmCache": inmCache,
-                    "a": Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId, 0],
+                    "a": Octree.GP[ngp]['weight'] * Jdet * intFunc[:, 0, localPNodeId],
                     "b": self.tree.conf.sk * self.tree.addmittance[pNodeId],
-                    "c": Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId, 0]
+                    "c": Octree.GP[ngp]['weight'] * Jdet * intFunc[:, 0, localPNodeId]
                 }
             inmDCache = self.cache["P2M"][pNodeId]["inmDCache"]
             inmCache = self.cache["P2M"][pNodeId]["inmCache"]
@@ -510,7 +510,6 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.iterate(func, downward=False)
         self.buildNearField()
 
-        # printMatrix(self.nearField)
         self.upwardRhs()
         printMatrix(self.nonEmptyClusters[3][0].Mn)
         printMatrix(self.nonEmptyClusters[2][0].Mn)
@@ -543,6 +542,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                     # No near-field interaction
                     continue
                 for cElId in node.elementIds:
+                    m = 0
                     for cPNodeId in self.discMesh.elements[cElId]:
                         cPNode = self.discMesh.nodes[cPNodeId]
                         nel: np.ndarray
@@ -552,30 +552,34 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                                 g_el, h_el, c_el = singularIntegration(self.contMesh.contMesh, self.conf.conf, cPNode,
                                                                        nElId, DOF,
                                                                        Octree.GP[singNumGP_1D])
-                                h_el += 0.5
+
+                                h_el[m] += 0.5
                             else:
                                 g_el, h_el, c_el = regularIntegration(self.contMesh.contMesh, self.conf.conf, cPNode,
                                                                       nElId,
                                                                       Octree.GP,
                                                                       shapeInt_dict)
 
+                            k = 0
                             for nPNodeId in self.discMesh.elements[nElId]:
                                 if self.addmittance[nPNodeId] != 0:
-                                    for k in range(self.discMesh.numNodPerEl):
-                                        i.append(cPNodeId)
-                                        j.append(nElId + k)
-                                        data.append(complex(h_el - self.conf.sk * g_el * self.addmittance[nPNodeId]))
+                                    i.append(cPNodeId)
+                                    j.append(nPNodeId)
+                                    data.append(h_el[k] - self.conf.sk * g_el[k] * self.addmittance[nPNodeId])
                                 else:
-                                    for k in range(self.discMesh.numNodPerEl):
-                                        i.append(cPNodeId)
-                                        j.append(nElId + k)
-                                        data.append(complex(h_el))
-                                    rhs[cPNodeId] -= self.conf.sk * g_el * self.flux[nPNodeId]
+                                    i.append(cPNodeId)
+                                    j.append(nPNodeId)
+                                    data.append(h_el[k])
+                                    rhs[cPNodeId] -= self.conf.sk * g_el[k] * self.flux[nPNodeId]
+                                k += 1
+                        m += 1
 
         self.iterate(func, downward=True)
         self.nearField = sparse.coo_matrix((data, (i, j)), shape=(self.discMesh.numNodes, self.discMesh.numNodes), dtype=complex)
         print(self.nearField.sum(), sparse.linalg.norm(self.nearField, ord='fro'))
         print(rhs.sum(), np.linalg.norm(rhs))
+        printMatrix(self.nearField)
+        printMatrix(rhs.reshape((1,-1)))
 
         def saveRhsInLeaves(leaf: OctreeNode):
             if leaf.leaf:
