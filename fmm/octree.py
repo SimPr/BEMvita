@@ -70,7 +70,6 @@ class OctreeNode:
         }
 
         self.tree: Octree = tree
-        self.leaf: bool = level == maxLevel
         self.parent: Optional[OctreeNode] = None
         self.children: [OctreeNode] = []
         self.nodeKey: int = nodeKey
@@ -102,6 +101,11 @@ class OctreeNode:
         self.elementIds = np.sort(tree.indexArray[start:end])
 
         self.npnodes = len(self.elementIds) * tree.discMesh.numNodPerEl
+
+        self.leaf: bool = False
+
+        if level == maxLevel or self.npnodes <= Octree.MAX_ELEMENTS_PER_CELL:
+            self.leaf = True
 
         if self.leaf:
             self.rhs = np.zeros(self.npnodes, dtype=complex)
@@ -376,6 +380,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
     MAX_LEVELS = 21  # 64 bit can contain 21 3-tuples
     TOLERANCE = 1e-16  # ensures no nodes are at the domain of the unit cube
     EXPANSION_ORDER = 2
+    MAX_ELEMENTS_PER_CELL = 8
     GP = getAllGaussianPoints()
 
     def __init__(self, conf, contMesh, discMesh, veloIdx, admIdx):
@@ -429,7 +434,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                     if child.npnodes > 0:
                         self.nonEmptyClusters[i].append(child)
 
-    def iterate(self, func, downward=True, skipEmpty=True):
+    def iterate(self, func, minLevel=0, downward=True, skipEmpty=True):
         def iterateLevel(level):
             node: OctreeNode
             for node in self.clusters[level]:
@@ -437,11 +442,11 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                     func(node)
 
         if downward:
-            for i in range(2, len(self.hierarchy)):
+            for i in range(minLevel, len(self.hierarchy)):
                 iterateLevel(i)
 
         else:
-            for i in range(len(self.hierarchy) - 1, 1, -1):
+            for i in range(len(self.hierarchy) - 1, minLevel - 1, -1):
                 iterateLevel(i)
 
     def createBitInterleaved(self) -> np.ndarray:
@@ -570,7 +575,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             else:
                 node.M2M()
 
-        self.iterate(func, downward=False, skipEmpty=True)
+        self.iterate(func, minLevel=2, downward=False, skipEmpty=True)
 
     def upward(self):
         def func(node: OctreeNode):
@@ -579,14 +584,14 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             else:
                 node.M2M()
 
-        self.iterate(func, downward=False, skipEmpty=True)
+        self.iterate(func, minLevel=2, downward=False, skipEmpty=True)
 
     def sideward(self):
         def func(node: OctreeNode):
             if node.level >= 2:
                 node.M2L()
 
-        self.iterate(func, downward=True, skipEmpty=True)
+        self.iterate(func, minLevel=2, downward=True, skipEmpty=True)
 
     def downward(self):
         def func(node: OctreeNode):
@@ -596,16 +601,15 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                 else:
                     node.L2L()
 
-        self.iterate(func, downward=True, skipEmpty=True)
+        self.iterate(func, minLevel=2, downward=True, skipEmpty=True)
 
     def saveIntoRhs(self):
         def func(node: OctreeNode):
-            if node.level >= 2:
-                if node.leaf:
-                    node.rhs += node.yVec
-                    node.yVec = np.zeros_like(node.yVec, dtype=complex)
+            if node.leaf:
+                node.rhs += node.yVec
+                node.yVec = np.zeros_like(node.yVec, dtype=complex)
 
-        self.iterate(func, downward=True, skipEmpty=True)
+        self.iterate(func, minLevel=2, downward=True, skipEmpty=True)
 
     def _matvec(self, x):
         self.solverIterations += 1
@@ -616,7 +620,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             if node.leaf:
                 node.xVec = x[self.discMesh.elements[node.elementIds].flatten()]
 
-        self.iterate(func)
+        self.iterate(func, minLevel=2)
         self.upward()
         self.sideward()
         self.downward()
@@ -627,9 +631,9 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             if node.leaf:
                 y[self.discMesh.elements[node.elementIds].flatten()] += node.yVec
 
-        self.iterate(func)
+        self.iterate(func, minLevel=2)
         return y
 
     def solve(self):
         self.x = np.zeros(self.discMesh.numNodes, dtype=complex)
-        self.x = scipy.sparse.linalg.gmres(self, self.b, maxiter=500, restart=500, tol=10**-8, atol=10**-8)
+        self.x = scipy.sparse.linalg.gmres(self, self.b, maxiter=500, restart=500, tol=10 ** -8, atol=10 ** -8)
