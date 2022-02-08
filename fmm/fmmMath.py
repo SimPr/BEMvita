@@ -3,6 +3,7 @@ import math
 import scipy.special
 import time
 from sympy.physics.wigner import wigner_3j
+from py3nj import wigner3j
 import numpy as np
 
 """
@@ -170,6 +171,7 @@ class FastInm:
     Inner function Inm
     Formula (6.57) in Liu2009
     """
+
     def __init__(self, maxOrder, k: complex, spherical):
         self.cache = {}
         for n in range(maxOrder + 1):
@@ -193,6 +195,7 @@ class FastDerivInm:
     """
     Derivatibe of inner function Inm
     """
+
     def __init__(self, maxOrder, k: complex, spherical, nvec):
         self.cache = {}
         for n in range(maxOrder + 1):
@@ -249,12 +252,19 @@ class Wigner:
     W_n,n',m,m',l
     Formula (6.65) in Liu2009
     """
+
     def __init__(self, size: int):
         self.size = size
+        wignerCache = {}
+
+        def getWigner(a, b, c, d, e, f):
+            if not (a, b, c, d, e, f) in wignerCache:
+                wignerCache[(a, b, c, d, e, f)] = wigner3j(2 * a, 2 * b, 2 * c, 2 * d, 2 * e, 2 * f)
+            return wignerCache[(a, b, c, d, e, f)]
 
         def computeW(_n1, _n2, _m1, _m2, _l):
-            wigner1 = wigner_3j(_n1, _n2, _l, 0, 0, 0)
-            wigner2 = wigner_3j(_n1, _n2, _l, _m1, _m2, -_m1 - _m2)
+            wigner1 = getWigner(_n1, _n2, _l, 0, 0, 0)
+            wigner2 = getWigner(_n1, _n2, _l, _m1, _m2, -_m1 - _m2)
             if (_n2 - _n1 + _l) % 4 == 0:
                 c = 1
             elif (_n2 - _n1 + _l) % 4 == 1:
