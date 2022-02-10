@@ -278,14 +278,6 @@ class OctreeNode:
                                             inm * child.Mn[n1][-m1 + Octree.EXPANSION_ORDER]
                     self.Mn[n][m + Octree.EXPANSION_ORDER] += ctmp
 
-    def M2LBody(self, pn1, inter, n, m, n1, m1, l, onmCache):
-        if (((n1 + n - l) % 2) == 0) and (l >= abs(m + m1)):
-            interMn = inter.Mn[n1][m1 + Octree.EXPANSION_ORDER]
-            wigner = self.tree.wigner.wnm[n1][n][m1 + Octree.EXPANSION_ORDER][m + Octree.EXPANSION_ORDER][l]
-            onm = onmCache[(l, m + m1)]
-            return (2 * n1 + 1) * pn1 * wigner * onm * interMn
-        return 0
-
     def M2L(self):
         for inter in self.getInteractionList():
             if np.max(inter.Mn) == 0 and np.min(inter.Mn) == 0:
@@ -310,8 +302,19 @@ class OctreeNode:
                     for n1 in range(0, Octree.EXPANSION_ORDER + 1):
                         for m1 in range(-n1, n1 + 1):
                             pn1 = (-1) ** ((m1 + m) % 2)
-                            for l in range(abs(n - n1), n + n1 + 1):
-                                ctmp += self.M2LBody(pn1, inter, n, m, n1, m1, l, onmCache)
+                            # for l in range(abs(n - n1), n + n1 + 1):
+                            #     if (((n1 + n - l) % 2) == 0) and (l >= abs(m + m1)):
+                            #          ctmp += ...
+                            # the condition if (((n1 + n - l) % 2) == 0) and (l >= abs(m + m1))
+                            # can be directly done in the loop range
+                            # the start is changed from abs(n-n1) to max(abs(m+m1), abs(n-n1)) to ensure l >= abs(m + m1) is fulfilled
+                            # the step is changed to 2 to satisfy ((n1 + n - l) % 2) == 0
+                            # finally, an offset of 1 must be added in case the start does not already satisfy ((n1 + n - l) % 2) == 0
+                            lStart = max(abs(m + m1), abs(n - n1))
+                            offset = (n1 + n - lStart) % 2
+                            for l in range(offset + lStart, n + n1 + 1 + offset, 2):
+                                ctmp += (2 * n1 + 1) * pn1 * self.tree.wigner.wnm[n1][n][m1 + Octree.EXPANSION_ORDER][m + Octree.EXPANSION_ORDER][l] * onmCache[(l, m + m1)] * \
+                                        inter.Mn[n1][m1 + Octree.EXPANSION_ORDER]
 
                     self.Ln[n][m + Octree.EXPANSION_ORDER] += ctmp
 
