@@ -258,14 +258,12 @@ class OctreeNode:
         self.P2MHelper(ngp, fun)
 
     def M2M(self):
-        child: OctreeNode
-        for child in self.children:
+        for i in range(len(self.children)):
+            child: OctreeNode = self.children[i]
             if np.max(child.Mn) == 0 and np.min(child.Mn) == 0:
                 continue
-            rvec = child.center - self.center
-            rvecSph = toSphericalVec(rvec)
 
-            inmCache = FastInm(2 * Octree.EXPANSION_ORDER, self.tree.conf.k, rvecSph)
+            inmCache = self.tree.cache["tree"]["Inm"][self.level][i]
 
             for n in range(0, Octree.EXPANSION_ORDER + 1):
                 for m in range(-n, n + 1):
@@ -300,8 +298,6 @@ class OctreeNode:
 
             if rvecSphKey not in self.tree.cache["M2L"]:
                 onmCache = FastOnm(2 * Octree.EXPANSION_ORDER, self.tree.conf.k, rvecSph)
-                for (k, v) in onmCache.cache.items():
-                    onmCache.cache[k] = v[0]
                 self.tree.cache["M2L"][rvecSphKey] = {
                     "onmCache": onmCache
                 }
@@ -323,21 +319,9 @@ class OctreeNode:
         if np.max(self.Ln) == 0 and np.min(self.Ln) == 0:
             return
 
-        for child in self.getChildren():
-            rvec = child.center - self.center
-            rvecSph = toSphericalVec(rvec).flatten()
-            rvecSphKey = (rvecSph * 1000000).astype(int)
-            rvecSphKey = (rvecSphKey[0], rvecSphKey[1], rvecSphKey[2])
-
-            if rvecSphKey not in self.tree.cache["L2L"]:
-                inmCache = FastInm(2 * Octree.EXPANSION_ORDER, self.tree.conf.k, rvecSph)
-                for (k, v) in inmCache.cache.items():
-                    inmCache.cache[k] = v[0]
-                self.tree.cache["L2L"][rvecSphKey] = {
-                    "inmCache": inmCache
-                }
-
-            inmCache = self.tree.cache["L2L"][rvecSphKey]["inmCache"]
+        for i in range(len(self.children)):
+            child: OctreeNode = self.children[i]
+            inmCache = self.tree.cache["tree"]["Inm"][self.level][i]
 
             for n in range(0, Octree.EXPANSION_ORDER + 1):
                 for m in range(-n, n + 1):
@@ -379,14 +363,14 @@ class OctreeNode:
 class Octree(scipy.sparse.linalg.LinearOperator):
     MAX_LEVELS = 21  # 64 bit can contain 21 3-tuples
     TOLERANCE = 1e-16  # ensures no nodes are at the domain of the unit cube
-    EXPANSION_ORDER = 2
+    EXPANSION_ORDER = 5
     MAX_ELEMENTS_PER_CELL = 8
     GP = getAllGaussianPoints()
 
     def __init__(self, conf, contMesh, discMesh, veloIdx, admIdx):
         self.cache = {
+            "tree": {},
             "M2L": {},
-            "L2L": {}
         }
 
         self.conf: Conf = Conf(conf)
@@ -417,6 +401,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
 
         # TODO: determine maxLevel
         maxLevel = 3
+        self.maxLevel = maxLevel
         # initialise hierarchy before creating the nodes
         self.hierarchy = [{} for _ in range(maxLevel + 1)]
         self.clusters = [[] for _ in range(maxLevel + 1)]
@@ -433,6 +418,45 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                     self.clusters[i].append(child)
                     if child.npnodes > 0:
                         self.nonEmptyClusters[i].append(child)
+
+        self.initCaches()
+
+    def initCaches(self):
+        # there are only 8 different parent child relations per octree level
+        # for their spherical distance vectors, rho only depends on the octree level
+        # the angles theta and phi only depend on the child index
+        rho = []
+        # sign of theta angle
+        theta = [-1, 1, -1, 1, -1, 1, -1, 1]
+        # phi angles in degrees
+        phi = [-135, -135, 135, 135, -45, -45, 45, 45]
+
+        for i in range(0, self.maxLevel + 1):
+            # the spherical distance is the diagonal of one quarter of the parent box length
+            rho.append(((self.rootDiameter / 4.0) ** 2 * 3) ** 0.5 / (2 ** i))
+
+        # calculate theta angles
+        # theta = arccos(z/r)
+        # all box lengths are equal, so x=y=z
+        # r = sqrt(z^2*3)
+        # z/r = sqrt(3)/3
+        theta = list(np.arccos(np.asarray(theta) * 3.0 ** 0.5 / 3.0))
+        phi = list(np.asarray(phi) * np.pi / 180)
+
+        self.cache["tree"]["rho"] = rho
+        self.cache["tree"]["theta"] = theta
+        self.cache["tree"]["phi"] = phi
+
+        # cache Inm for the spherical distance vectors
+        # this results in 8 Inm caches per level and removes the need to calculate Inm in M2M and L2L
+        m2mCache = []
+        for i in range(0, self.maxLevel + 1):
+            levelCache = []
+            for j in range(8):
+                rvecSph = np.asarray((rho[i], theta[j], phi[j]))
+                levelCache.append(FastInm(2 * Octree.EXPANSION_ORDER, self.conf.k, rvecSph))
+            m2mCache.append(levelCache)
+        self.cache["tree"]["Inm"] = m2mCache
 
     def iterate(self, func, minLevel=0, downward=True, skipEmpty=True):
         def iterateLevel(level):

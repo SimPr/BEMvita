@@ -160,7 +160,10 @@ class FastOnm:
         theta = spherical[:, 1]
         phi = spherical[:, 2]
         result = Ynm(m, n, theta, phi) * sphericalHankelFirstKind(n, k.real * r) / SphericalHarmonicsFactor(n)
-        return result.flatten()
+        result = result.flatten()
+        if len(result) == 1:
+            result = result[0]
+        return result
 
     def __getitem__(self, item):
         return self.cache[item]
@@ -185,7 +188,10 @@ class FastInm:
         theta = spherical[:, 1]
         phi = spherical[:, 2]
         result = Ynm(m, n, theta, phi) * sphericalBessel(n, k.real * r) / SphericalHarmonicsFactor(n)
-        return result.flatten()
+        result = result.flatten()
+        if len(result) == 1:
+            result = result[0]
+        return result
 
     def __getitem__(self, item):
         return self.cache[item]
