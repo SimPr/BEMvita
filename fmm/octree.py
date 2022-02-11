@@ -66,7 +66,8 @@ class OctreeNode:
         :param maxLevel: Maximum level in the octree
         """
         self.cache = {
-            "P2M": {}
+            "P2M": {},
+            "L2P": {}
         }
 
         self.tree: Octree = tree
@@ -347,9 +348,15 @@ class OctreeNode:
         for elId in self.elementIds:
             localPNodeId = 0
             for pNodeId in self.tree.discMesh.elements[elId]:
-                rvec = self.tree.discMesh.nodes[pNodeId] - self.center
-                rvecSph = toSphericalVec(rvec)
-                inmCache = FastInm(2 * Octree.EXPANSION_ORDER, self.tree.conf.k, rvecSph)
+                if pNodeId not in self.cache["L2P"]:
+                    z = toSphericalVec(self.tree.discMesh.nodes[pNodeId] - self.center)
+                    inmCache = FastInm(2 * Octree.EXPANSION_ORDER, self.tree.conf.k, z)
+                    self.cache["L2P"][pNodeId] = {
+                        "inmCache": inmCache,
+                    }
+                inmCache: FastInm = self.cache["L2P"][pNodeId]["inmCache"]
+
+
                 ctmp = 0 + 0j
                 for n in range(0, Octree.EXPANSION_ORDER + 1):
                     for m in range(-n, n + 1):
