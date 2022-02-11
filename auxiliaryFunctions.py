@@ -361,7 +361,7 @@ def evalProcessTimeAndPeakMemory(module_name,func_name,func_inputs,n_iter):
         stop_time = time.time()
         queue.put((float(stop_mem - start_mem), float(stop_time - start_time)))
     
-    print('Calculating memory and time for sparse matrix assembly as mean of %s runs' % (n_iter))
+    print('Calculating memory and time for matrix assembly as mean of %s runs' % (n_iter))
 
     process = Process()
     rss, elapsed = [], []

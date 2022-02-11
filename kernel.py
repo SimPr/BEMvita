@@ -285,7 +285,7 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
     [in]  contMesh              Dictionary containing the continuous geometrical mesh properties
     [in]  numCollocFieldPoints  Total number of collocation points (boundary solution) or fieldpoints (fieldpoint solution)
     [in]  pointsCoord           Real space coordinates of all collocation/fieldpoints
-    [in]  performSing           Boolean value to determine wether singular integration is needed or not (e.g. for points exclusively in the field)
+    [in]  performSing           Boolean value to determine whether singular integration is needed or not (e.g. for points exclusively in the field)
     [out] G                     Single layer potential
     [out] H                     Double layer potential
     [out] c0                    Integral free term
@@ -571,7 +571,7 @@ def assembleViscothermalMatrices(conf,discMesh,contMesh,numCollocFieldPoints,poi
     [in]  contMesh              Dictionary containing the continuous geometrical mesh properties
     [in]  numCollocFieldPoints  Total number of collocation points (boundary solution) or fieldpoints (fieldpoint solution)
     [in]  pointsCoord           Real space coordinates of all collocation/fieldpoints
-    [in]  performSing           Boolean value to determine wether singular integration is needed or not (e.g. for points exclusively in the field)
+    [in]  performSing           Boolean value to determine whether singular integration is needed or not (e.g. for points exclusively in the field)
     [out] G_a/h/v               Acoustic/thermal/viscous single layer potential
     [out] H_a/h/v               Acoustic/thermal/viscous double layer potential
     [out] c0                    Integral free term
@@ -664,7 +664,7 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
     [in]  DT1/2                 Sparse global tangential derivative matrix in t1/t2 direction
     [in]  v_b_n/t1/t2           CSC-formatted normal and tangential boundary velocity
     [in]  p_inc                 CSC-formatted complex incident pressure field
-    [in]  addIncidentPressure   Boolean value to determine wether an incident pressure field is applied as boundary condition or not
+    [in]  addIncidentPressure   Boolean value to determine whether an incident pressure field is applied as boundary condition or not
     [in]  numUnknowns           Total number unknowns, depending on whether the systen was partially/fully condensed using the Schur-complement
     [out] S                     Dense fully condensed/sparse uncondensed/partially condensed global system matrix
     [out] rhs                   Dense fully condensed/sparse uncondensed/partially condensed right-hand-side array
@@ -681,18 +681,9 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
     tau_h = conf['tau_h']
     del conf
     
-    # create local arrays and diag matrices for the nodal local coordinate components
+    # create local arrays for the nodal local coordinate components
     nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z = separateNodalCoordinates(discMesh)
-    diag_nx = calcDiagMatrixFromArray(nx)
-    diag_ny = calcDiagMatrixFromArray(ny)
-    diag_nz = calcDiagMatrixFromArray(nz)
-    diag_t1x = calcDiagMatrixFromArray(t1x)
-    diag_t1y = calcDiagMatrixFromArray(t1y)
-    diag_t1z = calcDiagMatrixFromArray(t1z)
-    diag_t2x = calcDiagMatrixFromArray(t2x)
-    diag_t2y = calcDiagMatrixFromArray(t2y)
-    diag_t2z = calcDiagMatrixFromArray(t2z)
-    del discMesh,nx,ny
+    del discMesh
     
     # add the integral free term to the double layer potentials (this should be done beforehand)
     for i in range(nN): # add the integral free term for H_a by looping through diagonal entries to avoid creating a new dense diag matrix
@@ -718,7 +709,17 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         \ No-slip boundary condition in t2-direction \      \ v_vz     \     \ v_b_t2 \
         \ Null-divergence equation                   \      \ dv_vz/dn \     \    0   \
         """        
-        del nz
+        # create sparse diag matrices from local arrays
+        diag_nx = calcDiagMatrixFromArray(nx)
+        diag_ny = calcDiagMatrixFromArray(ny)
+        diag_nz = calcDiagMatrixFromArray(nz)
+        diag_t1x = calcDiagMatrixFromArray(t1x)
+        diag_t1y = calcDiagMatrixFromArray(t1y)
+        diag_t1z = calcDiagMatrixFromArray(t1z)
+        diag_t2x = calcDiagMatrixFromArray(t2x)
+        diag_t2y = calcDiagMatrixFromArray(t2y)
+        diag_t2z = calcDiagMatrixFromArray(t2z)
+        del nx,ny,nz
         
         # pre-allocate memory
         S = lil_matrix((nN*10,nN*10),dtype=complex)
@@ -730,7 +731,7 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         rhs[6*nN:7*nN,0] = v_b_n
         rhs[7*nN:8*nN,0] = v_b_t1
         rhs[8*nN:9*nN,0] = v_b_t2
-        
+        del p_inc,v_b_n,v_b_t1,v_b_t2
         rhs = rhs.tocsc()
         
         # assemble S
@@ -805,7 +806,27 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         \ No-slip boundary condition in t2-direction \   @  \ v_vy \  =  \ v_b_t2                       \
         \ Null-divergence equation                   \      \ v_vz \     \   0                          \
         """
-        del nz
+        
+        # calculate result of the matrix product by use of direct solvers instead 
+        # of explicitly building the inverses A@X = B --> X = A^-1@B
+        G_ainvH_a = np.linalg.solve(G_a,H_a) # dense direct solver
+        del H_a
+        G_hinvH_h = linalg.spsolve(G_h,H_h) # sparse direct solver
+        del G_h,H_h            
+        G_vinvH_v = linalg.spsolve(G_v,H_v)                        
+        del G_v,H_v
+        
+        # create sparse diag matrices from local arrays
+        diag_nx = calcDiagMatrixFromArray(nx)
+        diag_ny = calcDiagMatrixFromArray(ny)
+        diag_nz = calcDiagMatrixFromArray(nz)
+        diag_t1x = calcDiagMatrixFromArray(t1x)
+        diag_t1y = calcDiagMatrixFromArray(t1y)
+        diag_t1z = calcDiagMatrixFromArray(t1z)
+        diag_t2x = calcDiagMatrixFromArray(t2x)
+        diag_t2y = calcDiagMatrixFromArray(t2y)
+        diag_t2z = calcDiagMatrixFromArray(t2z)
+        del nx,ny,nz
         
         # pre-allocate memory
         S = lil_matrix((nN*4,nN*4),dtype=complex)
@@ -816,20 +837,12 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         # is kept for later use of sparse solvers. 
         rhs[0*nN:1*nN,0] = v_b_n
         if addIncidentPressure:
-            rhs[0*nN:1*nN,0] -= (phi_a*np.linalg.inv(G_a)) @ p_inc # @-operator for sparse-dense-product
+            rhs[0*nN:1*nN,0] -= (phi_a*np.linalg.inv(G_a)) @ p_inc.toarray() # @-operator for sparse-dense-product
+        del G_a
         rhs[1*nN:2*nN,0] = v_b_t1
         rhs[2*nN:3*nN,0] = v_b_t2
-        
+        del p_inc,v_b_n,v_b_t1,v_b_t2
         rhs = rhs.tocsc()
-    
-        # calculate result of the matrix product by use of direct solvers instead 
-        # of explicitly building the inverses A@X = B --> X = A^-1@B
-        G_ainvH_a = np.linalg.solve(G_a,H_a) # dense direct solver
-        del G_a,H_a
-        G_hinvH_h = linalg.spsolve(G_h,H_h) # sparse direct solver
-        del G_h,H_h            
-        G_vinvH_v = linalg.spsolve(G_v,H_v)                        
-        del G_v,H_v
         
         # assemble S 
         # row 1
@@ -865,48 +878,10 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         """
         Dense global system matrix containing 1 sub-block (fully condensed)
         
-        \ Null-divergence equation \   @   \ p_a \ = \ ... \
+        \ Null-divergence equation \   @   \ p_a \ = \ G_v^(-1)@H_v@(v_b_n-phi_a*G_a^(-1)@p_inc)+Dt1@v_b_t1+Dt2@v_b_t2 \
         """
-        del diag_t2y
-        
-        # calculate required inverse of diag matrices for the nodal local coordinate components
-        inv_diag_t1x = calcDiagMatrixFromArray(1/t1x)
-        inv_diag_nz = calcDiagMatrixFromArray(1/nz)
-        del nz
     
-        # calculate explicit inverse of dense G_a if required
-        if addIncidentPressure:
-            G_aInv = np.linalg.inv(G_a)                       
-    
-        # calculate result of the matrix product by use of direct solvers instead 
-        # of explicitly building the inverses A@X = B --> X = A^-1@B
-        G_ainvH_a = np.linalg.solve(G_a,H_a) # dense direct solver
-        del G_a,H_a
-        G_hinvH_h = linalg.spsolve(G_h,H_h) # sparse direct solver
-        del G_h,H_h            
-        G_vinvH_v = linalg.spsolve(G_v,H_v)                       
-        del G_v,H_v
         
-        # calculate intermediate coefficients
-        r_ah = phi_a-tau_a/tau_h*phi_h # scalar coefficient for relation between acoustic and thermal pressure
-        
-        # calculate intermediate matrices 
-        # Note: All matrices, besides M_B, are sparse.
-        M_x = (diag_nx.dot(G_vinvH_v)+ DT1.multiply(t1x) + DT2.multiply(t2x)).dot(inv_diag_t1x)
-        M_y = diag_ny.dot(G_vinvH_v) + DT1.multiply(t1y) + DT2.multiply(t2y)
-        M_z = diag_nz.dot(G_vinvH_v) + DT1.multiply(t1z) + DT2.multiply(t2z)
-        del t1x,t1y,t1z,t2x,t2y,t2z
-        M_A = diag_t1y.dot(diag_ny) + diag_t1z.dot(diag_nz)
-        M_B = (inv_diag_t1x.dot(diag_nz.dot(diag_t1x.dot(phi_a*G_ainvH_a - G_hinvH_h.multiply(tau_a/tau_h*phi_h)) - diag_nx.multiply(r_ah).dot(DT1)) 
-                                + diag_t2z.multiply(r_ah).dot(diag_t1x.dot(DT2) - diag_t2x.dot(DT1)))).A # (Note: Substraction np.array - scipy.sparse gives np.matrix. Bugfix for now: np.matrix.A)           
-        del DT2,phi_h,tau_a,tau_h
-        M_C = inv_diag_t1x.dot(diag_nz.dot(diag_nx) + diag_t2z.dot(diag_t2x))
-        del diag_nx
-        M_D = inv_diag_nz.dot(diag_t2x + diag_ny.dot(M_C))
-        del diag_t2x
-        M_E = inv_diag_nz.dot(diag_t1x + diag_ny.dot(diag_t2z))
-        del diag_t1x
-
         # turn csc-formatted BC arrays into dense numpy arrays        
         # If an incident pressure field is applied, multiplication by the inverse 
         # of G_a turns rhs and v_v_temp from csc to dense numpy. But to make the output format
@@ -914,41 +889,70 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         # the conversion to dense format is always done by multiplication 
         # with vb.toarray(). Since for 1 unknown the system components will be 
         # fully populated anyways, numpy arrays are the more efficient choice here.
-        v_b_n,v_b_t1,v_b_t2 = v_b_n.toarray(),v_b_t1.toarray(),v_b_t2.toarray()
+        v_b_n,v_b_t1,v_b_t2,p_inc = v_b_n.toarray(),v_b_t1.toarray(),v_b_t2.toarray(),p_inc.toarray()
+        
+        # calculate explicit inverse of dense G_a if required
+        if addIncidentPressure:
+            G_aInv_mod = phi_a*np.linalg.inv(G_a) @ p_inc
+        del p_inc                      
+    
+        # calculate result of the matrix product by use of direct solvers instead 
+        # of explicitly building the inverses A@X = B --> X = A^-1@B
+        G_ainvH_a = np.linalg.solve(G_a,H_a) # dense direct solver
+        del G_a,H_a
+        G_hinvH_h = linalg.spsolve(G_h,H_h) # sparse direct solver
+        del G_h,H_h            
+        G_vinvH_v = linalg.spsolve(G_v,H_v)                     
+        del G_v,H_v
+        
+        # calculate intermediate coefficients
+        r_ah = tau_a/tau_h*phi_h # scalar ratio for relation between acoustic and thermal pressure
+        r_ah2 = phi_a-r_ah 
+        del phi_h,tau_a,tau_h
+
            
         # assemble temporary variable list for v_v
-        v_vx_temp = [- inv_diag_t1x.dot(M_A).dot(v_b_n)
-                     + inv_diag_t1x.dot(eye(nN) + diag_t1y.dot(M_D)+ diag_t1z.dot(M_C)).dot(v_b_t1)
-                     - inv_diag_t1x.dot(diag_t1y.dot(M_E) + diag_t1z.dot(diag_t2z)).dot(v_b_t2)
-                     , (+ inv_diag_t1x.dot(-DT1.multiply(r_ah) + inv_diag_nz.dot(M_A).dot(M_B))).A]             
-        v_vy_temp = [+ diag_ny.dot(v_b_n)
-                     - M_D.dot(v_b_t1)
-                     + M_E.dot(v_b_t2)
-                     , - inv_diag_nz.dot(diag_ny).dot(M_B)]
-        v_vz_temp = [+ diag_nz.dot(v_b_n)
-                     - M_C.dot(v_b_t1)
-                     + diag_t2z.dot(v_b_t2)
-                     , - M_B]
-        if addIncidentPressure: 
-            v_vx_temp[0] = v_vx_temp[0] + inv_diag_t1x.dot(M_A).dot(phi_a*G_aInv) @ p_inc  # @-operator for sparse-dense-product
-            v_vy_temp[0] = v_vy_temp[0] - diag_ny.dot(phi_a*G_aInv) @ p_inc 
-            v_vy_temp[0] = v_vy_temp[0] - diag_nz.dot(phi_a*G_aInv) @ p_inc
-        del inv_diag_t1x
+        v_vx_temp = [nx*v_b_n + t1x*v_b_t1 + t2x*v_b_t2,   # dense
+                     (G_hinvH_h.multiply(r_ah*nx)          # sparse 
+                      - DT1.multiply(r_ah2*t1x)            # ...   
+                      - DT2.multiply(r_ah2*t2x)).toarray() # ... to dense 
+                     - nx*phi_a*G_ainvH_a]                 # dense
+        del t1x,t2x
+        v_vy_temp = [ny*v_b_n + t1y*v_b_t1 + t2y*v_b_t2, 
+                     (G_hinvH_h.multiply(r_ah*ny) 
+                      - DT1.multiply(r_ah2*t1y) 
+                      - DT2.multiply(r_ah2*t2y)).toarray() 
+                     - ny*phi_a*G_ainvH_a]
+        del t1y,t2y
+        v_vz_temp = [nz*v_b_n + t1z*v_b_t1 + t2z*v_b_t2, 
+                     (G_hinvH_h.multiply(r_ah*nz) 
+                      - DT1.multiply(r_ah2*t1z) 
+                      - DT2.multiply(r_ah2*t2z)).toarray() 
+                     - nz*phi_a*G_ainvH_a]
+        del t1z,t2z
+
         
         # assemble rhs by use of sparsely stored intermediate matrices and dense BC-vectors 
-        rhs = (M_x.dot(M_A) - M_y.dot(diag_ny) - M_z.dot(diag_nz)).dot(v_b_n) 
-        rhs += (-M_x.dot(eye(nN) + diag_t1y.dot(M_D) + diag_t1z.dot(M_C)) + M_y.dot(M_D) + M_z.dot(M_C)).dot(v_b_t1)
-        del M_C,M_D
-        rhs += (M_x.dot(diag_t1y.dot(M_E) + diag_t1z.dot(diag_t2z)) - M_y.dot(M_E) - M_z.dot(diag_t2z)).dot(v_b_t2)
-        del M_E,diag_t1y,diag_t1z,diag_t2z
-        if addIncidentPressure:
-            rhs += (-M_x.dot(M_A) + M_y.dot(diag_ny) + M_z.dot(diag_nz)).dot(phi_a*G_aInv) @ p_inc # @-operator for sparse-dense-product          
-            del G_aInv,diag_nz,phi_a
+        rhs = (G_vinvH_v.toarray() @ v_b_n # ... to dense 
+               + DT1.toarray() @ v_b_t1  
+               + DT2.toarray() @ v_b_t2 )                 
+        del v_b_n,v_b_t1,v_b_t2
+        
+        if addIncidentPressure: 
+            v_vx_temp[0] = v_vx_temp[0] - nx*G_aInv_mod  # dense
+            v_vy_temp[0] = v_vy_temp[0] - ny*G_aInv_mod 
+            v_vz_temp[0] = v_vz_temp[0] - nz*G_aInv_mod           
+            rhs -= G_vinvH_v.toarray() @ G_aInv_mod 
+            del G_aInv_mod
+        del nx,ny,nz
         
         # assemble S 
-        # Multiplication by M_B turns S from csc to dense numpy format.
-        S = M_x.dot(-DT1.multiply(r_ah) + inv_diag_nz.dot(M_A).dot(M_B)) - M_y.dot(inv_diag_nz).dot(diag_ny).dot(M_B) - M_z.dot(M_B) # * p_a
-        del DT1,M_x,M_y,M_z,M_A,M_B,inv_diag_nz,diag_ny
+        S = ((- G_vinvH_v @ G_hinvH_h.multiply(r_ah)      # sparse
+               + DT1 @ DT1.multiply(r_ah2)                # ...
+               + DT2 @ DT2.multiply(r_ah2)).toarray()     # ... to dense
+             + G_vinvH_v.toarray() @ G_ainvH_a*phi_a )    # dense
+
+        del DT1,DT2,r_ah,r_ah2,phi_a
         
     else: print("Given number of unknowns not implemented yet for viscothermal BEM matrix system!")
     
@@ -1110,7 +1114,7 @@ def assembleViscothermalMatrices_separate(conf,discMesh,contMesh,numCollocFieldP
     [in]  contMesh              Dictionary containing the continuous geometrical mesh properties
     [in]  numCollocFieldPoints  Total number of collocation points (boundary solution) or fieldpoints (fieldpoint solution)
     [in]  pointsCoord           Real space coordinates of all collocation/fieldpoints
-    [in]  performSing           Boolean value to determine wether singular integration is needed or not (e.g. for points exclusively in the field)
+    [in]  performSing           Boolean value to determine whether singular integration is needed or not (e.g. for points exclusively in the field)
     [out] G_a,G_h,G_v           Acoutic, thermal, viscous single layer potential
     [out] H_a,H_h,H_v           Acoustic, thermal, viscous, double layer potential
     [out] c0                    Integral free term

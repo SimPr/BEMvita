@@ -195,7 +195,7 @@ def viscousOscillatingSphere(conf,discMesh,theta):
 
     # initialize matrices
     A = np.zeros((2,2),dtype=complex) # matrix used for the determination of coefficients A1 and B1
-    b = u0*np.ones((2,), dtype=float) # vector used for the determination of coefficients A1 and B1
+    b = u0*np.ones((2,),dtype=float) # vector used for the determination of coefficients A1 and B1
     
     # 1st kind 1st order Hankel function and derivative
     h1_kR,dh1_kR = hankel_firstkind(k*R)
