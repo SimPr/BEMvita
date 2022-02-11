@@ -958,6 +958,107 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
     
     return S, rhs, G_ainvH_a,G_hinvH_h,G_vinvH_v,v_vx_temp,v_vy_temp,v_vz_temp
 
+def assembleViscothermalSystem1VarPa(conf,nN,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,v_b_n,v_b_t1,v_b_t2,p_inc,addIncidentPressure,avoidDenseInversion):
+    """
+    Assemble the global system matrix and the right-hand-side of the viscothermal 
+    collocation BEM, according to:
+        S @ x = rhs
+    in fully condensed (1 DOF per node) format. The condensation is done using the
+    Schur-complement. There are two formulations available for the condensed system, 
+    the latter of which avoids inverting the dense acoustic matrices, 
+    leading to a more efficient computation. Contrary to the function assembleViscothermalSystem()
+    no additional outputs are created for later reconstruction of the remaining unknowns. This functions
+    aims to give an less costly solution to the lossy system focusing on the main quantity, the acoustic pressure.
+    
+    [in]  conf                  Dictionary including all model configuration parameters 
+    [in]  nN                    Number of physical nodes on discontinuous element
+    [in]  G_a/h/v               Dense acoustic/ sparse thermal/viscous single layer potential
+    [in]  H_a/h/v               Dense acoustic/ sparse thermal/viscous double layer potential
+    [in]  c0                    Dense array of integral free terms
+    [in]  DT1/2                 Sparse global tangential derivative matrix in t1/t2 direction
+    [in]  v_b_n/t1/t2           CSC-formatted normal and tangential boundary velocity
+    [in]  p_inc                 CSC-formatted complex incident pressure field
+    [in]  addIncidentPressure   Boolean value to determine whether an incident pressure field is applied as boundary condition or not
+    [in]  avoidDenseInversion   Boolean value to determine whether the original fully condensed or the modified formulation shall be used            
+    [out] S                     Dense fully condensed/sparse uncondensed/partially condensed global system matrix
+    [out] rhs                   Dense fully condensed/sparse uncondensed/partially condensed right-hand-side array
+    """
+    
+    # create local variables for viscothermal constants
+    phi_a = conf['phi_a']
+    phi_h = conf['phi_h']
+    tau_a = conf['tau_a']
+    tau_h = conf['tau_h']
+    del conf
+    
+    # add the integral free term to the double layer potentials (this should be done beforehand)
+    for i in range(nN): # add the integral free term for H_a by looping through diagonal entries to avoid creating a new dense diag matrix
+        H_a[i,i] += c0[i]                       
+    H_h += diags(c0,format="csc") # add the integral free term for H_h by creating a sparse diag matrix          
+    H_v += diags(c0,format="csc") # add the integral free term for H_v by creating a sparse diag matrix   
+    del c0,i                     
+
+    if avoidDenseInversion == False:
+        
+        # calculate explicit inverse of dense G_a if required
+        if addIncidentPressure:
+            G_aInv_mod = phi_a*np.linalg.inv(G_a) @ p_inc
+        del p_inc
+    
+        # calculate result of the matrix product by use of direct solvers instead 
+        # of explicitly building the inverses A@X = B --> X = A^-1@B
+        G_ainvH_a = np.linalg.solve(G_a,H_a) # dense direct solver
+        del G_a,H_a
+        G_hinvH_h = linalg.spsolve(G_h,H_h) # sparse direct solver
+        del G_h,H_h            
+        G_vinvH_v = linalg.spsolve(G_v,H_v)                     
+        del G_v,H_v
+    
+        # assemble S 
+        S = ((- G_vinvH_v @ G_hinvH_h.multiply(tau_a/tau_h*phi_h)           # sparse
+               + DT1 @ DT1.multiply(phi_a-tau_a/tau_h*phi_h)                # ...
+               + DT2 @ DT2.multiply(phi_a-tau_a/tau_h*phi_h)).toarray()     # ... to dense
+             + G_vinvH_v.toarray() @ G_ainvH_a*phi_a )    # dense
+        del G_ainvH_a,G_hinvH_h,phi_a,phi_h,tau_a,tau_h 
+        
+        # assemble rhs by use of sparsely stored intermediate matrices and dense BC-vectors 
+        rhs = (G_vinvH_v.toarray() @ v_b_n # ... to dense 
+               + DT1.toarray() @ v_b_t1  
+               + DT2.toarray() @ v_b_t2 )                 
+        del v_b_n,v_b_t1,v_b_t2,DT1,DT2
+        
+        if addIncidentPressure:           
+            rhs -= G_vinvH_v.toarray() @ G_aInv_mod 
+            del G_aInv_mod
+        del G_vinvH_v
+    
+    else:
+        
+        # calculate result of the matrix product by use of direct solvers instead 
+        # of explicitly building the inverses A@X = B --> X = A^-1@B
+        G_hinvH_h = linalg.spsolve(G_h,H_h) # sparse direct solver
+        del G_h,H_h            
+        H_vinvG_v = linalg.spsolve(H_v,G_v)                     
+        del G_v,H_v
+    
+        # assemble S 
+        S = (G_a @ (- G_hinvH_h.multiply(tau_a/tau_h*phi_h) 
+                    + H_vinvG_v @ (DT1@DT1 + DT2@DT2).multiply(phi_a-tau_a/tau_h*phi_h)).toarray()
+             + H_a*phi_a )    
+        del H_a,G_hinvH_h,phi_h,tau_a,tau_h 
+        
+        # assemble rhs by use of sparsely stored intermediate matrices and dense BC-vectors 
+        rhs = G_a @ (v_b_n 
+                     + (H_vinvG_v@DT1).toarray() @ v_b_t1  
+                     + (H_vinvG_v@DT2).toarray() @ v_b_t2 )                 
+        del G_a,H_vinvG_v,DT1,DT2,v_b_n,v_b_t1,v_b_t2
+        
+        if addIncidentPressure:           
+            rhs -= phi_a*p_inc
+        del phi_a,p_inc
+    
+    return S,rhs
+
 def solveSystem(S,rhs,numUnknowns):
     """
     Solve the viscothermal system S @ x = rhs by use of direct sparse or dense solvers, 
