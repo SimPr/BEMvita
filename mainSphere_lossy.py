@@ -15,12 +15,14 @@ def BEM3D():
 ##### PREPROCESSING ###########################################################
     
     # main options (rest in configurationData.py)
-    numUnknowns = 10 #10/4/1: Number of physical unknowns, depending on whether the systen was partially/fully condensed using the Schur-complement
+    numUnknowns = 1 #10/4/1: Number of physical unknowns, depending on whether the systen was partially/fully condensed using the Schur-complement
     addIncidentPressure = False
+    safeMatrices = True
+    safeResults = True
         
     integrateSingular = True    
     evaluateFieldPoints, fpGeometry = False, "sphereExtTriMesh.stl" # optionally use additional mesh file as field points
-    exportResults, saveResults, exportName = False, False, "testSphere"
+    exportResults, exportName = False, "testSphere"
     evaluateAnalytic = True
     evaluateError, plotError = True, False
     plotMesh = True
@@ -34,7 +36,7 @@ def BEM3D():
     from localCoordinates import separateNodalCoordinates
     
     import numpy as np
-    from scipy.sparse import lil_matrix
+    from scipy.sparse import lil_matrix, save_npz, load_npz
     import sys
     import os
     
@@ -100,12 +102,37 @@ def BEM3D():
         
         # initialize, calculate and assemble global system matrices
         G_a,G_h,G_v,H_a,H_h,H_v,C0 = assembleViscothermalMatrices(conf,discMesh,contMesh,discMesh["numNodes"],discMesh["nodes"],integrateSingular)
-        DT1,DT2 = tangentialDerivativeMatrices(conf,contMesh,discMesh)       
+        DT1,DT2 = tangentialDerivativeMatrices(conf,contMesh,discMesh)        
         #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem",(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,10),30)      
         #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem",(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,4),30)      
         #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem",(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,1),30)      
         #sys.exit()
         S, rhs, G_ainvH_a,G_hinvH_h,G_vinvH_v,v_vx_temp,v_vy_temp,v_vz_temp = assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,numUnknowns)    
+        
+        if safeMatrices:
+            np.save('./out/G_a.npy', G_a)
+            np.save('./out/H_a.npy', H_a)
+            np.save('./out/C0.npy', C0)
+            save_npz('./out/G_h.npz', G_h)
+            save_npz('./out/G_v.npz', G_v)
+            save_npz('./out/H_h.npz', H_h)
+            save_npz('./out/H_v.npz', H_v)
+            save_npz('./out/DT1.npz', DT1)
+            save_npz('./out/DT2.npz', DT2)
+            save_npz('./out/vb_n.npz', vb_n)
+            save_npz('./out/vb_t1.npz', vb_t1)
+            save_npz('./out/vb_t2.npz', vb_t2)
+            if addIncidentPressure: 
+                save_npz('./out/p_inc.npz', p_inc)          
+            if numUnknowns in [10,4]: 
+                save_npz('./out/S.npz', S)
+                save_npz('./out/rhs.npz', rhs)
+            else:
+                np.save('./out/S.npy', S)
+                np.save('./out/rhs.npy', rhs)
+            
+            print("Saving matrices to ./out successfull!")
+                
         del C0,G_a,G_h,G_v,H_a,H_h,H_v,DT1,DT2
         
         # solve system of equations for x and reconstruct condesed DOFs
@@ -130,6 +157,15 @@ def BEM3D():
         print("Calculation of acoustic/thermal pressure and viscous velocity at physical nodes for "+ str(conf["freqList"][f])+" Hz successful!")
 
     del vb_n,vb_t1,vb_t2 # delete remaining BC variables outside of frequency loop
+    
+    if safeResults:
+        np.save('./out/p_a_array.npy', p_a_array)
+        np.save('./out/p_h_array.npy', p_h_array)
+        np.save('./out/v_vx_array.npy', v_vx_array)
+        np.save('./out/v_vy_array.npy', v_vy_array)
+        np.save('./out/v_vz_array.npy', v_vz_array)
+        
+        print("Saving boundary results to ./out successfull!")
     
 ##### PROCESSING: FIELD POINT EVALUATION ###################################### 
     
@@ -199,6 +235,15 @@ def BEM3D():
         
             print("Calculation of acoustic/thermal pressure and viscous velocity at field points for "+ str(conf["freqList"][f])+" Hz successful!")
         
+        if safeResults:
+            np.save('./out/p_a_fp_array.npy', p_a_fp_array)
+            np.save('./out/p_h_fp_array.npy', p_h_fp_array)
+            np.save('./out/v_vx_fp_array.npy', v_vx_fp_array)
+            np.save('./out/v_vy_fp_array.npy', v_vy_fp_array)
+            np.save('./out/v_vz_fp_array.npy', v_vz_fp_array)
+            
+            print("Saving field points results to ./out successfull!")
+
 ##### PROCESSING: ANALYTIC VALIDATION #########################################
     
     if evaluateAnalytic: 
@@ -231,7 +276,14 @@ def BEM3D():
             v_vt_analytic_array[:,f:f+1] = v_vt_analytic
             del p_a_analytic,v_vn_analytic,v_vt_analytic
             
-            print("Calculation of analytic solution for "+ str(conf["freqList"][f])+" Hz successful!")  
+            print("Calculation of analytic solution for "+ str(conf["freqList"][f])+" Hz successful!")
+        
+        if safeResults:
+            np.save('./out/p_a_analytic_array.npy', p_a_analytic_array)
+            np.save('./out/v_vn_analytic_array.npy', v_vn_analytic_array)
+            np.save('./out/v_vt_analytic_array.npy', v_vt_analytic_array)
+            
+            print("Saving analytical results to ./out successfull!")
        
 ##### ERROR EVALUATION ########################################################
    
@@ -255,8 +307,7 @@ def BEM3D():
         if plotError: 
             errorFreqPlot(conf["freqList"],eps_p_a,epsRel_p_a)   
             errorFreqPlot(conf["freqList"],eps_v_vn,epsRel_v_vn) 
-            errorFreqPlot(conf["freqList"],eps_v_vt,epsRel_v_vt) 
-       
+            errorFreqPlot(conf["freqList"],eps_v_vt,epsRel_v_vt)        
     
 ##### POSTPROCESSING: PLOTTING ################################################
     
@@ -319,17 +370,6 @@ def BEM3D():
 
 ##### POSTPROCESSING: EXPORT ##################################################
       
-    if saveResults:
-        
-        from scipy.io import savemat
-        
-        wd_dict = {"G": G, "H": H, "Y": Y, "vs": vs, "conf": conf,"p": p_array,"p_analytic":p_analytic_array,"p_fp":p_fp_array,"eps":eps,"epsRel":epsRel}
- 
-        #np.save("./out/"+exportName+".npy", wd_dict)
-        savemat ("./out/"+exportName+".mat",wd_dict)
-        
-        print("Saving work space variables to ./out successfull!") 
-    
     if exportResults:
         
         from vtkExport import vtkExport_discNodesNodalCoord, vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
@@ -351,8 +391,10 @@ def BEM3D():
 
 if __name__ == "__main__": # root process to call from terminal with arguments 
     import sys
+    from plotting import multipage
     #import cProfile
     BEM3D()
+    multipage("figures.pdf")
     #testcase = sys.argv[1] # if testcase should be given to BEM3D() as argument
     #BEM3D(testcase)
     #cProfile.run("BEM3D()",filename="BEMpyStats.prof") # to profile speed of code (visualize with conda snakeviz or pip tuna)

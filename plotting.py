@@ -23,13 +23,13 @@ def singleValueFreqPlot(freqList,p_abs,p_analytic_abs):
     
     fs = 16
     figA, (axA) = pyplot.subplots(nrows=1, figsize=(16, 9))
-    axA.plot(freqList,p_analytic_abs,'r')
     axA.plot(freqList,p_abs,'b')
+    if np.all(p_analytic_abs): axA.plot(freqList,p_analytic_abs,'r')
     axA.set_title('Comparison absolute surface pressure',fontsize = fs)
     axA.set_ylabel('analytic / mean numerical [Pa]',fontsize = fs)
     axA.set_xlabel('Frequency [Hz]',fontsize = fs)
-    pyplot.legend(['p_analytic','p_numerical'])  
-    pyplot.show()
+    pyplot.legend(['p_numerical','p_analytic'])  
+    
     
 def line2DPlotFP(conf,FPcoord3D,fIdx,p_fp_array,p_analytic_array,constPlane):
     """
@@ -56,7 +56,7 @@ def line2DPlotFP(conf,FPcoord3D,fIdx,p_fp_array,p_analytic_array,constPlane):
     axB.set_xlabel(str(coords[remainingIdx[0]])+' [m]')
     axB.set_ylabel('acoustic pressure [Pa]')
     axB.legend(['real','imag','abs'])
-    pyplot.show() 
+     
  
 def triSurf3DPlotFP(curFreq,FPcoord3D,xFP,x_name,x_unit,constPlane,view):
     """
@@ -100,7 +100,7 @@ def triSurf3DPlotFP(curFreq,FPcoord3D,xFP,x_name,x_unit,constPlane,view):
         axB.locator_params(axis='x',nbins=4)
         axB.locator_params(axis='y',nbins=4)
         pyplot.subplots_adjust(hspace=0.5)
-        pyplot.show()
+        
     
     except RuntimeError:
         print("Coudn't execute triSurf3DPlotFP!")
@@ -130,7 +130,7 @@ def quiver2DPlot(curFreq,FPcoord3D,xFP_xAbs,xFP_yAbs,xFP_zAbs,x_name,x_unit,view
     ax3.grid(which='major', axis='both')
     #pyplot.subplots_adjust(hspace=0.5)
     fig.suptitle(str(x_name) + ' in ' + str(x_unit) + ' for ' + str(curFreq) + 'Hz at field points')
-    pyplot.show()
+    
     
 def quiver3DPlot(curFreq,FPcoord3D,xFP_xAbs,xFP_yAbs,xFP_zAbs,x_name,x_unit,view):
     """
@@ -147,7 +147,7 @@ def quiver3DPlot(curFreq,FPcoord3D,xFP_xAbs,xFP_yAbs,xFP_zAbs,x_name,x_unit,view
     ax.set_ylabel('y [m]')
     ax.set_zlabel('z [m]') 
     ax.view_init(45, view) #to get top view   
-    pyplot.show()
+    
     
 ######## DUCT SPECIFIC BOUNDARY- AND FIELD-RESULTS PLOTTING ################### 
 
@@ -184,7 +184,7 @@ def linePlotDuct(conf,evalx,idx,FPcoord,p_array,p_analytic_array,p_fp_array):
     ax.legend(handles, labels, loc='best')
     ax.set_title(figName)   
     pyplot.setp(ax.lines,linewidth=0.5,markersize=3)                                   
-    pyplot.show()
+    
 
     
 def contourPlotDuct(conf,freq,evalx,idx,samplePoints,p_array,discCoord):
@@ -225,7 +225,7 @@ def contourPlotDuct(conf,freq,evalx,idx,samplePoints,p_array,discCoord):
     ax3.set_xlabel('duct length [m]',fontsize = fs)
     ax3.set_ylabel('duct height [m]',fontsize = fs)
     pyplot.subplots_adjust(hspace=0.5)
-    pyplot.show()
+    
     
 def gridPlotFPDuct(conf,FPcoord,fIdx,p_fp_array):
     """
@@ -255,7 +255,7 @@ def gridPlotFPDuct(conf,FPcoord,fIdx,p_fp_array):
     #axA.set_ylim(yMinMax[0],yMinMax[1])
     #axB.set_ylim(np.min((p_fp_array[:,fIdx].real.min(),p_fp_array[:,fIdx].imag.min())), np.max((p_fp_array[:,fIdx].real.max(),p_fp_array[:,fIdx].imag.max())))
     pyplot.subplots_adjust(hspace=0.5)
-    pyplot.show()
+    
     
 
 
@@ -296,7 +296,7 @@ def contour2DPlotFPDuct(conf,FPcoord,fIdx,p_fp_array):
         #[i.set_xlim(xx.min(), xx.max()) for i in [ax1,ax2,ax3]]
         #[i.set_ylim(yy.min(), yy.max()) for i in [ax1,ax2,ax3]]
         #pyplot.subplots_adjust(hspace=0.5)
-        pyplot.show()
+        
     except ValueError:
         print("Coudn't execute contour2DPlotFPDuct!")
 
@@ -337,7 +337,7 @@ def contour3DPlotFPDuct(conf,FPcoord,fIdx,p_fp_array):
         ax.set_ylabel('duct height [m]',fontsize = fs)
         ax.set_zlabel('acoustic pressure [Pa]',fontsize = fs) 
         fig.colorbar(surf2, shrink=0.5, aspect=10)
-        pyplot.show()
+        
     except ValueError:
         print("Coudn't execute contour3DPlotFPDuct!")   
 
@@ -353,7 +353,7 @@ def errorFreqPlot(freqList,eps,epsRel):
     axB.plot(freqList,eps,'bx-',linewidth=0.1)
     axB.set_xlabel('Frequency [Hz]',fontsize = fs)
     axB.set_ylabel('absolute error',fontsize = fs)
-    pyplot.show()
+    
     
     
 def diffErrorPlot(freqList,epsDiff,epsRelDiff):
@@ -370,7 +370,7 @@ def diffErrorPlot(freqList,epsDiff,epsRelDiff):
     axB.plot(freqList,epsDiff,'k')
     axB.set_xlabel('frequency [Hz]',fontsize = fs)
     axB.set_ylabel('absolute error',fontsize = fs)
-    pyplot.show()
+    
     
 def simpleBarChart(values,labels,saveName):
     
@@ -409,7 +409,7 @@ def simpleBarChart(values,labels,saveName):
     # autolabel(c_rects)
     ax.set_ylim(0.98*np.min(values), 1.02*np.max(values))
     pyplot.savefig(saveName,bbox_inches='tight')
-    pyplot.show()
+    
 
 def brokenBarChart(values1,values2,labels,saveName):
     
@@ -478,7 +478,7 @@ def brokenBarChart(values1,values2,labels,saveName):
     ax2.set_xticks(range(len(labels)))
     ax2.set_xticklabels(labels, rotation='vertical')
     pyplot.savefig(saveName,bbox_inches='tight')
-    pyplot.show()
+    
 
 def simpleBarChartWithBreaks(values,saveName):
     
@@ -540,7 +540,7 @@ def plot2ComplexMatrices(M1,M2,titleM1,titleM2,absOn):
     fig.colorbar(cntr4, ax=axs[1,1])
     axs[1,1].set_title(titleM2+' -> imag')
     fig.tight_layout(h_pad=5)
-    pyplot.show()
+    
     pyplot.rcParams.update(pyplot.rcParamsDefault)
     
 def plot8ComplexMatrices(matrices,titles):
@@ -653,7 +653,7 @@ def plot8ComplexMatrices(matrices,titles):
     fig.colorbar(cntr16, ax=axs[7,1])
     axs[7,1].set_title(t8+' -> imag')
     #fig.tight_layout(h_pad=5)
-    pyplot.show()
+    
     pyplot.rcParams.update(pyplot.rcParamsDefault)        
     
 ######## GEOMETRY AND MESH PLOTS ##############################################
@@ -834,7 +834,7 @@ def coord2DPlot(FPcoord3D,constPlane):
     axA.grid(which='major', axis='both')
     axA.set_xlabel(coords[remainingIdx[0]]+' [m]')
     axA.set_ylabel(coords[remainingIdx[1]]+' [m]')
-    pyplot.show() 
+     
     
 def coord3DPlot(FPcoord3D):
     """
@@ -850,7 +850,7 @@ def coord3DPlot(FPcoord3D):
     axA.set_ylabel('y [m]')
     axA.set_zlabel('z [m]')
     axA.view_init(45, -45)
-    pyplot.show()
+    
     
 
 def coordsComp2DPlot(cpCoord,GPcoord):
@@ -861,7 +861,7 @@ def coordsComp2DPlot(cpCoord,GPcoord):
     pyplot.ylabel('y [m]')
     pyplot.title("Geometrical 2D Gauss and collocation point coordinates")
     pyplot.legend(['CP','GPs'])
-    pyplot.show()
+    
     
 def coordsComp3DPlot(cpCoord,GPcoord):
     
@@ -875,7 +875,7 @@ def coordsComp3DPlot(cpCoord,GPcoord):
     ax.set_title("Geometrical 3D Gauss and collocation point coordinates")
     ax.legend(['CP','GPs'])
     ax.view_init(30, 135)
-    pyplot.show()
+    
 
 ######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
     
@@ -902,7 +902,7 @@ def multiFreq1DAbsPlot(freqList,FPcoord1D,coord1D,coord_name,coord_unit,x_array,
         handles += [p2[0]]
         labels += ['ana_abs']
     if np.all(x_fp_array):  # if field point solution available
-        p3 = ax.plot(FPcoord1D,np.abs(x_fp_array),'go')
+        p3 = ax.plot(FPcoord1D,np.abs(x_fp_array),'gx')
         handles += [p3[0]]
         labels += ['fp_abs']
     ax.set_xlabel(str(coord_name) + ' in ' + str(coord_unit))
@@ -911,7 +911,7 @@ def multiFreq1DAbsPlot(freqList,FPcoord1D,coord1D,coord_name,coord_unit,x_array,
     ax.set_title(figName)   
     #pyplot.setp(ax.lines,linewidth=0.5,markersize=3) 
     pyplot.grid()                                  
-    pyplot.show()
+    
     
     
 def multiFreq1DPlot(freqList,FPcoord1D,coord1D,coord_name,coord_unit,x_array,x_analytic_array,x_fp_array,x_name,x_unit):
@@ -941,9 +941,9 @@ def multiFreq1DPlot(freqList,FPcoord1D,coord1D,coord_name,coord_unit,x_array,x_a
         handles += [p2a[0],p2b[0],p2c[0]]
         labels += ['ana_real','ana_imag','ana_abs']
     if np.all(x_fp_array):  
-        p3a = ax.plot(FPcoord1D,x_fp_array.real,'ro')
-        p3b = ax.plot(FPcoord1D,x_fp_array.imag,'bo')
-        p3c = ax.plot(FPcoord1D,np.abs(x_fp_array),'go')
+        p3a = ax.plot(FPcoord1D,x_fp_array.real,'rx')
+        p3b = ax.plot(FPcoord1D,x_fp_array.imag,'bx')
+        p3c = ax.plot(FPcoord1D,np.abs(x_fp_array),'gx')
         handles += [p3a[0],p3b[0],p3c[0]]
         labels += ['fp_real','fp_imag','fp_abs']
     ax.set_xlabel(str(coord_name) + ' in ' + str(coord_unit))
@@ -952,6 +952,16 @@ def multiFreq1DPlot(freqList,FPcoord1D,coord1D,coord_name,coord_unit,x_array,x_a
     ax.set_title(figName)   
     #pyplot.setp(ax.lines,linewidth=0.5,markersize=3)                                   
     pyplot.grid()
-    pyplot.show()
+    
 
+
+from matplotlib.backends.backend_pdf import PdfPages
+
+def multipage(filename, figs=None, dpi=200):
+    pp = PdfPages("./out/"+filename)
+    if figs is None:
+        figs = [pyplot.figure(n) for n in pyplot.get_fignums()]
+    for fig in figs:
+        fig.savefig(pp, format='pdf')
+    pp.close()
                 

@@ -584,9 +584,11 @@ def assembleViscothermalMatrices(conf,discMesh,contMesh,numCollocFieldPoints,poi
     ## INITIALIZE ##
     print("Start assembling G, H matrices ...")
     numNodes = discMesh['numNodes']
+    #G_a = np.memmap('./out/G_a.mymemmap', dtype=complex, mode='w+', shape=(numCollocFieldPoints,numNodes))
     G_a = np.zeros((numCollocFieldPoints,numNodes),dtype=complex) # acoustic single layer potential
     G_h = lil_matrix((numCollocFieldPoints,numNodes),dtype=complex) # thermal single layer potential
     G_v = lil_matrix((numCollocFieldPoints,numNodes),dtype=complex) # viscous single layer potential
+    #H_a = np.memmap('./out/H_a.mymemmap', dtype=complex, mode='w+', shape=(numCollocFieldPoints,numNodes))
     H_a = np.zeros((numCollocFieldPoints,numNodes),dtype=complex) # acoustic double layer potential
     H_h = lil_matrix((numCollocFieldPoints,numNodes),dtype=complex) # thermal double layer potential
     H_v = lil_matrix((numCollocFieldPoints,numNodes),dtype=complex) # viscous double layer potential
@@ -807,10 +809,16 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         \ Null-divergence equation                   \      \ v_vz \     \   0                          \
         """
         
+        if addIncidentPressure:
+            #G_aInv_mod = np.memmap('./out/G_aInv_mod.mymemmap', dtype=complex, mode='w+', shape=(nN,1))
+            G_aInv_mod = phi_a*np.linalg.inv(G_a) @ p_inc.toarray()
+        del p_inc  
+        
         # calculate result of the matrix product by use of direct solvers instead 
         # of explicitly building the inverses A@X = B --> X = A^-1@B
+        #G_ainvH_a = np.memmap('./out/G_ainvH_a.mymemmap', dtype=complex, mode='w+', shape=(nN,nN))
         G_ainvH_a = np.linalg.solve(G_a,H_a) # dense direct solver
-        del H_a
+        del G_a,H_a
         G_hinvH_h = linalg.spsolve(G_h,H_h) # sparse direct solver
         del G_h,H_h            
         G_vinvH_v = linalg.spsolve(G_v,H_v)                        
@@ -837,11 +845,11 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         # is kept for later use of sparse solvers. 
         rhs[0*nN:1*nN,0] = v_b_n
         if addIncidentPressure:
-            rhs[0*nN:1*nN,0] -= (phi_a*np.linalg.inv(G_a)) @ p_inc.toarray() # @-operator for sparse-dense-product
-        del G_a
+            rhs[0*nN:1*nN,0] -= G_aInv_mod
+            del G_aInv_mod
         rhs[1*nN:2*nN,0] = v_b_t1
         rhs[2*nN:3*nN,0] = v_b_t2
-        del p_inc,v_b_n,v_b_t1,v_b_t2
+        del v_b_n,v_b_t1,v_b_t2
         rhs = rhs.tocsc()
         
         # assemble S 
@@ -893,11 +901,13 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         
         # calculate explicit inverse of dense G_a if required
         if addIncidentPressure:
+            #G_aInv_mod = np.memmap('./out/G_aInv_mod.mymemmap', dtype=complex, mode='w+', shape=(nN,1))
             G_aInv_mod = phi_a*np.linalg.inv(G_a) @ p_inc
         del p_inc                      
     
         # calculate result of the matrix product by use of direct solvers instead 
         # of explicitly building the inverses A@X = B --> X = A^-1@B
+        #G_ainvH_a = np.memmap('./out/G_ainvH_a.mymemmap', dtype=complex, mode='w+', shape=(nN,nN))
         G_ainvH_a = np.linalg.solve(G_a,H_a) # dense direct solver
         del G_a,H_a
         G_hinvH_h = linalg.spsolve(G_h,H_h) # sparse direct solver
@@ -946,11 +956,12 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
             del G_aInv_mod
         del nx,ny,nz
         
-        # assemble S 
+        # assemble S
+        #S = np.memmap('./out/S.mymemmap', dtype=complex, mode='w+', shape=(nN,nN))
         S = ((- G_vinvH_v @ G_hinvH_h.multiply(r_ah)      # sparse
-               + DT1 @ DT1.multiply(r_ah2)                # ...
-               + DT2 @ DT2.multiply(r_ah2)).toarray()     # ... to dense
-             + G_vinvH_v.toarray() @ G_ainvH_a*phi_a )    # dense
+                 + DT1 @ DT1.multiply(r_ah2)                # ...
+                 + DT2 @ DT2.multiply(r_ah2)).toarray()     # ... to dense
+                + G_vinvH_v.toarray() @ G_ainvH_a*phi_a )    # dense
 
         del DT1,DT2,r_ah,r_ah2,phi_a
         
@@ -1002,11 +1013,13 @@ def assembleViscothermalSystem1VarPa(conf,nN,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         
         # calculate explicit inverse of dense G_a if required
         if addIncidentPressure:
+            #G_aInv_mod = np.memmap('./out/G_aInv_mod.mymemmap', dtype=complex, mode='w+', shape=(nN,1))
             G_aInv_mod = phi_a*np.linalg.inv(G_a) @ p_inc
         del p_inc
     
         # calculate result of the matrix product by use of direct solvers instead 
         # of explicitly building the inverses A@X = B --> X = A^-1@B
+        #G_ainvH_a = np.memmap('./out/G_ainvH_a.mymemmap', dtype=complex, mode='w+', shape=(nN,nN))
         G_ainvH_a = np.linalg.solve(G_a,H_a) # dense direct solver
         del G_a,H_a
         G_hinvH_h = linalg.spsolve(G_h,H_h) # sparse direct solver
@@ -1014,11 +1027,12 @@ def assembleViscothermalSystem1VarPa(conf,nN,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         G_vinvH_v = linalg.spsolve(G_v,H_v)                     
         del G_v,H_v
     
-        # assemble S 
+        # assemble S
+        #S =  np.memmap('./out/S.mymemmap', dtype=complex, mode='w+', shape=(nN,nN))
         S = ((- G_vinvH_v @ G_hinvH_h.multiply(tau_a/tau_h*phi_h)           # sparse
-               + DT1 @ DT1.multiply(phi_a-tau_a/tau_h*phi_h)                # ...
-               + DT2 @ DT2.multiply(phi_a-tau_a/tau_h*phi_h)).toarray()     # ... to dense
-             + G_vinvH_v.toarray() @ G_ainvH_a*phi_a )    # dense
+                 + DT1 @ DT1.multiply(phi_a-tau_a/tau_h*phi_h)                # ...
+                 + DT2 @ DT2.multiply(phi_a-tau_a/tau_h*phi_h)).toarray()     # ... to dense
+                + G_vinvH_v.toarray() @ G_ainvH_a*phi_a )    # dense
         del G_ainvH_a,G_hinvH_h,phi_a,phi_h,tau_a,tau_h 
         
         # assemble rhs by use of sparsely stored intermediate matrices and dense BC-vectors 
@@ -1041,10 +1055,11 @@ def assembleViscothermalSystem1VarPa(conf,nN,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         H_vinvG_v = linalg.spsolve(H_v,G_v)                     
         del G_v,H_v
     
-        # assemble S 
+        # assemble S
+        #S =  np.memmap('./out/S.mymemmap', dtype=complex, mode='w+', shape=(nN,nN))
         S = (G_a @ (- G_hinvH_h.multiply(tau_a/tau_h*phi_h) 
-                    + H_vinvG_v @ (DT1@DT1 + DT2@DT2).multiply(phi_a-tau_a/tau_h*phi_h)).toarray()
-             + H_a*phi_a )    
+                       + H_vinvG_v @ (DT1@DT1 + DT2@DT2).multiply(phi_a-tau_a/tau_h*phi_h)).toarray()
+                + H_a*phi_a )    
         del H_a,G_hinvH_h,phi_h,tau_a,tau_h 
         
         # assemble rhs by use of sparsely stored intermediate matrices and dense BC-vectors 

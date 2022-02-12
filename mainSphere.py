@@ -236,6 +236,7 @@ def BEM3D():
         multiFreq1DPlot(conf['freqList'],FPcoord[:,0].T,FPcoord[:,0].T,"x","[m]",0,p_analytic_array,p_fp_array,"Acoustic pressure","[Pa]")
         # grid results
         #triSurf3DPlotFP(conf['freqList'][f],FPcoord.T,p_fp_array[:,f],"acoustic pressure","[Pa]",conf['constCoord'],-45)
+        
 
 ##### POSTPROCESSING: EXPORT ##################################################
     

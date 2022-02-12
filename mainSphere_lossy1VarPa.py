@@ -15,11 +15,14 @@ def BEM3D():
     
     # main options (rest in configurationData.py)
     addIncidentPressure = False
-    avoidDenseInversion = False
+    avoidDenseInversion = True
+    calcLosslessPressure = False
+    safeMatrices = True
+    safeResults = True
         
     integrateSingular = True    
     evaluateFieldPoints, fpGeometry = False, "sphereExtTriMesh.stl" # optionally use additional mesh file as field points
-    exportResults, saveResults, exportName = False, False, "testSphere"
+    exportResults, exportName = False, "testSphere"
     evaluateAnalytic = True
     evaluateError, plotError = True, False
     plotMesh = True
@@ -29,11 +32,11 @@ def BEM3D():
     from configFunctions import freqDependConfig, viscothermalFreqDependConfig, materialProps, viscothermalMaterialProps, configSphere
     from auxiliaryFunctions import getTaggedBoundaryIndices, getCartesianBoundaryIndices, evalProcessTimeAndPeakMemory
     from readInput import readMesh, discMeshConversion, addTangentialsToDiscMesh
-    from kernel import assembleViscothermalMatrices, tangentialDerivativeMatrices, assembleViscothermalSystem1VarPa, solveSystem, reconstructUnknowns
+    from kernel import matrixAssembly, assembleViscothermalMatrices, tangentialDerivativeMatrices, assembleViscothermalSystem1VarPa, solveSystem, reconstructUnknowns
     from localCoordinates import separateNodalCoordinates
     
     import numpy as np
-    from scipy.sparse import lil_matrix
+    from scipy.sparse import lil_matrix, save_npz, load_npz
     import sys
     import os
     
@@ -79,7 +82,8 @@ def BEM3D():
     # initialize solution array
     p_a_array = np.zeros((discMesh["numNodes"],len(conf["freqList"])),dtype=complex)
     if evaluateFieldPoints: dp_a_array = np.zeros((discMesh["numNodes"],len(conf["freqList"])),dtype=complex)
-    
+    if calcLosslessPressure: p_array = np.zeros((discMesh["numNodes"],len(conf["freqList"])),dtype=complex)
+        
     for f in range(len(conf["freqList"])): # frequency loop
     
         print("Calculation of viscothermal acoustic pressure at physical nodes for "+ str(conf["freqList"][f])+" Hz started!")
@@ -90,11 +94,32 @@ def BEM3D():
         
         # initialize, calculate and assemble global system matrices
         G_a,G_h,G_v,H_a,H_h,H_v,C0 = assembleViscothermalMatrices(conf,discMesh,contMesh,discMesh["numNodes"],discMesh["nodes"],integrateSingular)
-        DT1,DT2 = tangentialDerivativeMatrices(conf,contMesh,discMesh)       
+        DT1,DT2 = tangentialDerivativeMatrices(conf,contMesh,discMesh)
         #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem1VarPa",(conf,discMesh['numNodes'],G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,False),30)      
         #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem1VarPa",(conf,discMesh['numNodes'],G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,True),30)      
         #sys.exit()
-        S, rhs = assembleViscothermalSystem1VarPa(conf,discMesh['numNodes'],G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,avoidDenseInversion)    
+        S, rhs = assembleViscothermalSystem1VarPa(conf,discMesh['numNodes'],G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,avoidDenseInversion)       
+        
+        if safeMatrices:
+            np.save('./out/G_a.npy', G_a)
+            np.save('./out/H_a.npy', H_a)
+            np.save('./out/C0.npy', C0)
+            save_npz('./out/G_h.npz', G_h)
+            save_npz('./out/G_v.npz', G_v)
+            save_npz('./out/H_h.npz', H_h)
+            save_npz('./out/H_v.npz', H_v)
+            save_npz('./out/DT1.npz', DT1)
+            save_npz('./out/DT2.npz', DT2)
+            np.save('./out/vb_n.npy', vb_n)
+            np.save('./out/vb_t1.npy', vb_t1)
+            np.save('./out/vb_t2.npy', vb_t2)
+            if addIncidentPressure: 
+                save_npz('./out/p_inc.npz', p_inc)          
+            np.save('./out/S.npy', S)
+            np.save('./out/rhs.npy', rhs)
+            
+            print("Saving matrices to ./out successfull!")
+        
         if not evaluateFieldPoints: del G_a,H_a
         del C0,G_h,G_v,H_h,H_v,DT1,DT2
         
@@ -109,7 +134,17 @@ def BEM3D():
         
         print("Calculation of viscothermal acoustic pressure at physical nodes for "+ str(conf["freqList"][f])+" Hz successful!")
 
+        if calcLosslessPressure:
+            print("Calculation of lossless acoustic pressure at physical nodes for "+ str(conf["freqList"][f])+" Hz started!")
+            G,H,c0 = matrixAssembly(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)
+            p_array[:,f:f+1] = np.linalg.solve(H+np.diag(c0[0]),conf['sk']*G @ vb_n)
+            del G,H,c0
+            print("Calculation of lossless acoustic pressure at physical nodes for "+ str(conf["freqList"][f])+" Hz successful!")
+
     del vb_n,vb_t1,vb_t2 # delete remaining BC variables outside of frequency loop
+    
+    if safeResults:
+        np.save('./out/p_a_array.npy', p_a_array)
     
 ##### PROCESSING: FIELD POINT EVALUATION ###################################### 
     
@@ -163,6 +198,11 @@ def BEM3D():
         
             print("Calculation of viscothermal acoustic pressure at field points for "+ str(conf["freqList"][f])+" Hz successful!")
         
+        if safeResults:
+            np.save('./out/p_a_fp_array.npy', p_a_fp_array)
+            
+            print("Saving field points results to ./out successfull!")
+        
 ##### PROCESSING: ANALYTIC VALIDATION #########################################
     
     if evaluateAnalytic: 
@@ -187,7 +227,12 @@ def BEM3D():
             # calculate analytic solution
             p_a_analytic_array[:,f:f+1],__,__ = viscousOscillatingSphere(conf,discMesh,theta)
             
-            print("Calculation of analytic solution for "+ str(conf["freqList"][f])+" Hz successful!")  
+            print("Calculation of analytic solution for "+ str(conf["freqList"][f])+" Hz successful!") 
+            
+        if safeResults:
+            np.save('./out/p_a_analytic_array.npy', p_a_analytic_array)
+            
+            print("Saving analytical results to ./out successfull!")
        
 ##### ERROR EVALUATION ########################################################
    
@@ -234,7 +279,7 @@ def BEM3D():
         multiFreq1DAbsPlot(conf['freqList'],0,np.rad2deg(theta),"theta","[deg]",p_a_array,p_a_analytic_array,0,"acoustic pressure","[Pa]")
         # real, imaginary and absolute values
         #multiFreq1DPlot(conf['freqList'][f],0,np.rad2deg(theta),"theta","[deg]",p_a_array[:,f],p_a_analytic_array[:,f],0,"Acoustic pressure","[Pa]")
-        #singleValueFreqPlot(conf["freqList"][:,None],np.mean(np.abs(p_a_array), axis=0)[:,None],np.mean(np.abs(p_a_analytic_array), axis=0)[:,None])
+        #singleValueFreqPlot(conf["freqList"][:,None],np.mean(np.abs(p_a_array), axis=0)[:,None],0)
         
         # field points
         if evaluateFieldPoints:
@@ -251,17 +296,6 @@ def BEM3D():
         sys.exit()
 
 ##### POSTPROCESSING: EXPORT ##################################################
-      
-    if saveResults:
-        
-        from scipy.io import savemat
-        
-        wd_dict = {"G": G, "H": H, "Y": Y, "vs": vs, "conf": conf,"p": p_array,"p_analytic":p_analytic_array,"p_fp":p_fp_array,"eps":eps,"epsRel":epsRel}
- 
-        #np.save("./out/"+exportName+".npy", wd_dict)
-        savemat ("./out/"+exportName+".mat",wd_dict)
-        
-        print("Saving work space variables to ./out successfull!") 
     
     if exportResults:
         
@@ -284,8 +318,10 @@ def BEM3D():
 
 if __name__ == "__main__": # root process to call from terminal with arguments 
     import sys
+    from plotting import multipage
     #import cProfile
     BEM3D()
+    multipage("figures.pdf")
     #testcase = sys.argv[1] # if testcase should be given to BEM3D() as argument
     #BEM3D(testcase)
     #cProfile.run("BEM3D()",filename="BEMpyStats.prof") # to profile speed of code (visualize with conda snakeviz or pip tuna)

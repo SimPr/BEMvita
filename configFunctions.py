@@ -276,6 +276,6 @@ def viscothermalFreqDependConfig(conf,curFreq):
     conf['delta_h'] *= np.sqrt(1/conf['omega']) # [m] thermal boundary layer
 
     # delete quantities, which are not required for lossy calculation 
-    del conf['sk'] 
+    #del conf['sk'] 
     
     return conf
