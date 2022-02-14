@@ -366,7 +366,7 @@ def BEM3D():
             #quiver3DPlot(conf['freqList'][f],FPcoord,v_vx_fp_array[:,f].real,v_vy_fp_array[:,f].real,v_vz_fp_array[:,f].real,"Real v_v","[m/s]",-45)
             #quiver2DPlot(conf['freqList'][f],FPcoord,v_vx_fp_array[:,f].real,v_vy_fp_array[:,f].real,v_vz_fp_array[:,f].real,"Real v_v","[m/s]",-45)
 
-        sys.exit()
+        #sys.exit()
 
 ##### POSTPROCESSING: EXPORT ##################################################
       
@@ -392,8 +392,11 @@ def BEM3D():
 if __name__ == "__main__": # root process to call from terminal with arguments 
     import sys
     from plotting import multipage
+    from matplotlib.pyplot import ion, ioff
     #import cProfile
+    ion()
     BEM3D()
+    ioff()
     multipage("figures.pdf")
     #testcase = sys.argv[1] # if testcase should be given to BEM3D() as argument
     #BEM3D(testcase)

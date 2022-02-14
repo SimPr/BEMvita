@@ -319,8 +319,11 @@ def BEM3D():
 if __name__ == "__main__": # root process to call from terminal with arguments 
     import sys
     from plotting import multipage
+    from matplotlib.pyplot import ion, ioff
     #import cProfile
+    ion()
     BEM3D()
+    ioff()
     multipage("figures.pdf")
     #testcase = sys.argv[1] # if testcase should be given to BEM3D() as argument
     #BEM3D(testcase)
