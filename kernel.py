@@ -348,7 +348,7 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
 from shapeIntFunc import get_dNdisc
 from localCoordinates import calc_dNdiscGlobal, calc_dNdiscTang, separateNodalCoordinates
 from auxiliaryFunctions import calcDiagMatrixFromScalar, calcDiagMatrixFromArray
-from scipy.sparse import lil_matrix, diags, linalg, eye
+from scipy.sparse import lil_matrix, diags, linalg, csc_matrix
 
 def tangentialDerivativeMatrices(conf,contMesh,discMesh):
     """
@@ -809,9 +809,8 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         \ Null-divergence equation                   \      \ v_vz \     \   0                          \
         """
         
-        if addIncidentPressure:
-            #G_aInv_mod = np.memmap('./out/G_aInv_mod.mymemmap', dtype=complex, mode='w+', shape=(nN,1))
-            G_aInv_mod = phi_a*np.linalg.inv(G_a) @ p_inc.toarray()
+        if addIncidentPressure: G_aInv_mod = csc_matrix(phi_a*np.linalg.inv(G_a) @ p_inc.toarray())
+        else: G_aInv_mod = 0
         del p_inc  
         
         # calculate result of the matrix product by use of direct solvers instead 
@@ -843,10 +842,8 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         # assemble rhs
         # Note: Although rhs will be mostly populated, a sparse data format
         # is kept for later use of sparse solvers. 
-        rhs[0*nN:1*nN,0] = v_b_n
-        if addIncidentPressure:
-            rhs[0*nN:1*nN,0] -= G_aInv_mod
-            del G_aInv_mod
+        rhs[0*nN:1*nN,0] = v_b_n - G_aInv_mod 
+        del G_aInv_mod
         rhs[1*nN:2*nN,0] = v_b_t1
         rhs[2*nN:3*nN,0] = v_b_t2
         del v_b_n,v_b_t1,v_b_t2
@@ -886,23 +883,12 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         """
         Dense global system matrix containing 1 sub-block (fully condensed)
         
-        \ Null-divergence equation \   @   \ p_a \ = \ G_v^(-1)@H_v@(v_b_n-phi_a*G_a^(-1)@p_inc)+Dt1@v_b_t1+Dt2@v_b_t2 \
+        \ Null-divergence equation \   @   \ p_a \ = \ ... \
         """
-    
-        
-        # turn csc-formatted BC arrays into dense numpy arrays        
-        # If an incident pressure field is applied, multiplication by the inverse 
-        # of G_a turns rhs and v_v_temp from csc to dense numpy. But to make the output format
-        # independend on whether an incident pressure field is applied or not, 
-        # the conversion to dense format is always done by multiplication 
-        # with vb.toarray(). Since for 1 unknown the system components will be 
-        # fully populated anyways, numpy arrays are the more efficient choice here.
-        v_b_n,v_b_t1,v_b_t2,p_inc = v_b_n.toarray(),v_b_t1.toarray(),v_b_t2.toarray(),p_inc.toarray()
         
         # calculate explicit inverse of dense G_a if required
-        if addIncidentPressure:
-            #G_aInv_mod = np.memmap('./out/G_aInv_mod.mymemmap', dtype=complex, mode='w+', shape=(nN,1))
-            G_aInv_mod = phi_a*np.linalg.inv(G_a) @ p_inc
+        if addIncidentPressure: G_aInv_mod = csc_matrix(phi_a*np.linalg.inv(G_a) @ p_inc.toarray())
+        else: G_aInv_mod = 0
         del p_inc                      
     
         # calculate result of the matrix product by use of direct solvers instead 
@@ -920,56 +906,58 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         r_ah2 = phi_a-r_ah 
         del phi_h,tau_a,tau_h
 
-           
         # assemble temporary variable list for v_v
-        v_vx_temp = [nx*v_b_n + t1x*v_b_t1 + t2x*v_b_t2,   # dense
-                     (G_hinvH_h.multiply(r_ah*nx)          # sparse 
-                      - DT1.multiply(r_ah2*t1x)            # ...   
-                      - DT2.multiply(r_ah2*t2x)).toarray() # ... to dense 
-                     - nx*phi_a*G_ainvH_a]                 # dense
-        del t1x,t2x
-        v_vy_temp = [ny*v_b_n + t1y*v_b_t1 + t2y*v_b_t2, 
+        v_vx_temp = [nx*(v_b_n-G_aInv_mod).toarray() + t1x*v_b_t1.toarray() + t2x*v_b_t2.toarray(),   # dense
+                     (G_hinvH_h.multiply(r_ah*nx)                                                     # sparse 
+                      - DT1.multiply(r_ah2*t1x)                                                       # ...   
+                      - DT2.multiply(r_ah2*t2x)).toarray()                                            # ... to dense 
+                     - nx*phi_a*G_ainvH_a]                                                            # dense
+        v_vy_temp = [ny*(v_b_n-G_aInv_mod).toarray() + t1y*v_b_t1.toarray() + t2y*v_b_t2.toarray(), 
                      (G_hinvH_h.multiply(r_ah*ny) 
                       - DT1.multiply(r_ah2*t1y) 
                       - DT2.multiply(r_ah2*t2y)).toarray() 
                      - ny*phi_a*G_ainvH_a]
-        del t1y,t2y
-        v_vz_temp = [nz*v_b_n + t1z*v_b_t1 + t2z*v_b_t2, 
+        v_vz_temp = [nz*(v_b_n-G_aInv_mod).toarray() + t1z*v_b_t1.toarray() + t2z*v_b_t2.toarray(), 
                      (G_hinvH_h.multiply(r_ah*nz) 
                       - DT1.multiply(r_ah2*t1z) 
                       - DT2.multiply(r_ah2*t2z)).toarray() 
                      - nz*phi_a*G_ainvH_a]
-        del t1z,t2z
 
-        
-        # assemble rhs by use of sparsely stored intermediate matrices and dense BC-vectors 
-        rhs = (G_vinvH_v.toarray() @ v_b_n # ... to dense 
-               + DT1.toarray() @ v_b_t1  
-               + DT2.toarray() @ v_b_t2 )                 
-        del v_b_n,v_b_t1,v_b_t2
-        
-        if addIncidentPressure: 
-            v_vx_temp[0] = v_vx_temp[0] - nx*G_aInv_mod  # dense
-            v_vy_temp[0] = v_vy_temp[0] - ny*G_aInv_mod 
-            v_vz_temp[0] = v_vz_temp[0] - nz*G_aInv_mod           
-            rhs -= G_vinvH_v.toarray() @ G_aInv_mod 
-            del G_aInv_mod
-        del nx,ny,nz
+        # assemble rhs by use of sparsely stored intermediate matrices and finally turn vector dense 
+        rhs = ( (G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                                    # sparse matrix-vec products 
+                 + DT1.multiply(nx.T*t1x+ny.T*t1y+nz.T*t1z)                                     # ...   
+                 + DT2.multiply(nx.T*t2x+ny.T*t2y+nz.T*t2z)) @ (v_b_n - G_aInv_mod)               
+               +(G_vinvH_v.multiply(t1x.T*nx+t1y.T*ny+t1z.T*nz)                    
+                 + DT1.multiply(t1x.T*t1x+t1y.T*t1y+t1z.T*t1z)                            
+                 + DT2.multiply(t1x.T*t2x+t1y.T*t2y+t1z.T*t2z)) @ v_b_t1  
+               +(G_vinvH_v.multiply(t2x.T*nx+t2y.T*ny+t2z.T*nz)                   
+                 + DT1.multiply(t2x.T*t1x+t2y.T*t1y+t2z.T*t1z)                       
+                 + DT2.multiply(t2x.T*t2x+t2y.T*t2y+t2z.T*t2z)) @ v_b_t2).toarray()             # ... vector to dense                 
+        del G_aInv_mod,v_b_n,v_b_t1,v_b_t2
         
         # assemble S
-        #S = np.memmap('./out/S.mymemmap', dtype=complex, mode='w+', shape=(nN,nN))
-        S = ((- G_vinvH_v @ G_hinvH_h.multiply(r_ah)      # sparse
-                 + DT1 @ DT1.multiply(r_ah2)                # ...
-                 + DT2 @ DT2.multiply(r_ah2)).toarray()     # ... to dense
-                + G_vinvH_v.toarray() @ G_ainvH_a*phi_a )    # dense
+        #S =  np.memmap('./out/S.mymemmap', dtype=complex, mode='w+', shape=(nN,nN))
+        S = (- (G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                                   # sparse matrix-matrix products
+               + DT1.multiply(nx.T*t1x+ny.T*t1y+nz.T*t1z)                                     # ...   
+               + DT2.multiply(nx.T*t2x+ny.T*t2y+nz.T*t2z)) @ G_hinvH_h.multiply(r_ah)         # ... 
+             + (G_vinvH_v.multiply(t1x.T*nx+t1y.T*ny+t1z.T*nz)                    
+               + DT1.multiply(t1x.T*t1x+t1y.T*t1y+t1z.T*t1z)                            
+               + DT2.multiply(t1x.T*t2x+t1y.T*t2y+t1z.T*t2z)) @ DT1.multiply(r_ah2)
+             + (G_vinvH_v.multiply(t2x.T*nx+t2y.T*ny+t2z.T*nz)                   
+               + DT1.multiply(t2x.T*t1x+t2y.T*t1y+t2z.T*t1z)                       
+               + DT2.multiply(t2x.T*t2x+t2y.T*t2y+t2z.T*t2z)) @ DT2.multiply(r_ah2)).toarray()  # ... matrix to dense
+        
+        S += (G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                                       # add to dense 
+               + DT1.multiply(nx.T*t1x+ny.T*t1y+nz.T*t1z)                                       # ...   
+               + DT2.multiply(nx.T*t2x+ny.T*t2y+nz.T*t2z)).toarray() @ (phi_a*G_ainvH_a)
 
-        del DT1,DT2,r_ah,r_ah2,phi_a
+        del DT1,DT2,nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,r_ah,r_ah2
         
     else: print("Given number of unknowns not implemented yet for viscothermal BEM matrix system!")
     
     return S, rhs, G_ainvH_a,G_hinvH_h,G_vinvH_v,v_vx_temp,v_vy_temp,v_vz_temp
 
-def assembleViscothermalSystem1VarPa(conf,nN,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,v_b_n,v_b_t1,v_b_t2,p_inc,addIncidentPressure,avoidDenseInversion):
+def assembleViscothermalSystem1VarPa(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,v_b_n,v_b_t1,v_b_t2,p_inc,addIncidentPressure,avoidDenseInversion):
     """
     Assemble the global system matrix and the right-hand-side of the viscothermal 
     collocation BEM, according to:
@@ -982,7 +970,7 @@ def assembleViscothermalSystem1VarPa(conf,nN,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
     aims to give an less costly solution to the lossy system focusing on the main quantity, the acoustic pressure.
     
     [in]  conf                  Dictionary including all model configuration parameters 
-    [in]  nN                    Number of physical nodes on discontinuous element
+    [in]  discMesh              Dictionary containing the discontinuous physical mesh properties
     [in]  G_a/h/v               Dense acoustic/ sparse thermal/viscous single layer potential
     [in]  H_a/h/v               Dense acoustic/ sparse thermal/viscous double layer potential
     [in]  c0                    Dense array of integral free terms
@@ -995,12 +983,23 @@ def assembleViscothermalSystem1VarPa(conf,nN,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
     [out] rhs                   Dense fully condensed/sparse uncondensed/partially condensed right-hand-side array
     """
     
+    nN = discMesh['numNodes'] # number of Nodes on element
+    
     # create local variables for viscothermal constants
     phi_a = conf['phi_a']
     phi_h = conf['phi_h']
     tau_a = conf['tau_a']
     tau_h = conf['tau_h']
     del conf
+    
+    # calculate intermediate coefficients
+    r_ah = tau_a/tau_h*phi_h # scalar ratio for relation between acoustic and thermal pressure
+    r_ah2 = phi_a-r_ah 
+    del phi_h,tau_a,tau_h
+    
+    # create local arrays for the nodal local coordinate components
+    nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z = separateNodalCoordinates(discMesh)
+    del discMesh
     
     # add the integral free term to the double layer potentials (this should be done beforehand)
     for i in range(nN): # add the integral free term for H_a by looping through diagonal entries to avoid creating a new dense diag matrix
@@ -1012,9 +1011,8 @@ def assembleViscothermalSystem1VarPa(conf,nN,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
     if avoidDenseInversion == False:
         
         # calculate explicit inverse of dense G_a if required
-        if addIncidentPressure:
-            #G_aInv_mod = np.memmap('./out/G_aInv_mod.mymemmap', dtype=complex, mode='w+', shape=(nN,1))
-            G_aInv_mod = phi_a*np.linalg.inv(G_a) @ p_inc
+        if addIncidentPressure: G_aInv_mod = csc_matrix(phi_a*np.linalg.inv(G_a) @ p_inc.toarray())
+        else: G_aInv_mod = 0
         del p_inc
     
         # calculate result of the matrix product by use of direct solvers instead 
@@ -1026,51 +1024,78 @@ def assembleViscothermalSystem1VarPa(conf,nN,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         del G_h,H_h            
         G_vinvH_v = linalg.spsolve(G_v,H_v)                     
         del G_v,H_v
-    
+        
         # assemble S
         #S =  np.memmap('./out/S.mymemmap', dtype=complex, mode='w+', shape=(nN,nN))
-        S = ((- G_vinvH_v @ G_hinvH_h.multiply(tau_a/tau_h*phi_h)           # sparse
-                 + DT1 @ DT1.multiply(phi_a-tau_a/tau_h*phi_h)                # ...
-                 + DT2 @ DT2.multiply(phi_a-tau_a/tau_h*phi_h)).toarray()     # ... to dense
-                + G_vinvH_v.toarray() @ G_ainvH_a*phi_a )    # dense
-        del G_ainvH_a,G_hinvH_h,phi_a,phi_h,tau_a,tau_h 
+        S = (- (G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                                   # sparse 
+               + DT1.multiply(nx.T*t1x+ny.T*t1y+nz.T*t1z)                                     # ...   
+               + DT2.multiply(nx.T*t2x+ny.T*t2y+nz.T*t2z)) @ G_hinvH_h.multiply(r_ah)         # ... 
+             + (G_vinvH_v.multiply(t1x.T*nx+t1y.T*ny+t1z.T*nz)                    
+               + DT1.multiply(t1x.T*t1x+t1y.T*t1y+t1z.T*t1z)                            
+               + DT2.multiply(t1x.T*t2x+t1y.T*t2y+t1z.T*t2z)) @ DT1.multiply(r_ah2)
+             + (G_vinvH_v.multiply(t2x.T*nx+t2y.T*ny+t2z.T*nz)                   
+               + DT1.multiply(t2x.T*t1x+t2y.T*t1y+t2z.T*t1z)                       
+               + DT2.multiply(t2x.T*t2x+t2y.T*t2y+t2z.T*t2z)) @ DT2.multiply(r_ah2)).toarray()  # ... to dense
+        
+        S += (G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                                       # sparse 
+               + DT1.multiply(nx.T*t1x+ny.T*t1y+nz.T*t1z)                                       # ...   
+               + DT2.multiply(nx.T*t2x+ny.T*t2y+nz.T*t2z)).toarray() @ (phi_a*G_ainvH_a)
+        del G_ainvH_a,G_hinvH_h,phi_a,r_ah,r_ah2
         
         # assemble rhs by use of sparsely stored intermediate matrices and dense BC-vectors 
-        rhs = (G_vinvH_v.toarray() @ v_b_n # ... to dense 
-               + DT1.toarray() @ v_b_t1  
-               + DT2.toarray() @ v_b_t2 )                 
-        del v_b_n,v_b_t1,v_b_t2,DT1,DT2
-        
-        if addIncidentPressure:           
-            rhs -= G_vinvH_v.toarray() @ G_aInv_mod 
-            del G_aInv_mod
-        del G_vinvH_v
+        rhs = ( (G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                                    # sparse 
+                 + DT1.multiply(nx.T*t1x+ny.T*t1y+nz.T*t1z)                                     # ...   
+                 + DT2.multiply(nx.T*t2x+ny.T*t2y+nz.T*t2z)) @ (v_b_n - G_aInv_mod)             # ... to dense
+               +(G_vinvH_v.multiply(t1x.T*nx+t1y.T*ny+t1z.T*nz)                    
+                 + DT1.multiply(t1x.T*t1x+t1y.T*t1y+t1z.T*t1z)                            
+                 + DT2.multiply(t1x.T*t2x+t1y.T*t2y+t1z.T*t2z)) @ v_b_t1  
+               +(G_vinvH_v.multiply(t2x.T*nx+t2y.T*ny+t2z.T*nz)                   
+                 + DT1.multiply(t2x.T*t1x+t2y.T*t1y+t2z.T*t1z)                       
+                 + DT2.multiply(t2x.T*t2x+t2y.T*t2y+t2z.T*t2z)) @ v_b_t2).toarray()                 
+        del G_vinvH_v,G_aInv_mod,v_b_n,v_b_t1,v_b_t2,DT1,DT2,nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z
     
     else:
         
         # calculate result of the matrix product by use of direct solvers instead 
         # of explicitly building the inverses A@X = B --> X = A^-1@B
+        
+        # calculate array and convert to dense
+        if addIncidentPressure: p_inc_mod = phi_a*p_inc.toarray()
+        else: p_inc_mod = 0
+        del p_inc
+        
         G_hinvH_h = linalg.spsolve(G_h,H_h) # sparse direct solver
         del G_h,H_h            
-        H_vinvG_v = linalg.spsolve(H_v,G_v)                     
+        G_vinvH_v = linalg.spsolve(G_v,H_v)                     
         del G_v,H_v
-    
+        
+        # calc inverse of sparse matric to avoid inverting G_a
+        MxInv = linalg.inv((G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                               
+               + DT1.multiply(nx.T*t1x+ny.T*t1y+nz.T*t1z)                                      
+               + DT2.multiply(nx.T*t2x+ny.T*t2y+nz.T*t2z)).tocsc())
+        
         # assemble S
         #S =  np.memmap('./out/S.mymemmap', dtype=complex, mode='w+', shape=(nN,nN))
-        S = (G_a @ (- G_hinvH_h.multiply(tau_a/tau_h*phi_h) 
-                       + H_vinvG_v @ (DT1@DT1 + DT2@DT2).multiply(phi_a-tau_a/tau_h*phi_h)).toarray()
-                + H_a*phi_a )    
-        del H_a,G_hinvH_h,phi_h,tau_a,tau_h 
+        S = (G_a @ (- G_hinvH_h.multiply(r_ah) + MxInv.dot(
+                     (G_vinvH_v.multiply(t1x.T*nx+t1y.T*ny+t1z.T*nz)                    
+                      + DT1.multiply(t1x.T*t1x+t1y.T*t1y+t1z.T*t1z)                            
+                      + DT2.multiply(t1x.T*t2x+t1y.T*t2y+t1z.T*t2z)) @ DT1.multiply(r_ah2)
+                    +(G_vinvH_v.multiply(t2x.T*nx+t2y.T*ny+t2z.T*nz)                   
+                      + DT1.multiply(t2x.T*t1x+t2y.T*t1y+t2z.T*t1z)                       
+                      + DT2.multiply(t2x.T*t2x+t2y.T*t2y+t2z.T*t2z)) @ DT2.multiply(r_ah2))).toarray()
+            + phi_a*H_a)
+        del H_a,G_hinvH_h,r_ah,r_ah2
         
         # assemble rhs by use of sparsely stored intermediate matrices and dense BC-vectors 
-        rhs = G_a @ (v_b_n 
-                     + (H_vinvG_v@DT1).toarray() @ v_b_t1  
-                     + (H_vinvG_v@DT2).toarray() @ v_b_t2 )                 
-        del G_a,H_vinvG_v,DT1,DT2,v_b_n,v_b_t1,v_b_t2
-        
-        if addIncidentPressure:           
-            rhs -= phi_a*p_inc
-        del phi_a,p_inc
+        rhs = (G_a @ (v_b_n + MxInv.dot(
+                      (G_vinvH_v.multiply(t1x.T*nx+t1y.T*ny+t1z.T*nz)                    
+                       + DT1.multiply(t1x.T*t1x+t1y.T*t1y+t1z.T*t1z)                            
+                       + DT2.multiply(t1x.T*t2x+t1y.T*t2y+t1z.T*t2z)) @ v_b_t1  
+                     +(G_vinvH_v.multiply(t2x.T*nx+t2y.T*ny+t2z.T*nz)                   
+                       + DT1.multiply(t2x.T*t1x+t2y.T*t1y+t2z.T*t1z)                       
+                       + DT2.multiply(t2x.T*t2x+t2y.T*t2y+t2z.T*t2z)) @ v_b_t2)).toarray() 
+            - p_inc_mod)                
+        del G_a,MxInv,G_vinvH_v,DT1,DT2,v_b_n,v_b_t1,v_b_t2,p_inc_mod,nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,phi_a
     
     return S,rhs
 

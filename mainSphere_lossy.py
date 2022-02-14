@@ -69,14 +69,17 @@ def BEM3D():
     vb_n = lil_matrix((discMesh["numNodes"],1),dtype=float)
     vb_t1 = lil_matrix((discMesh["numNodes"],1),dtype=float)
     vb_t2 = lil_matrix((discMesh["numNodes"],1),dtype=float)
-    p_inc = lil_matrix((discMesh["numNodes"],1),dtype=complex)
     # excitation of in z-axis oscillating sphere
     __,__,nz,__,__,t1z,__,__,t2z = separateNodalCoordinates(discMesh)        
     vb_n[veloIdx] = nz[veloIdx]*conf["vBC"]
     vb_t1[veloIdx] = t1z[veloIdx]*conf["vBC"]
     vb_t2[veloIdx] = t2z[veloIdx]*conf["vBC"]
-    p_inc[:,0] = np.arange(1,discMesh["numNodes"]+1)
-    vb_n,vb_t1,vb_t2,p_inc = vb_n.tocsc(),vb_t1.tocsc(),vb_t2.tocsc(),p_inc.tocsc()        
+    if addIncidentPressure:
+        p_inc = lil_matrix((discMesh["numNodes"],1),dtype=complex)
+        p_inc[:,0] = np.arange(1,discMesh["numNodes"]+1)
+        p_inc = p_inc.tocsc()
+    else: p_inc = 0
+    vb_n,vb_t1,vb_t2 = vb_n.tocsc(),vb_t1.tocsc(),vb_t2.tocsc()        
     del __,nz,t1z,t2z
     ## testcase specific excitation ##
     

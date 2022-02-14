@@ -383,23 +383,23 @@ def separateNodalCoordinates(discMesh):
     Create seperate arrays for x/y/x for the local coordinate vectors defined in
     the discontinuous nodes.
     
-    [in]   discMesh     Dictionary containing the discontinuous physical mesh properties
-    [out]  nx/y/z       Array containing the x/y/z coordinates of each nodal normal vector
-    [out]  t1x/y/z      Array containing the x/y/z coordinates of each nodal tangential vector in etaX direction
-    [out]  t2x/y/z      Array containing the x/y/z coordinates of each nodal tangential vector in etaY direction
+    [in]   discMesh         Dictionary containing the discontinuous physical mesh properties
+    [out]  nx/y/z           Array containing the x/y/z coordinates of each nodal normal vector
+    [out]  t1x/y/z          Array containing the x/y/z coordinates of each nodal tangential vector in etaX direction
+    [out]  t2x/y/z          Array containing the x/y/z coordinates of each nodal tangential vector in etaY direction
     """
     
-    nx = discMesh['nodalnvec'][:,0:1] # 2nd dimension is sliced instead of indexed to get a (N,1) dimensional array
-    ny = discMesh['nodalnvec'][:,1:2]
-    nz = discMesh['nodalnvec'][:,2:3]
+    nx = discMesh['nodalnvec'][:,0][:,None] # 2nd dimension is broadcasted to get a (N,1) dimensional array (slicing would create copy to dischMesh)
+    ny = discMesh['nodalnvec'][:,1][:,None]
+    nz = discMesh['nodalnvec'][:,2][:,None]
     
-    t1x = discMesh['nodaltvec1'][:,0:1]
-    t1y = discMesh['nodaltvec1'][:,1:2]
-    t1z = discMesh['nodaltvec1'][:,2:3]
+    t1x = discMesh['nodaltvec1'][:,0][:,None]
+    t1y = discMesh['nodaltvec1'][:,1][:,None]
+    t1z = discMesh['nodaltvec1'][:,2][:,None]
     
-    t2x = discMesh['nodaltvec2'][:,0:1]
-    t2y = discMesh['nodaltvec2'][:,1:2]
-    t2z = discMesh['nodaltvec2'][:,2:3]
+    t2x = discMesh['nodaltvec2'][:,0][:,None]
+    t2y = discMesh['nodaltvec2'][:,1][:,None]
+    t2z = discMesh['nodaltvec2'][:,2][:,None]
 
     return nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z
 
