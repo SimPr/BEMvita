@@ -65,10 +65,7 @@ class OctreeNode:
         :param level: Level of the cell in the octree (level 0 is the root)
         :param maxLevel: Maximum level in the octree
         """
-        self.cache = {
-            "P2M": {},
-            "L2P": {}
-        }
+        self.cache = None
 
         self.tree: Octree = tree
         self.parent: Optional[OctreeNode] = None
@@ -87,8 +84,6 @@ class OctreeNode:
         self.neighbours: Optional[OctreeNode] = None
         self.interactions: Optional[OctreeNode] = None
 
-        self.Mn: np.ndarray = np.zeros((Octree.EXPANSION_ORDER + 1, Octree.EXPANSION_ORDER * 2 + 1), dtype=complex)
-        self.Ln: np.ndarray = np.zeros((Octree.EXPANSION_ORDER + 1, Octree.EXPANSION_ORDER * 2 + 1), dtype=complex)
 
         # calculate nodes within the cell
         # all nodes between left and right are in the cell
@@ -108,23 +103,36 @@ class OctreeNode:
         if level == maxLevel or self.npnodes <= Octree.MAX_ELEMENTS_PER_CELL:
             self.leaf = True
 
+        self.Mn = None
+        self.Ln = None
         if self.leaf:
-            self.rhs = np.zeros(self.npnodes, dtype=complex)
-            self.xVec = np.zeros(self.npnodes, dtype=complex)
-            self.yVec = np.zeros(self.npnodes, dtype=complex)
+            self.rhs = None
+            self.xVec = None
+            self.yVec = None
         else:
             for i in range(8):
                 self.children.append(OctreeNode(tree, (nodeKey << 3) + i, level + 1, maxLevel))
                 self.children[i].parent = self
         self.tree.hierarchy[level][(self.x, self.y, self.z)] = self
 
-    def reset(self):
+        self.reset(clearCaches=True)
+
+    def reset(self, clearCaches=False):
         """
         Resets the OctreeNode, so that a new calculation can be started.
+        By default only clears coefficient data, but keeps caches. This is required in every matmul operation.
+        Clearing the caches is only required if the frequency changes.
         :return:
         """
+        if clearCaches:
+            self.cache = {
+                "P2M": {},
+                "L2P": {}
+            }
+
         self.Mn = np.zeros((Octree.EXPANSION_ORDER + 1, Octree.EXPANSION_ORDER * 2 + 1), dtype=complex)
         self.Ln = np.zeros((Octree.EXPANSION_ORDER + 1, Octree.EXPANSION_ORDER * 2 + 1), dtype=complex)
+
         if self.leaf:
             self.rhs = np.zeros(self.npnodes, dtype=complex)
             self.xVec = np.zeros(self.npnodes, dtype=complex)
@@ -372,15 +380,12 @@ class OctreeNode:
 class Octree(scipy.sparse.linalg.LinearOperator):
     MAX_LEVELS = 21  # 64 bit can contain 21 3-tuples
     TOLERANCE = 1e-16  # ensures no nodes are at the domain of the unit cube
-    EXPANSION_ORDER = 5
+    EXPANSION_ORDER = 6
     MAX_ELEMENTS_PER_CELL = 8
     GP = getAllGaussianPoints()
 
     def __init__(self, conf, contMesh, discMesh, veloIdx, admIdx):
-        self.cache = {
-            "tree": {},
-            "M2L": {},
-        }
+        self.cache = None
 
         self.conf: Conf = Conf(conf)
         self.contMesh = ContMesh(contMesh)
@@ -428,9 +433,16 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                     if child.npnodes > 0:
                         self.nonEmptyClusters[i].append(child)
 
-        self.initCaches()
-
     def initCaches(self):
+        self.cache = {
+            "tree": {},
+            "M2L": {},
+        }
+
+        def func(node: OctreeNode):
+            node.reset(clearCaches=True)
+        self.iterate(func, downward=True)
+
         # there are only 8 different parent child relations per octree level
         # for their spherical distance vectors, rho only depends on the octree level
         # the angles theta and phi only depend on the child index
@@ -503,6 +515,13 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         return interleaved
 
     def setup(self):
+        # update Conf wrapper
+        # the conf dictionary inside the Conf wrapper is changed,
+        # but the Conf wrapper must be updated to contain these changes
+        self.conf = Conf(self.conf.conf)
+
+        self.initCaches()
+
         self.flux = np.zeros(self.discMesh.numNodes, dtype=float)
         self.addmittance = np.zeros(self.discMesh.numNodes, dtype=float)
         self.flux[self.veloIdx] = self.conf.vBC
@@ -668,5 +687,6 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         return y
 
     def solve(self):
+        self.solverIterations = 0
         self.x = np.zeros(self.discMesh.numNodes, dtype=complex)
         self.x = scipy.sparse.linalg.gmres(self, self.b, maxiter=500, restart=500, tol=10 ** -8, atol=10 ** -8)
