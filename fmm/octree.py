@@ -528,7 +528,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         meshMin = np.min(self.contMesh.elcenterpoint, axis=0)
         meshMax = np.max(self.contMesh.elcenterpoint, axis=0)
         meshDimensions = meshMax - meshMin
-        self.meshCenter = meshDimensions / 2
+        self.meshCenter = meshMin + meshDimensions / 2
         self.rootDiameter = np.max(meshDimensions, axis=0)
         self.minBound = self.meshCenter - self.rootDiameter * 0.5
         self.maxBound = self.meshCenter + self.rootDiameter * 0.5
