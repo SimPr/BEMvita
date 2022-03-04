@@ -22,7 +22,7 @@ def get_N(elementType,eta):
     [in]    eta                Local quadr./triang. Gauss point/physical node coordinates
                                Note: For simplicity triang. coordinates are also named "eta" instead of "gamma"
     [out]   N.T                Evaluated continuous shape functions
-                               Structure: points x 1 x polynomials, acc. to number definition nodes 
+                               Structure: points x polynomials, acc. to number definition nodes 
     """
 
     etaX = eta[:,0]
@@ -56,7 +56,7 @@ def get_N(elementType,eta):
                       [(etaY-1)*(etaY+1)*(etaX-1)*(etaX+1)]]) 
     else: raise ValueError('Not supported element type!')
 
-    return N.T
+    return N[:,0,:].T
 
 def get_dN(elementType,eta):
     """
@@ -159,7 +159,7 @@ def get_Ndisc(elementShape,polynomialOrder,numPhysNodes,alpha,eta):
     [in]    eta                Local quadr./triang. Gauss point coordinates
                                Note: For simplicity triang. coordinates are also named "eta" instead of "gamma"
     [out]   Ndisc.T            Evaluated discontinuous shape functions
-                               Structure: points x 1 x polynomials, acc. to number definition nodes 
+                               Structure: points x polynomials, acc. to number definition nodes 
     """
 
     etaX = eta[:,0]
@@ -200,7 +200,7 @@ def get_Ndisc(elementShape,polynomialOrder,numPhysNodes,alpha,eta):
                           [(1-(etaX**2/alphaFac1**2))*(1-(etaY**2/alphaFac1**2))]]) 
     else: raise ValueError('Not supported element type!')
         
-    return Ndisc.T
+    return Ndisc[:,0,:].T
 
 def getAllShapeIntFunctions(conf,elementType,GP_dict):
     """

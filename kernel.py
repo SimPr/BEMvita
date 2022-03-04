@@ -155,7 +155,7 @@ def integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDe
     [out] c_el              Integral free term of Gauss points on current element
     """
       
-    GPcoord = np.matmul(shapeFunc,elCoord) # discontinuous nodal coordinates of the mapped element in real space
+    GPcoord = shapeFunc@elCoord # discontinuous nodal coordinates of the mapped element in real space
       
     # Jacobian determinant for isoparametric mapping
     # unit normal vector in Gauss points x
@@ -165,7 +165,7 @@ def integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDe
     # Green's function (fundamental solution) G and its derivative dG
     # as well as the first derivative of the Laplace Kernel dG0 
     # w.r.t. the normal vector nx (do Rego Silva p. 10)
-    rVec = GPcoord[:,0,:]-pCoord # source point - receiver point (collocation or field point)
+    rVec = GPcoord-pCoord # source point - receiver point (collocation or field point)
     r = np.linalg.norm(rVec,axis=1) # |x-y| 
     ikr = 1j*conf['k']*r
     drdnx = np.einsum("ij,ij->i",rVec/r[:,None],nxVec_unit)
@@ -175,8 +175,8 @@ def integrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDe
     dG0dnx = -G0*drdnx/r
     
     # element matrices
-    g_el = G[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
-    h_el = dGdnx[:,None]*intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+    g_el = G[:,None]*intFunc*Jdet[:,None]*weightGP[:,None]
+    h_el = dGdnx[:,None]*intFunc*Jdet[:,None]*weightGP[:,None]
     
     # integral free term determined indirectly through quasi static case (Kaltenbacher p. 91)
     c_el = dG0dnx*Jdet*weightGP
@@ -415,17 +415,17 @@ def viscothermalIntegrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc
     [out] c_el              Integral free term of Gauss points on current element
     """
       
-    GPcoord = np.matmul(shapeFunc,elCoord) # discontinuous nodal coordinates of the mapped element in real space
+    GPcoord = shapeFunc@elCoord # discontinuous nodal coordinates of the mapped element in real space
       
     # Jacobian determinant for isoparametric mapping
     # unit normal vector in Gauss points x
-    J = calcJacobian (shapeFuncDeriv,elCoord)
+    J = calcJacobian(shapeFuncDeriv,elCoord)
     nxVec_unit,Jdet = calcNvecJdet(J,conf['intExt'])
  
     # Green's function (fundamental solution) G and its derivative dG
     # as well as the first derivative of the Laplace Kernel dG0 
     # w.r.t. the normal vector nx (do Rego Silva p. 10)
-    rVec = GPcoord[:,0,:]-pCoord # source point - receiver point (collocation or field point)
+    rVec = GPcoord-pCoord # source point - receiver point (collocation or field point)
     r = np.linalg.norm(rVec,axis=1) # |x-y| 
     drdnx = np.einsum("ij,ij->i",rVec/r[:,None],nxVec_unit)
     
@@ -440,7 +440,7 @@ def viscothermalIntegrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc
     dG0dnx = -G0*drdnx/r
     
     # element matrices
-    integrationFactor = intFunc[:,0,:]*Jdet[:,None]*weightGP[:,None]
+    integrationFactor = intFunc*Jdet[:,None]*weightGP[:,None]
     g_el_a = G_a[:,None]*integrationFactor
     h_el_a = dGdnx_a[:,None]*integrationFactor
     g_el_h = G_h[:,None]*integrationFactor
@@ -618,13 +618,14 @@ def assembleViscothermalMatrices(conf,discMesh,contMesh,numCollocFieldPoints,poi
                 g_el_a,g_el_h,g_el_v,h_el_a,h_el_h,h_el_v,c_el = viscothermalRegularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict)
             
             # fill matrices with element arrays
-            idx = slice(discMesh['numNodPerEl']*el,discMesh['numNodPerEl']*(el+1))
+            idx = np.arange(discMesh['numNodPerEl']*el,discMesh['numNodPerEl']*(el+1))
             G_a[pte,idx] = g_el_a
-            G_h[pte,idx] = g_el_h
-            G_v[pte,idx] = g_el_v
             H_a[pte,idx] = h_el_a
-            H_h[pte,idx] = h_el_h
-            H_v[pte,idx] = h_el_v
+            if np.any(g_el_h != 0):
+                G_h[pte,idx] = g_el_h
+                H_h[pte,idx] = h_el_h
+                G_v[pte,idx] = g_el_v
+                H_v[pte,idx] = h_el_v
             c0[pte] += c_el
             
         if conf['intExt'] == -1: 
@@ -689,7 +690,7 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
     
     # add the integral free term to the double layer potentials (this should be done beforehand)
     for i in range(nN): # add the integral free term for H_a by looping through diagonal entries to avoid creating a new dense diag matrix
-        H_a[i,i] += c0[i]                       
+        H_a[i,i] += c0[i]          
     H_h += diags(c0,format="csc") # add the integral free term for H_h by creating a sparse diag matrix          
     H_v += diags(c0,format="csc") # add the integral free term for H_v by creating a sparse diag matrix   
     del c0,i
@@ -924,38 +925,37 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
                      - nz*phi_a*G_ainvH_a]
 
         # assemble rhs by use of sparsely stored intermediate matrices and finally turn vector dense 
-        rhs = ( (G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                                    # sparse matrix-vec products 
-                 + DT1.multiply(nx.T*t1x+ny.T*t1y+nz.T*t1z)                                     # ...   
-                 + DT2.multiply(nx.T*t2x+ny.T*t2y+nz.T*t2z)) @ (v_b_n - G_aInv_mod)               
-               +(G_vinvH_v.multiply(t1x.T*nx+t1y.T*ny+t1z.T*nz)                    
-                 + DT1.multiply(t1x.T*t1x+t1y.T*t1y+t1z.T*t1z)                            
-                 + DT2.multiply(t1x.T*t2x+t1y.T*t2y+t1z.T*t2z)) @ v_b_t1  
-               +(G_vinvH_v.multiply(t2x.T*nx+t2y.T*ny+t2z.T*nz)                   
-                 + DT1.multiply(t2x.T*t1x+t2y.T*t1y+t2z.T*t1z)                       
-                 + DT2.multiply(t2x.T*t2x+t2y.T*t2y+t2z.T*t2z)) @ v_b_t2).toarray()             # ... vector to dense                 
+        #rhs =  np.memmap('./out/rhs.mymemmap', dtype=complex, mode='w+', shape=(nN,1))
+        rhs = ((G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                                       # sparse matrix-vec products 
+                   + DT1.multiply(nx.T*t1x+ny.T*t1y+nz.T*t1z)                                     # ...   
+                   + DT2.multiply(nx.T*t2x+ny.T*t2y+nz.T*t2z)) @ (v_b_n - G_aInv_mod)               
+                  +(G_vinvH_v.multiply(t1x.T*nx+t1y.T*ny+t1z.T*nz)                    
+                    + DT1.multiply(t1x.T*t1x+t1y.T*t1y+t1z.T*t1z)                            
+                    + DT2.multiply(t1x.T*t2x+t1y.T*t2y+t1z.T*t2z)) @ v_b_t1  
+                  +(G_vinvH_v.multiply(t2x.T*nx+t2y.T*ny+t2z.T*nz)                   
+                    + DT1.multiply(t2x.T*t1x+t2y.T*t1y+t2z.T*t1z)                       
+                    + DT2.multiply(t2x.T*t2x+t2y.T*t2y+t2z.T*t2z)) @ v_b_t2).toarray()             # ... vector to dense                 
         del G_aInv_mod,v_b_n,v_b_t1,v_b_t2
         
         # assemble S
         #S =  np.memmap('./out/S.mymemmap', dtype=complex, mode='w+', shape=(nN,nN))
-        S = (- (G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                                   # sparse matrix-matrix products
-               + DT1.multiply(nx.T*t1x+ny.T*t1y+nz.T*t1z)                                     # ...   
-               + DT2.multiply(nx.T*t2x+ny.T*t2y+nz.T*t2z)) @ G_hinvH_h.multiply(r_ah)         # ... 
-             + (G_vinvH_v.multiply(t1x.T*nx+t1y.T*ny+t1z.T*nz)                    
-               + DT1.multiply(t1x.T*t1x+t1y.T*t1y+t1z.T*t1z)                            
-               + DT2.multiply(t1x.T*t2x+t1y.T*t2y+t1z.T*t2z)) @ DT1.multiply(r_ah2)
-             + (G_vinvH_v.multiply(t2x.T*nx+t2y.T*ny+t2z.T*nz)                   
-               + DT1.multiply(t2x.T*t1x+t2y.T*t1y+t2z.T*t1z)                       
-               + DT2.multiply(t2x.T*t2x+t2y.T*t2y+t2z.T*t2z)) @ DT2.multiply(r_ah2)).toarray()  # ... matrix to dense
-        
-        S += (G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                                       # add to dense 
-               + DT1.multiply(nx.T*t1x+ny.T*t1y+nz.T*t1z)                                       # ...   
-               + DT2.multiply(nx.T*t2x+ny.T*t2y+nz.T*t2z)).toarray() @ (phi_a*G_ainvH_a)
-
+        S = ((- (G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                                       # sparse matrix-matrix products
+                    + DT1.multiply(nx.T*t1x+ny.T*t1y+nz.T*t1z)                                     # ...   
+                    + DT2.multiply(nx.T*t2x+ny.T*t2y+nz.T*t2z)) @ G_hinvH_h.multiply(r_ah)         # ... 
+                 + (G_vinvH_v.multiply(t1x.T*nx+t1y.T*ny+t1z.T*nz)                    
+                    + DT1.multiply(t1x.T*t1x+t1y.T*t1y+t1z.T*t1z)                            
+                    + DT2.multiply(t1x.T*t2x+t1y.T*t2y+t1z.T*t2z)) @ DT1.multiply(r_ah2)
+                 + (G_vinvH_v.multiply(t2x.T*nx+t2y.T*ny+t2z.T*nz)                   
+                    + DT1.multiply(t2x.T*t1x+t2y.T*t1y+t2z.T*t1z)                       
+                    + DT2.multiply(t2x.T*t2x+t2y.T*t2y+t2z.T*t2z)) @ DT2.multiply(r_ah2)).toarray()  # ... matrix to dense
+                 + (G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                                      # add to dense 
+                    + DT1.multiply(nx.T*t1x+ny.T*t1y+nz.T*t1z)                                       # ...   
+                    + DT2.multiply(nx.T*t2x+ny.T*t2y+nz.T*t2z)).toarray() @ (phi_a*G_ainvH_a))
         del DT1,DT2,nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,r_ah,r_ah2
         
     else: print("Given number of unknowns not implemented yet for viscothermal BEM matrix system!")
     
-    return S, rhs, G_ainvH_a,G_hinvH_h,G_vinvH_v,v_vx_temp,v_vy_temp,v_vz_temp
+    return S,rhs,G_ainvH_a,G_hinvH_h,G_vinvH_v,v_vx_temp,v_vy_temp,v_vz_temp
 
 def assembleViscothermalSystem1VarPa(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,v_b_n,v_b_t1,v_b_t2,p_inc,addIncidentPressure,avoidDenseInversion):
     """
@@ -1027,23 +1027,23 @@ def assembleViscothermalSystem1VarPa(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT
         
         # assemble S
         #S =  np.memmap('./out/S.mymemmap', dtype=complex, mode='w+', shape=(nN,nN))
-        S = (- (G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                                   # sparse 
-               + DT1.multiply(nx.T*t1x+ny.T*t1y+nz.T*t1z)                                     # ...   
-               + DT2.multiply(nx.T*t2x+ny.T*t2y+nz.T*t2z)) @ G_hinvH_h.multiply(r_ah)         # ... 
-             + (G_vinvH_v.multiply(t1x.T*nx+t1y.T*ny+t1z.T*nz)                    
-               + DT1.multiply(t1x.T*t1x+t1y.T*t1y+t1z.T*t1z)                            
-               + DT2.multiply(t1x.T*t2x+t1y.T*t2y+t1z.T*t2z)) @ DT1.multiply(r_ah2)
-             + (G_vinvH_v.multiply(t2x.T*nx+t2y.T*ny+t2z.T*nz)                   
-               + DT1.multiply(t2x.T*t1x+t2y.T*t1y+t2z.T*t1z)                       
-               + DT2.multiply(t2x.T*t2x+t2y.T*t2y+t2z.T*t2z)) @ DT2.multiply(r_ah2)).toarray()  # ... to dense
-        
-        S += (G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                                       # sparse 
-               + DT1.multiply(nx.T*t1x+ny.T*t1y+nz.T*t1z)                                       # ...   
-               + DT2.multiply(nx.T*t2x+ny.T*t2y+nz.T*t2z)).toarray() @ (phi_a*G_ainvH_a)
+        S = ((- (G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                                    # sparse 
+                 + DT1.multiply(nx.T*t1x+ny.T*t1y+nz.T*t1z)                                     # ...   
+                 + DT2.multiply(nx.T*t2x+ny.T*t2y+nz.T*t2z)) @ G_hinvH_h.multiply(r_ah)         # ... 
+              + (G_vinvH_v.multiply(t1x.T*nx+t1y.T*ny+t1z.T*nz)                    
+                 + DT1.multiply(t1x.T*t1x+t1y.T*t1y+t1z.T*t1z)                            
+                 + DT2.multiply(t1x.T*t2x+t1y.T*t2y+t1z.T*t2z)) @ DT1.multiply(r_ah2)
+              + (G_vinvH_v.multiply(t2x.T*nx+t2y.T*ny+t2z.T*nz)                   
+                 + DT1.multiply(t2x.T*t1x+t2y.T*t1y+t2z.T*t1z)                       
+                 + DT2.multiply(t2x.T*t2x+t2y.T*t2y+t2z.T*t2z)) @ DT2.multiply(r_ah2)).toarray()  # ... to dense
+              + (G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                                      # sparse 
+                 + DT1.multiply(nx.T*t1x+ny.T*t1y+nz.T*t1z)                                       # ...   
+                 + DT2.multiply(nx.T*t2x+ny.T*t2y+nz.T*t2z)).toarray() @ (phi_a*G_ainvH_a))
         del G_ainvH_a,G_hinvH_h,phi_a,r_ah,r_ah2
         
-        # assemble rhs by use of sparsely stored intermediate matrices and dense BC-vectors 
-        rhs = ( (G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                                    # sparse 
+        # assemble rhs by use of sparsely stored intermediate matrices and BC-vectors
+        #rhs =  np.memmap('./out/S.mymemmap', dtype=complex, mode='w+', shape=(nN,1))
+        rhs = ((G_vinvH_v.multiply(nx.T*nx+ny.T*ny+nz.T*nz)                                    # sparse 
                  + DT1.multiply(nx.T*t1x+ny.T*t1y+nz.T*t1z)                                     # ...   
                  + DT2.multiply(nx.T*t2x+ny.T*t2y+nz.T*t2z)) @ (v_b_n - G_aInv_mod)             # ... to dense
                +(G_vinvH_v.multiply(t1x.T*nx+t1y.T*ny+t1z.T*nz)                    
@@ -1086,7 +1086,8 @@ def assembleViscothermalSystem1VarPa(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT
             + phi_a*H_a)
         del H_a,G_hinvH_h,r_ah,r_ah2
         
-        # assemble rhs by use of sparsely stored intermediate matrices and dense BC-vectors 
+        # assemble rhs by use of sparsely stored intermediate matrices and BC-vectors
+        #rhs =  np.memmap('./out/S.mymemmap', dtype=complex, mode='w+', shape=(nN,1))
         rhs = (G_a @ (v_b_n + MxInv.dot(
                       (G_vinvH_v.multiply(t1x.T*nx+t1y.T*ny+t1z.T*nz)                    
                        + DT1.multiply(t1x.T*t1x+t1y.T*t1y+t1z.T*t1z)                            

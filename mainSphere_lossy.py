@@ -57,7 +57,8 @@ def BEM3D():
     
     # convert to discontinuous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf) # returns dic
-    addTangentialsToDiscMesh(conf,contMesh,discMesh)   
+    addTangentialsToDiscMesh(conf,contMesh,discMesh)
+    DT1,DT2 = tangentialDerivativeMatrices(conf,contMesh,discMesh)
    
     # get indices for boundary conditions
     try: veloIdx,admIdx = getCartesianBoundaryIndices(conf["locationVeloBC"],conf["locationAdmBC"],discMesh["nodes"]) # depending on useCoordOrTagBC in configSphere() one or the other command will work
@@ -84,6 +85,16 @@ def BEM3D():
     ## testcase specific excitation ##
     
     # initialize solution array
+    # p_a_array = np.memmap('./out/p_a_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # dp_a_array = np.memmap('./out/dp_a_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # p_h_array = np.memmap('./out/p_h_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # dp_h_array = np.memmap('./out/dp_h_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # v_vx_array = np.memmap('./out/v_vx_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # dv_vx_array = np.memmap('./out/dv_vx_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # v_vy_array = np.memmap('./out/v_vy_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # dv_vy_array = np.memmap('./out/dv_vy_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # v_vz_array = np.memmap('./out/v_vz_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # dv_vz_array = np.memmap('./out/dv_vz_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
     p_a_array = np.zeros((discMesh["numNodes"],len(conf["freqList"])),dtype=complex)
     dp_a_array = np.zeros((discMesh["numNodes"],len(conf["freqList"])),dtype=complex)
     p_h_array = np.zeros((discMesh["numNodes"],len(conf["freqList"])),dtype=complex)
@@ -104,13 +115,12 @@ def BEM3D():
         viscothermalFreqDependConfig(conf,f)
         
         # initialize, calculate and assemble global system matrices
-        G_a,G_h,G_v,H_a,H_h,H_v,C0 = assembleViscothermalMatrices(conf,discMesh,contMesh,discMesh["numNodes"],discMesh["nodes"],integrateSingular)
-        DT1,DT2 = tangentialDerivativeMatrices(conf,contMesh,discMesh)        
+        G_a,G_h,G_v,H_a,H_h,H_v,C0 = assembleViscothermalMatrices(conf,discMesh,contMesh,discMesh["numNodes"],discMesh["nodes"],integrateSingular)       
         #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem",(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,10),30)      
         #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem",(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,4),30)      
         #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem",(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,1),30)      
         #sys.exit()
-        S, rhs, G_ainvH_a,G_hinvH_h,G_vinvH_v,v_vx_temp,v_vy_temp,v_vz_temp = assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,numUnknowns)    
+        S,rhs,G_ainvH_a,G_hinvH_h,G_vinvH_v,v_vx_temp,v_vy_temp,v_vz_temp = assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,numUnknowns)    
         
         if safeMatrices:
             np.save('./out/G_a.npy', G_a)
@@ -154,7 +164,8 @@ def BEM3D():
         v_vy_array[:,f:f+1] = v_vy
         dv_vy_array[:,f:f+1] = dv_vy
         v_vz_array[:,f:f+1] = v_vz
-        dv_vz_array[:,f:f+1] = dv_vz      
+        dv_vz_array[:,f:f+1] = dv_vz
+        
         del p_a,dp_a,p_h,dp_h,v_vx,dv_vx,v_vy,dv_vy,v_vz,dv_vz 
         
         print("Calculation of acoustic/thermal pressure and viscous velocity at physical nodes for "+ str(conf["freqList"][f])+" Hz successful!")
@@ -194,6 +205,11 @@ def BEM3D():
         numFP, FPcoord = fpMesh["numNodes"], np.hstack((fpMesh["nodes"][:,0:1],fpMesh["nodes"][:,2:3],fpMesh["nodes"][:,1:2]))*2.5 
         
         # initialize solution array
+        # p_a_fp_array = np.memmap('./out/p_a_fp_array.mymemmap', dtype=complex, mode='w+', shape=(numFP,len(conf["freqList"])))
+        # p_h_fp_array = np.memmap('./out/p_h_fp_array.mymemmap', dtype=complex, mode='w+', shape=(numFP,len(conf["freqList"])))
+        # v_vx_fp_array = np.memmap('./out/v_vx_fp_array.mymemmap', dtype=complex, mode='w+', shape=(numFP,len(conf["freqList"])))
+        # v_vy_fp_array = np.memmap('./out/v_vy_fp_array.mymemmap', dtype=complex, mode='w+', shape=(numFP,len(conf["freqList"])))
+        # v_vz_fp_array = np.memmap('./out/v_vz_fp_array.mymemmap', dtype=complex, mode='w+', shape=(numFP,len(conf["freqList"])))
         p_a_fp_array = np.zeros((numFP,len(conf["freqList"])),dtype=complex)
         p_h_fp_array = np.zeros((numFP,len(conf["freqList"])),dtype=complex)
         v_vx_fp_array = np.zeros((numFP,len(conf["freqList"])),dtype=complex)
@@ -258,6 +274,9 @@ def BEM3D():
         __,theta,__,numAnPts = mappingCartesianToSpherical(discMesh['nodes'])
         
         # initialize solution array
+        # p_a_analytic_array = np.memmap('./out/p_a_analytic_array.mymemmap', dtype=complex, mode='w+', shape=(numAnPts,len(conf["freqList"])))
+        # v_vn_analytic_array = np.memmap('./out/v_vn_analytic_array.mymemmap', dtype=complex, mode='w+', shape=(numAnPts,len(conf["freqList"])))
+        # v_vt_analytic_array = np.memmap('./out/v_vt_analytic_array.mymemmap', dtype=complex, mode='w+', shape=(numAnPts,len(conf["freqList"])))
         p_a_analytic_array = np.zeros((numAnPts,len(conf["freqList"])),dtype=complex)
         v_vn_analytic_array = np.zeros((numAnPts,len(conf["freqList"])),dtype=complex)
         v_vt_analytic_array = np.zeros((numAnPts,len(conf["freqList"])),dtype=complex)
@@ -290,7 +309,7 @@ def BEM3D():
        
 ##### ERROR EVALUATION ########################################################
    
-    if evaluateError:
+    if evaluateError: # for all frequencies at once
         
         from errorMeasures import discreteErrorNorm
         from plotting import errorFreqPlot

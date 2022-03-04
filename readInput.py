@@ -140,7 +140,7 @@ def discMeshConversion(contMesh,conf):
         nodeTags[elements[el,:].astype(int)] = contMesh['elementTags'][el] # tag according to physical group element belongs to
         
         # Get mapped local coordinate system in discontinuous nodes
-        discCoord = np.matmul(shapeFunc,elCoord) # discontinuous nodal coordinates of the mapped element 4x1x9 x 9x3 = 4x1x3
+        discCoord = shapeFunc@elCoord # discontinuous nodal coordinates of the mapped element 4x1x9 x 9x3 = 4x1x3
         
         J = calcJacobian(shapeFuncDeriv,elCoord)
         nVecDisc_unit, __ = calcNvecJdet(J,conf['intExt'])
@@ -148,7 +148,7 @@ def discMeshConversion(contMesh,conf):
 
         # fill matrices
         idx = slice(numNodPerEl*el,numNodPerEl*(el+1))
-        nodes[idx,:] = discCoord[:,0,:]
+        nodes[idx,:] = discCoord
         nodalnvec[idx,:] = nVecDisc_unit
         nodaltvec1[idx,:] = tVec1Disc_unit
         nodaltvec2[idx,:] = tVec2Disc_unit

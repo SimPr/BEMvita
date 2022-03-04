@@ -226,7 +226,7 @@ def calcJacobian(shapeFuncDeriv,elCoord):
                               Structure: points x detaX,detaY x x,y,z
     """
        
-    J = np.matmul(shapeFuncDeriv,elCoord)
+    J = shapeFuncDeriv@elCoord
 
     return J
 
@@ -318,7 +318,7 @@ def calc_dNdiscGlobal(J_rect,shapeFuncDeriv,intFuncDeriv,intExt):
     J_square_inv = np.linalg.inv(J_square)    
     
     # derivative of interpolation functions w.r.t. global coordinates at discontinuous nodes
-    intFuncDeriv_glob = np.matmul(J_square_inv,intFuncDeriv)
+    intFuncDeriv_glob = J_square_inv@intFuncDeriv
         
     return intFuncDeriv_glob
 
@@ -360,8 +360,8 @@ def calc_dNdiscTang(J,intFuncDeriv_glob,intExt):
     tVec1_unit,tVec2_unit = calcTvec(J,nVec_unit)
 
     # project onto tangential directions  
-    intFuncDeriv_t1 = np.matmul(tVec1_unit[:,None,:],intFuncDeriv_glob)
-    intFuncDeriv_t2 = np.matmul(tVec2_unit[:,None,:],intFuncDeriv_glob)
+    intFuncDeriv_t1 = tVec1_unit[:,None,:]@intFuncDeriv_glob
+    intFuncDeriv_t2 = tVec2_unit[:,None,:]@intFuncDeriv_glob
     
     #alternatively:
     #numNdisc = intFuncDeriv_glob.shape[2]
