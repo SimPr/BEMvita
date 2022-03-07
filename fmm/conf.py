@@ -4,9 +4,6 @@ class Conf:
     def __init__(self, conf):
         self.conf = conf
         self.testcase:str = conf['testcase']
-        self.evalCoord:int = conf['evalCoord']
-        self.evalLocation:str = conf['evalLocation']
-        self.constCoord:int = conf['constCoord']
         self.intExt:int = conf['intExt']
         self.elementShape:str = conf['elementShape']
         self.polynomialOrder:int = conf['polynomialOrder']

@@ -64,44 +64,76 @@ def BEM3D():
     except KeyError: veloIdx,admIdx = getTaggedBoundaryIndices(conf['tagNameVeloBC'],conf['tagNameAdmBC'],discMesh)
     
 ##### PROCESSING: BOUNDARY SOLUTION ###########################################
-    
+
+    # 0: no FMM
+    # 1: FMM
+    # 2: compare FMM to normal BEM
+    fmm = 2
+
     # initialize solution array
     p_array = np.zeros((discMesh['numNodes'],len(conf['freqList'])),dtype=complex)
-    
-    for f in range(len(conf['freqList'])): # frequency loop
-    
-        print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz started!")
-        
-        # load frequency dependend material and model properties
-        freqDependConfig(conf,f)
-        
-        # initialize Robin boundary condition and fill in vector entries
-        vs = np.zeros((discMesh['numNodes'],1),dtype=float) 
-        Y = np.zeros((1,discMesh['numNodes']),dtype=float)
-        vs[veloIdx,0] = conf['vBC'] # column vector for velocity
-        Y[0,admIdx] = conf['YBC'] 
-        Y = np.diag(Y[0]) # diagonal matrix for admittance
-        
-        # initialize, calculate and assemble global system matrices
-        G,H,c0 = matrixAssembly(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)
-        G = conf['sk']*G
-        H += np.diag(c0[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
+    if fmm == 2:
+        p_array_fmm = p_array.copy()
+    else:
+        p_array_fmm = None
 
-        # solve BEM equation: (H-GY)p = Gvs
-        b = np.matmul(G,vs) # multiplication (otherwise elementwise)
-        A = H - np.matmul(G,Y)  
+    if fmm in [1, 2]:
+        from fmm.octree import Octree, OctreeParams
+        from fmm.profiler import profile
 
-        p = np.linalg.solve(A,b)
-        
-        # save results
-        p_array[:,f] = p[:,0]
-        
-        print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz successful!")
-    
-        # checks
-        #rowSum_H = np.sum(H,axis=1) # should be nearly 0 for f=0Hz
-        #rowSum_E = np.sum(E,axis=1) # should be nearly 0 for f=0Hz
-        
+        freqDependConfig(conf, 0)
+        octree = Octree(conf, contMesh, discMesh, veloIdx, admIdx, OctreeParams(minDepth=4, maxDepth=4, expansionOrder=8,maxElementsPerCell=8))
+        for f in range(len(conf['freqList'])):  # frequency loop
+            print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz started!")
+            freqDependConfig(conf, f)
+            profile(octree.setup, sort='tottime', filename='out/setup.txt')
+            profile(octree.solve, sort='tottime', filename='out/solve.txt')
+            #octree.setup()
+            #octree.solve()
+            if fmm == 2:
+                p_array_fmm[:,f] = -octree.x[0][:]
+            else:
+                p_array[:,f] = -octree.x[0][:]
+            print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz successful!")
+    if fmm in [0, 2]:
+        for f in range(len(conf['freqList'])): # frequency loop
+            print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz started!")
+
+            # load frequency dependend material and model properties
+            freqDependConfig(conf,f)
+
+            # initialize Robin boundary condition and fill in vector entries
+            vs = np.zeros((discMesh['numNodes'],1),dtype=float)
+            Y = np.zeros((1,discMesh['numNodes']),dtype=float)
+            vs[veloIdx,0] = conf['vBC'] # column vector for velocity
+            Y[0,admIdx] = conf['YBC']
+            Y = np.diag(Y[0]) # diagonal matrix for admittance
+
+            # initialize, calculate and assemble global system matrices
+            G,H,c0 = matrixAssembly(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)
+            G = conf['sk']*G
+            H += np.diag(c0[0]) # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
+
+            # solve BEM equation: (H-GY)p = Gvs
+            b = np.matmul(G,vs) # multiplication (otherwise elementwise)
+            A = H - np.matmul(G,Y)
+
+            p = np.linalg.solve(A,b)
+
+            # save results
+            p_array[:,f] = p[:,0]
+
+            print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz successful!")
+
+            # checks
+            #rowSum_H = np.sum(H,axis=1) # should be nearly 0 for f=0Hz
+            #rowSum_E = np.sum(E,axis=1) # should be nearly 0 for f=0Hz
+    if fmm == 2:
+        print("Difference between conventional BEM and FMBEM:")
+        print("Maximum Error: " + str(abs(np.max(p_array - p_array_fmm))))
+        print("Average Error: " + str(np.average(np.abs(p_array - p_array_fmm))))
+        p_array = p_array_fmm
+
 ##### PROCESSING: FIELD POINT EVALUATION ###################################### 
     
     if evaluateFieldPoints: 
