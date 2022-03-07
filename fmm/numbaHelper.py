@@ -1,0 +1,48 @@
+from fmm.octree import *
+import numpy as np
+import time
+
+
+def numbaCompile():
+    """
+    Executes basic fmm operations with small inputs in order to trigger numba jit compilation.
+    Subsequent fmm operations will no longer require compilations, allowing more accurate performance tests.
+    """
+    start = time.time()
+    expansionOrder = 1
+
+    coefficientMatrix = np.ones((expansionOrder + 1, expansionOrder * 2 + 1), dtype=complex)
+    vector = np.ones(3, dtype=complex)
+    wnm = np.zeros((expansionOrder + 1, expansionOrder + 1, 2 * expansionOrder + 1, 2 * expansionOrder + 1, 2 * expansionOrder + 1), dtype=complex)
+
+    Mn = coefficientMatrix
+    xVec = vector
+    localDofId = 0
+    factor = 1.0 + 1j
+    a = 1.0
+    b = 1.0 + 1j
+    c = 1.0
+    childMn = coefficientMatrix
+    interMn = coefficientMatrix
+    Ln = coefficientMatrix
+    childLn = coefficientMatrix
+    k = 1.0 + 1j
+    yVec = vector
+
+    z = np.asarray([[1, 0.5, 0.5], [1, 0.5, 0.5]], dtype=float)
+    nxVec_unit = np.asarray([[0, 0, 1], [0, 0, 1]], dtype=float)
+
+    inmDCache = FastDerivInm(2 * expansionOrder, k, z, nxVec_unit).cache
+    inmCache = FastInm(2 * expansionOrder, k, z).cache
+    onmCache = FastOnm(2 * expansionOrder, k, z).cache
+
+    P2M_RHS_FLUX_kernel(Mn, expansionOrder, inmCache, factor)
+    P2M_ADM_kernel(xVec, localDofId, Mn, expansionOrder, inmCache, inmDCache, a, b)
+    P2M_FLUX_kernel(xVec, localDofId, Mn, expansionOrder, inmCache, inmDCache, c)
+    M2M_kernel(Mn, childMn, wnm, expansionOrder, inmCache)
+    M2L_kernel(Ln, interMn, wnm, expansionOrder, onmCache)
+    L2L_kernel(Ln, childLn, wnm, expansionOrder, inmCache)
+    L2P_kernel(yVec, localDofId, Ln, expansionOrder, k, inmCache)
+
+    duration = time.time() - start
+    print("numba compilation took " + str(duration))

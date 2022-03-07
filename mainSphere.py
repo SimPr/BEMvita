@@ -81,15 +81,17 @@ def BEM3D():
         from fmm.octree import Octree, OctreeParams
         from fmm.profiler import profile
 
+        from fmm.numbaHelper import numbaCompile
+
+        numbaCompile()
+
         freqDependConfig(conf, 0)
-        octree = Octree(conf, contMesh, discMesh, veloIdx, admIdx, OctreeParams(minDepth=4, maxDepth=4, expansionOrder=8,maxElementsPerCell=8))
+        octree = Octree(conf, contMesh, discMesh, veloIdx, admIdx, OctreeParams(minDepth=4, maxDepth=4, expansionOrder=3,maxElementsPerCell=8))
         for f in range(len(conf['freqList'])):  # frequency loop
             print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz started!")
             freqDependConfig(conf, f)
             profile(octree.setup, sort='tottime', filename='out/setup.txt')
             profile(octree.solve, sort='tottime', filename='out/solve.txt')
-            #octree.setup()
-            #octree.solve()
             if fmm == 2:
                 p_array_fmm[:,f] = -octree.x[0][:]
             else:

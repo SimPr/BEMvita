@@ -329,7 +329,7 @@ def P2M_ADM_kernel(xVec, localDofId, Mn, expansionOrder, inmCache, inmDCache, a,
             Mn[n][m + expansionOrder] -= np.sum(tmp, axis=0)
 
 @njit
-def P2M_FLUX_kernel(xVec, localDofId, Mn, expansionOrder, inmCache, inmDCache, c):
+def P2M_FLUX_kernel(xVec, localDofId, Mn, expansionOrder, _inmCache, inmDCache, c):
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
             inmD = inmDCache[(n, expansionOrder * 2 + m)]
