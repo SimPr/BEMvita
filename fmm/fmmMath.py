@@ -15,6 +15,7 @@ phi = azimuthal angle
 This convention is commonly used in physics.
 """
 
+
 def sphericalBessel(n, z):
     """
     Calculates the spherical Bessel function.
@@ -24,6 +25,7 @@ def sphericalBessel(n, z):
     """
     return scipy.special.spherical_jn(n, z, derivative=False)
 
+
 def sphericalHankelFirstKind(n, z):
     """
     Calculates the spherical Hankel function of the first kind.
@@ -32,6 +34,7 @@ def sphericalHankelFirstKind(n, z):
     :return: complex scalar or vector
     """
     return scipy.special.spherical_jn(n, z, derivative=False) + 1j * scipy.special.spherical_yn(n, z, derivative=False)
+
 
 @njit
 def toSpherical(x, y, z):
@@ -53,6 +56,7 @@ def toSpherical(x, y, z):
         phi = math.pi / 2
     return r, theta, phi
 
+
 @njit
 def toCartesian(r, theta, phi):
     """
@@ -67,6 +71,7 @@ def toCartesian(r, theta, phi):
     y = r * math.sin(phi) * math.sin(theta)
     z = r * math.cos(theta)
     return x, y, z
+
 
 @njit
 def toSphericalVec(cartesian):
@@ -86,6 +91,7 @@ def toSphericalVec(cartesian):
     spherical[:, 2] = np.arctan2(y, x)
     return spherical
 
+
 @njit
 def toCartesianVec(spherical):
     """
@@ -103,6 +109,7 @@ def toCartesianVec(spherical):
     cartesian[:, 2] = r * np.cos(theta)
     return cartesian
 
+
 def Ynm(m, n, theta, phi):
     """
     Calculates the spherical harmonics of order m and degree n.
@@ -116,6 +123,7 @@ def Ynm(m, n, theta, phi):
     # remove Condon–Shortley phase: (-1) ** m
     return scipy.special.sph_harm(m, n, phi, theta) * (-1) ** m
 
+
 @njit
 def SphericalHarmonicsFactor(n):
     """
@@ -127,15 +135,6 @@ def SphericalHarmonicsFactor(n):
     # See Formula (6.58) in Liu2009
     return math.sqrt((2 * n + 1) / (4 * math.pi))
 
-def AssociatedLegendre(m, n, x):
-    """
-    Calculates the associated Legendre polynomials for order m and degree n.
-    :param m: order (integer)
-    :param n: degree (integer)
-    :param x: parameter
-    :return: scalar
-    """
-    return scipy.special.lpmv(m, n, x) * (-1) ** m
 
 class FastOnm:
     """
@@ -148,11 +147,11 @@ class FastOnm:
         r = spherical[:, 0]
         theta = spherical[:, 1]
         phi = spherical[:, 2]
-        self.cache = np.zeros((maxOrder+1, maxOrder*2+1, spherical.shape[0]),dtype=complex)
+        self.cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=complex)
         for n in range(maxOrder + 1):
             factor = sphericalHankelFirstKind(n, k.real * r) / SphericalHarmonicsFactor(n)
             for m in range(-n, n + 1):
-                self.cache[n, maxOrder + m,:] = factor * Ynm(m, n, theta, phi)
+                self.cache[n, maxOrder + m, :] = factor * Ynm(m, n, theta, phi)
 
     def __getitem__(self, item):
         return self.cache[item]
@@ -165,11 +164,11 @@ class FastInm:
     """
 
     def __init__(self, maxOrder, k: complex, spherical):
-        spherical = spherical.reshape((-1,3)).astype(float)
-        self.cache = np.zeros((maxOrder+1, maxOrder*2+1, spherical.shape[0]),dtype=complex)
+        spherical = spherical.reshape((-1, 3)).astype(float)
+        self.cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=complex)
         for n in range(maxOrder + 1):
             for m in range(-n, n + 1):
-                self.cache[n, maxOrder + m,:] = FastInm._calc(m, n, k, spherical)
+                self.cache[n, maxOrder + m, :] = FastInm._calc(m, n, k, spherical)
 
     @staticmethod
     def _calc(m, n, k: complex, spherical):
@@ -187,21 +186,57 @@ class FastInm:
         return self.cache[item]
 
 
+@njit
+def associatedLegendre(m, n, x):
+    # pip install numba-scipy
+    # numba-scipy only supports simple float parameters for scipy.special.lpmv
+    # the array like parameter is calculated sequentially, order and degree are converted to float
+    y = np.zeros((len(x)), dtype=np.float_)
+    for i in range(len(x)):
+        y[i] = scipy.special.lpmv(1.0 * m, 1.0 * n, x[i]) * (-1) ** m
+    return y
+
+
+@njit
+def derivInmKernel(cache, m, n, maxOrder, r, theta, phi, costheta, sintheta, cosphi, sinphi, nvec, bessel1, bessel2, k, expo1, factorials):
+    if n - 1 >= abs(m + 1):
+        lege1 = associatedLegendre(m + 1, n - 1, costheta)
+    else:
+        lege1 = np.zeros_like(costheta)
+
+    lege2 = associatedLegendre(m, n, costheta)
+
+    if n >= abs(m + 1):
+        lege3 = associatedLegendre(m + 1, n, costheta)
+    else:
+        lege3 = np.zeros_like(costheta)
+
+    tmpExpo = np.exp(-m * phi * 1j)
+    Cnm = np.sqrt(factorials[n - m] / factorials[n + m])
+
+    temp1 = bessel1 * lege1
+    temp2 = bessel1 * lege2
+    temp3 = bessel2 * lege2
+    temp4 = -temp1 / r
+    temp5 = m * temp2 / (r * sintheta)
+    temp6 = -k * sintheta * temp3
+    x = (temp4 + temp6) * cosphi + temp5 * expo1
+    y = (temp4 + temp6) * sinphi - temp5 * expo1 * 1j
+    z = ((n - m) * temp2 / r - k * temp3) * costheta + sintheta * bessel1 * lege3 / r
+
+    cache[n, maxOrder + m, :] = ((x * nvec[:, 0] + y * nvec[:, 1] + z * nvec[:, 2]) * Cnm * tmpExpo).flatten()
+
+
 class FastDerivInm:
     """
-    Derivatibe of inner function Inm
+    Derivative of inner function Inm
     """
 
     def __init__(self, maxOrder, k: complex, spherical, nvec):
         spherical = spherical.reshape((-1, 3)).astype(float)
-        self.cache = np.zeros((maxOrder+1, maxOrder*2+1, spherical.shape[0]),dtype=complex)
-        for n in range(maxOrder + 1):
-            for m in range(-n, n + 1):
-                self.cache[n, maxOrder + m,:] = FastDerivInm._calc(m, n, k, spherical, nvec)
+        self.cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=complex)
 
-    @staticmethod
-    def _calc(m, n, k: complex, spherical, nvec):
-        spherical = spherical.reshape((-1, 3)).astype(float)
+        # values independent from n and m:
         r = spherical[:, 0]
         theta = spherical[:, 1]
         phi = spherical[:, 2]
@@ -213,35 +248,18 @@ class FastDerivInm:
         cosphi = np.cos(phi)
         expo1 = cosphi + 1j * sinphi
 
-        if n - 1 >= abs(m + 1):
-            lege1 = AssociatedLegendre(m + 1, n - 1, costheta)
-        else:
-            lege1 = np.zeros_like(costheta)
+        # floats are used, because factorials can be very large
+        # even with only an expansion order of 6, 64 bit integer is no longer enough
+        factorials = np.zeros((maxOrder * 2 + 1), dtype=np.float_)
+        for i in range(len(factorials)):
+            factorials[i] = math.factorial(i)
 
-        lege2 = AssociatedLegendre(m, n, costheta)
-
-        if n >= abs(m + 1):
-            lege3 = AssociatedLegendre(m + 1, n, costheta)
-        else:
-            lege3 = np.zeros_like(costheta)
-
-        tmpExpo = np.exp(-m * phi * 1j)
-        Cnm = np.sqrt(math.factorial(n - m) / math.factorial(n + m))
-
-        temp1 = sphericalBessel(n, (r * k).real) * lege1
-        temp2 = sphericalBessel(n, (r * k).real) * lege2
-        temp3 = sphericalBessel(n + 1, (r * k).real) * lege2
-        temp4 = -temp1 / r
-        temp5 = m * temp2 / (r * sintheta)
-        temp6 = -k * sintheta * temp3
-        x = (temp4 + temp6) * cosphi + temp5 * expo1
-        y = (temp4 + temp6) * sinphi - temp5 * expo1 * 1j
-        z = ((n - m) * temp2 / r - k * temp3) * costheta + sintheta * sphericalBessel(n, (r * k).real) * lege3 / r
-
-        return ((x * nvec[:, 0] + y * nvec[:, 1] + z * nvec[:, 2]) * Cnm * tmpExpo).flatten()
-
-    def __getitem__(self, item):
-        return self.cache[item]
+        for n in range(maxOrder + 1):
+            # values independent from m:
+            bessel1 = sphericalBessel(n, (r * k).real)
+            bessel2 = sphericalBessel(n + 1, (r * k).real)
+            for m in range(-n, n + 1):
+                derivInmKernel(self.cache, m, n, maxOrder, r, theta, phi, costheta, sintheta, cosphi, sinphi, nvec, bessel1, bessel2, k, expo1, factorials)
 
 
 class Wigner:

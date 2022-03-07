@@ -223,10 +223,7 @@ class OctreeNode:
             inmCache = FastInm(2 * self.tree.expansionOrder, self.tree.conf.k, z)
             factor = Octree.GP[ngp]['weight'] * Jdet * intFunc[:, 0, localPNodeId] * self.tree.conf.sk * self.tree.flux[
                 pNodeId]
-            for n in range(0, self.tree.expansionOrder + 1):
-                for m in range(-n, n + 1):
-                    tmp = factor * np.conj(inmCache[n, self.tree.expansionOrder * 2 + m,:])
-                    self.Mn[n][m + self.tree.expansionOrder] -= np.sum(tmp, axis=0)
+            P2M_RHS_FLUX_kernel(self.Mn, self.tree.expansionOrder, inmCache.cache, factor)
 
         self.P2MHelper(ngp, fun)
 
@@ -251,19 +248,10 @@ class OctreeNode:
             if self.tree.addmittance[pNodeId] != 0:
                 a = self.cache["P2M"][pNodeId]["a"]
                 b = self.cache["P2M"][pNodeId]["b"]
-                for n in range(0, self.tree.expansionOrder + 1):
-                    for m in range(-n, n + 1):
-                        inmD = inmDCache[(n, self.tree.expansionOrder * 2 + m)]
-                        inm = inmCache[(n, self.tree.expansionOrder * 2 + m)]
-                        tmp = a * (b * np.conj(inm) * self.xVec[localDofId] - inmD * self.xVec[0])
-                        self.Mn[n][m + self.tree.expansionOrder] -= np.sum(tmp, axis=0)
+                P2M_ADM_kernel(self.xVec, pNodeId, localDofId, self.Mn, self.tree.expansionOrder, inmCache.cache, inmDCache.cache, a, b)
             else:
                 c = self.cache["P2M"][pNodeId]["c"]
-                for n in range(0, self.tree.expansionOrder + 1):
-                    for m in range(-n, n + 1):
-                        inmD = inmDCache[(n, self.tree.expansionOrder * 2 + m)]
-                        tmp = inmD * c * self.xVec[localDofId]
-                        self.Mn[n][m + self.tree.expansionOrder] += np.sum(tmp, axis=0)
+                P2M_FLUX_kernel(self.xVec, localDofId, self.Mn, self.tree.expansionOrder, inmCache.cache, inmDCache.cache, c)
 
         self.P2MHelper(ngp, fun)
 
@@ -319,16 +307,44 @@ class OctreeNode:
                     }
                 inmCache: FastInm = self.cache["L2P"][pNodeId]["inmCache"]
 
-                ctmp = 0 + 0j
-                for n in range(0, self.tree.expansionOrder + 1):
-                    for m in range(-n, n + 1):
-                        itmp = np.conj(inmCache[(n, self.tree.expansionOrder * 2+m)]).flatten()[0]
-                        ctmp += (2.0 * n + 1.0) * itmp * self.Ln[n][m + self.tree.expansionOrder]
-                add = ctmp * 1j * self.tree.conf.k * 1.0 / (4.0 * np.pi)
-                self.yVec[localDofId] += add
+                L2P_kernel(self.yVec, localDofId, self.Ln, self.tree.expansionOrder, self.tree.conf.k, inmCache.cache)
 
                 localPNodeId += 1
                 localDofId += 1
+
+@njit
+def P2M_RHS_FLUX_kernel(Mn, expansionOrder, inmCache, factor):
+    for n in range(0, expansionOrder + 1):
+        for m in range(-n, n + 1):
+            tmp = factor * np.conj(inmCache[n, expansionOrder * 2 + m, :])
+            Mn[n][m + expansionOrder] -= np.sum(tmp, axis=0)
+
+@njit
+def P2M_ADM_kernel(xVec, localDofId, Mn, expansionOrder, inmCache, inmDCache, a, b):
+    for n in range(0, expansionOrder + 1):
+        for m in range(-n, n + 1):
+            inmD = inmDCache[n, expansionOrder * 2 + m]
+            inm = inmCache[n, expansionOrder * 2 + m]
+            tmp = a * (b * np.conj(inm) * xVec[localDofId] - inmD * xVec[0])
+            Mn[n][m + expansionOrder] -= np.sum(tmp, axis=0)
+
+@njit
+def P2M_FLUX_kernel(xVec, localDofId, Mn, expansionOrder, inmCache, inmDCache, c):
+    for n in range(0, expansionOrder + 1):
+        for m in range(-n, n + 1):
+            inmD = inmDCache[(n, expansionOrder * 2 + m)]
+            tmp = inmD * c * xVec[localDofId]
+            Mn[n][m + expansionOrder] += np.sum(tmp, axis=0)
+
+@njit
+def L2P_kernel(yVec, localDofId, Ln, expansionOrder, k, inmCache):
+    ctmp = 0 + 0j
+    for n in range(0, expansionOrder + 1):
+        for m in range(-n, n + 1):
+            itmp = np.conj(inmCache[n, expansionOrder * 2 + m]).flatten()[0]
+            ctmp += (2.0 * n + 1.0) * itmp * Ln[n][m + expansionOrder]
+    add = ctmp * 1j * k * 1.0 / (4.0 * np.pi)
+    yVec[localDofId] += add
 
 @njit
 def M2M_kernel(Mn, childMn,  wnm, expansionOrder, inmCache):
