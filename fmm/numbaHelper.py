@@ -18,15 +18,15 @@ def numbaCompile():
     Mn = coefficientMatrix
     xVec = vector
     localDofId = 0
-    factor = 1.0 + 1j
-    a = 1.0
+    factor = np.ones(1, dtype=complex)
+    a = np.ones(1, dtype=float)
     b = 1.0 + 1j
-    c = 1.0
+    c = np.ones(1, dtype=float)
     childMn = coefficientMatrix
     interMn = coefficientMatrix
     Ln = coefficientMatrix
     childLn = coefficientMatrix
-    k = 1.0 + 1j
+    k = 1.0
     yVec = vector
 
     z = np.asarray([[1, 0.5, 0.5], [1, 0.5, 0.5]], dtype=float)
