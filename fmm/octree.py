@@ -486,10 +486,10 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             "M2L": {},
         }
 
-        def func(node: OctreeNode):
+        def func_initCaches(node: OctreeNode):
             node.reset(clearCaches=True)
 
-        self.iterate(func, downward=True)
+        self.iterate(func_initCaches, downward=True)
 
         # there are only 8 different parent child relations per octree level
         # for their spherical distance vectors, rho only depends on the octree level
@@ -587,7 +587,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.buildOperators(numP)
 
         # get rhs
-        def func(node: OctreeNode):
+        def func_getRhs(node: OctreeNode):
             if node.leaf:
                 localPNodeId = 0
                 for element in node.tree.discMesh.elements[node.elementIds]:
@@ -595,10 +595,10 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                         self.b[pNodeId] = node.rhs[localPNodeId]
                         localPNodeId += 1
 
-        self.iterate(func, skipEmpty=True)
+        self.iterate(func_getRhs, skipEmpty=True)
 
     def buildOperators(self, numP):
-        def func(node: OctreeNode):
+        def func_resetNodes(node: OctreeNode):
             node.Mn = np.zeros((numP + 1, numP * 2 + 1), dtype=complex)
             node.Ln = np.zeros((numP + 1, numP * 2 + 1), dtype=complex)
             if node.leaf:
@@ -606,7 +606,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                 node.xVec = np.zeros(node.npnodes, dtype=complex)
                 node.yVec = np.zeros(node.npnodes, dtype=complex)
 
-        self.iterate(func, downward=False)
+        self.iterate(func_resetNodes, downward=False)
         self.buildNearField()
         self.upwardRhs()
         self.sideward()
@@ -620,7 +620,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         data, i, j = [], [], []
         rhs = np.zeros(self.discMesh.numNodes, dtype=complex)
 
-        def func(node: OctreeNode):
+        def func_buildNearField(node: OctreeNode):
             neighbor: OctreeNode
             for neighbor in node.getNeighbourList():
                 if not node.leaf and not neighbor.leaf:
@@ -659,7 +659,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                                 k += 1
                         m += 1
 
-        self.iterate(func, downward=True)
+        self.iterate(func_buildNearField, downward=True)
         # TODO: sparse matrix type (compressed)
         self.nearField = sparse.coo_matrix((data, (i, j)), shape=(self.discMesh.numNodes, self.discMesh.numNodes),
                                            dtype=complex)
@@ -671,69 +671,69 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.iterate(saveRhsInLeaves, downward=True)
 
     def upwardRhs(self):
-        def func(node: OctreeNode):
+        def func_upwardRhs(node: OctreeNode):
             if node.leaf:
                 node.P2Mrhs()
             else:
                 node.M2M()
 
-        self.iterate(func, minLevel=2, downward=False, skipEmpty=True)
+        self.iterate(func_upwardRhs, minLevel=2, downward=False, skipEmpty=True)
 
     def upward(self):
-        def func(node: OctreeNode):
+        def func_upward(node: OctreeNode):
             if node.leaf:
                 node.P2M()
             else:
                 node.M2M()
 
-        self.iterate(func, minLevel=2, downward=False, skipEmpty=True)
+        self.iterate(func_upward, minLevel=2, downward=False, skipEmpty=True)
 
     def sideward(self):
-        def func(node: OctreeNode):
+        def func_sideward(node: OctreeNode):
             if node.level >= 2:
                 node.M2L()
 
-        self.iterate(func, minLevel=2, downward=True, skipEmpty=True)
+        self.iterate(func_sideward, minLevel=2, downward=True, skipEmpty=True)
 
     def downward(self):
-        def func(node: OctreeNode):
+        def func_downward(node: OctreeNode):
             if node.level >= 2:
                 if node.leaf:
                     node.L2P()
                 else:
                     node.L2L()
 
-        self.iterate(func, minLevel=2, downward=True, skipEmpty=True)
+        self.iterate(func_downward, minLevel=2, downward=True, skipEmpty=True)
 
     def saveIntoRhs(self):
-        def func(node: OctreeNode):
+        def func_saveIntoRhs(node: OctreeNode):
             if node.leaf:
                 node.rhs += node.yVec
                 node.yVec = np.zeros_like(node.yVec, dtype=complex)
 
-        self.iterate(func, minLevel=2, downward=True, skipEmpty=True)
+        self.iterate(func_saveIntoRhs, minLevel=2, downward=True, skipEmpty=True)
 
     def _matvec(self, x):
         self.solverIterations += 1
         print("solverIterations = " + str(self.solverIterations))
 
-        def func(node: OctreeNode):
+        def func_copyX(node: OctreeNode):
             node.reset()
             if node.leaf:
                 node.xVec = x[self.discMesh.elements[node.elementIds].flatten()]
 
-        self.iterate(func, minLevel=2)
+        self.iterate(func_copyX, minLevel=2)
         self.upward()
         self.sideward()
         self.downward()
 
         y = self.nearField @ x
 
-        def func(node: OctreeNode):
+        def func_combineY(node: OctreeNode):
             if node.leaf:
                 y[self.discMesh.elements[node.elementIds].flatten()] += node.yVec
 
-        self.iterate(func, minLevel=2)
+        self.iterate(func_combineY, minLevel=2)
         return y
 
     def solve(self):
