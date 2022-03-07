@@ -225,7 +225,7 @@ class OctreeNode:
                 pNodeId]
             for n in range(0, self.tree.expansionOrder + 1):
                 for m in range(-n, n + 1):
-                    tmp = factor * np.conj(inmCache[(n, m)])
+                    tmp = factor * np.conj(inmCache[n, self.tree.expansionOrder * 2 + m,:])
                     self.Mn[n][m + self.tree.expansionOrder] -= np.sum(tmp, axis=0)
 
         self.P2MHelper(ngp, fun)
@@ -253,15 +253,15 @@ class OctreeNode:
                 b = self.cache["P2M"][pNodeId]["b"]
                 for n in range(0, self.tree.expansionOrder + 1):
                     for m in range(-n, n + 1):
-                        inmD = inmDCache[(n, m)]
-                        inm = inmCache[(n, m)]
+                        inmD = inmDCache[(n, self.tree.expansionOrder * 2 + m)]
+                        inm = inmCache[(n, self.tree.expansionOrder * 2 + m)]
                         tmp = a * (b * np.conj(inm) * self.xVec[localDofId] - inmD * self.xVec[0])
                         self.Mn[n][m + self.tree.expansionOrder] -= np.sum(tmp, axis=0)
             else:
                 c = self.cache["P2M"][pNodeId]["c"]
                 for n in range(0, self.tree.expansionOrder + 1):
                     for m in range(-n, n + 1):
-                        inmD = inmDCache[(n, m)]
+                        inmD = inmDCache[(n, self.tree.expansionOrder * 2 + m)]
                         tmp = inmD * c * self.xVec[localDofId]
                         self.Mn[n][m + self.tree.expansionOrder] += np.sum(tmp, axis=0)
 
@@ -273,21 +273,8 @@ class OctreeNode:
             if np.max(child.Mn) == 0 and np.min(child.Mn) == 0:
                 continue
 
-            inmCache = self.tree.cache["tree"]["Inm"][self.level][i]
-
-            for n in range(0, self.tree.expansionOrder + 1):
-                for m in range(-n, n + 1):
-                    ctmp = 0 + 0j
-                    for n1 in range(0, self.tree.expansionOrder + 1):
-                        for m1 in range(-n1, n1 + 1):
-                            pn1 = (-1) ** (m1 % 2)
-                            kStart = max(abs(m + m1), abs(n - n1))
-                            offset = (n1 + n - kStart) % 2
-                            factor = (2.0 * n1 + 1.0) * pn1 * child.Mn[n1][-m1 + self.tree.expansionOrder]
-                            for k in range(offset + kStart, n + n1 + 1 + offset, 2):
-                                ctmp += self.tree.wigner.wnm[n][n1][m + self.tree.expansionOrder][
-                                            m1 + self.tree.expansionOrder][k] * inmCache[(k, -m - m1)] * factor
-                    self.Mn[n][m + self.tree.expansionOrder] += ctmp
+            inmCache = self.tree.cache["tree"]["Inm"][self.level][i].cache
+            M2M_kernel(self.Mn, child.Mn, self.tree.wigner.wnm, self.tree.expansionOrder, inmCache)
 
     def M2L(self):
         for inter in self.getInteractionList():
@@ -305,32 +292,8 @@ class OctreeNode:
                     "onmCache": onmCache
                 }
 
-            onmCache = self.tree.cache["M2L"][rvecSphKey]["onmCache"]
-
-            for n in range(0, self.tree.expansionOrder + 1):
-                for m in range(-n, n + 1):
-                    ctmp = 0 + 0j
-                    for n1 in range(0, self.tree.expansionOrder + 1):
-                        for m1 in range(-n1, n1 + 1):
-                            pn1 = (-1) ** ((m1 + m) % 2)
-                            # for l in range(abs(n - n1), n + n1 + 1):
-                            #     if (((n1 + n - l) % 2) == 0) and (l >= abs(m + m1)):
-                            #          ctmp += ...
-                            # the condition if (((n1 + n - l) % 2) == 0) and (l >= abs(m + m1))
-                            # can be directly done in the loop range
-                            # the start is changed from abs(n-n1) to max(abs(m+m1), abs(n-n1))
-                            # to ensure l >= abs(m + m1) is fulfilled
-                            # the step is changed to 2 to satisfy ((n1 + n - l) % 2) == 0
-                            # finally, an offset of 1 must be added
-                            # in case the start does not already satisfy ((n1 + n - l) % 2) == 0
-                            kStart = max(abs(m + m1), abs(n - n1))
-                            offset = (n1 + n - kStart) % 2
-                            factor = (2 * n1 + 1) * pn1 * inter.Mn[n1][m1 + self.tree.expansionOrder]
-                            for k in range(offset + kStart, n + n1 + 1 + offset, 2):
-                                ctmp += self.tree.wigner.wnm[n1][n][m1 + self.tree.expansionOrder][
-                                            m + self.tree.expansionOrder][k] * onmCache[(k, m + m1)] * factor
-
-                    self.Ln[n][m + self.tree.expansionOrder] += ctmp
+            onmCache = self.tree.cache["M2L"][rvecSphKey]["onmCache"].cache
+            M2L_kernel(self.Ln, inter.Mn, self.tree.wigner.wnm, self.tree.expansionOrder, onmCache)
 
     def L2L(self):
         if np.max(self.Ln) == 0 and np.min(self.Ln) == 0:
@@ -338,22 +301,8 @@ class OctreeNode:
 
         for i in range(len(self.children)):
             child: OctreeNode = self.children[i]
-            inmCache = self.tree.cache["tree"]["Inm"][self.level][i]
-
-            for n in range(0, self.tree.expansionOrder + 1):
-                for m in range(-n, n + 1):
-                    ctmp = 0 + 0j
-                    pn1 = (-1) ** (m % 2)
-                    for n1 in range(0, self.tree.expansionOrder + 1):
-                        for m1 in range(-n1, n1 + 1):
-                            kStart = max(abs(m - m1), abs(n - n1))
-                            offset = (n1 + n - kStart) % 2
-                            factor = self.Ln[n1][m1 + self.tree.expansionOrder] * (2.0 * n1 + 1.0) * pn1
-                            for k in range(offset + kStart, n + n1 + 1 + offset, 2):
-                                ctmp += self.tree.wigner.wnm[n1][n][m1 + self.tree.expansionOrder][
-                                            -m + self.tree.expansionOrder][k] * inmCache[(k, m - m1)] * factor
-
-                    child.Ln[n][m + self.tree.expansionOrder] += ctmp
+            inmCache = self.tree.cache["tree"]["Inm"][self.level][i].cache
+            L2L_kernel(self.Ln, child.Ln, self.tree.wigner.wnm, self.tree.expansionOrder, inmCache)
 
     def L2P(self):
         if np.max(self.Ln) == 0 and np.min(self.Ln) == 0:
@@ -373,7 +322,7 @@ class OctreeNode:
                 ctmp = 0 + 0j
                 for n in range(0, self.tree.expansionOrder + 1):
                     for m in range(-n, n + 1):
-                        itmp = np.conj(inmCache[(n, m)]).flatten()[0]
+                        itmp = np.conj(inmCache[(n, self.tree.expansionOrder * 2+m)]).flatten()[0]
                         ctmp += (2.0 * n + 1.0) * itmp * self.Ln[n][m + self.tree.expansionOrder]
                 add = ctmp * 1j * self.tree.conf.k * 1.0 / (4.0 * np.pi)
                 self.yVec[localDofId] += add
@@ -381,6 +330,65 @@ class OctreeNode:
                 localPNodeId += 1
                 localDofId += 1
 
+@njit
+def M2M_kernel(Mn, childMn,  wnm, expansionOrder, inmCache):
+    for n in range(0, expansionOrder + 1):
+        for m in range(-n, n + 1):
+            ctmp = 0 + 0j
+            for n1 in range(0, expansionOrder + 1):
+                for m1 in range(-n1, n1 + 1):
+                    pn1 = (-1) ** (m1 % 2)
+                    kStart = max(abs(m + m1), abs(n - n1))
+                    offset = (n1 + n - kStart) % 2
+                    factor = (2.0 * n1 + 1.0) * pn1 * childMn[n1][-m1 + expansionOrder]
+                    for k in range(offset + kStart, n + n1 + 1 + offset, 2):
+                        ctmp += wnm[n][n1][m + expansionOrder][
+                                    m1 + expansionOrder][k] * inmCache[k, expansionOrder * 2 -m - m1, 0] * factor
+            Mn[n][m + expansionOrder] += ctmp
+
+@njit
+def L2L_kernel(Ln, childLn, wnm, expansionOrder, inmCache):
+    for n in range(0, expansionOrder + 1):
+        for m in range(-n, n + 1):
+            ctmp = 0 + 0j
+            pn1 = (-1) ** (m % 2)
+            for n1 in range(0, expansionOrder + 1):
+                for m1 in range(-n1, n1 + 1):
+                    kStart = max(abs(m - m1), abs(n - n1))
+                    offset = (n1 + n - kStart) % 2
+                    factor = Ln[n1][m1 + expansionOrder] * (2.0 * n1 + 1.0) * pn1
+                    for k in range(offset + kStart, n + n1 + 1 + offset, 2):
+                        ctmp += wnm[n1][n][m1 + expansionOrder][
+                                    -m + expansionOrder][k] * inmCache[k, expansionOrder * 2 + m - m1,0] * factor
+
+            childLn[n][m + expansionOrder] += ctmp
+
+@njit
+def M2L_kernel(Ln, interMn, wnm, expansionOrder, onmCache):
+    for n in range(0, expansionOrder + 1):
+        for m in range(-n, n + 1):
+            ctmp = 0 + 0j
+            for n1 in range(0, expansionOrder + 1):
+                for m1 in range(-n1, n1 + 1):
+                    pn1 = (-1) ** ((m1 + m) % 2)
+                    # for l in range(abs(n - n1), n + n1 + 1):
+                    #     if (((n1 + n - l) % 2) == 0) and (l >= abs(m + m1)):
+                    #          ctmp += ...
+                    # the condition if (((n1 + n - l) % 2) == 0) and (l >= abs(m + m1))
+                    # can be directly done in the loop range
+                    # the start is changed from abs(n-n1) to max(abs(m+m1), abs(n-n1))
+                    # to ensure l >= abs(m + m1) is fulfilled
+                    # the step is changed to 2 to satisfy ((n1 + n - l) % 2) == 0
+                    # finally, an offset of 1 must be added
+                    # in case the start does not already satisfy ((n1 + n - l) % 2) == 0
+                    kStart = max(abs(m + m1), abs(n - n1))
+                    offset = (n1 + n - kStart) % 2
+                    factor = (2 * n1 + 1) * pn1 * interMn[n1][m1 + expansionOrder]
+                    for k in range(offset + kStart, n + n1 + 1 + offset, 2):
+                        ctmp += wnm[n1][n][m1 + expansionOrder][
+                                    m + expansionOrder][k] * onmCache[k, expansionOrder * 2 + m + m1,0] * factor
+
+            Ln[n][m + expansionOrder] += ctmp
 
 class OctreeParams:
     def __init__(self, expansionOrder=3, maxElementsPerCell=64, minDepth=0, maxDepth=4):
@@ -636,6 +644,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                         m += 1
 
         self.iterate(func, downward=True)
+        # TODO: sparse matrix type (compressed)
         self.nearField = sparse.coo_matrix((data, (i, j)), shape=(self.discMesh.numNodes, self.discMesh.numNodes),
                                            dtype=complex)
 

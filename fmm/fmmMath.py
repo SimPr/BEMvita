@@ -5,6 +5,7 @@ import time
 from sympy.physics.wigner import wigner_3j
 from py3nj import wigner3j
 import numpy as np
+from numba import jit, njit, vectorize
 
 """
 Spherical coordinates are given as (r,theta,phi), where:
@@ -13,7 +14,6 @@ theta = polar angle
 phi = azimuthal angle
 This convention is commonly used in physics.
 """
-
 
 def sphericalBessel(n, z):
     """
@@ -24,7 +24,6 @@ def sphericalBessel(n, z):
     """
     return scipy.special.spherical_jn(n, z, derivative=False)
 
-
 def sphericalHankelFirstKind(n, z):
     """
     Calculates the spherical Hankel function of the first kind.
@@ -34,7 +33,7 @@ def sphericalHankelFirstKind(n, z):
     """
     return scipy.special.spherical_jn(n, z, derivative=False) + 1j * scipy.special.spherical_yn(n, z, derivative=False)
 
-
+@njit
 def toSpherical(x, y, z):
     """
     Translates a cartesian coordinate into a spherical coordinate (physical convention).
@@ -54,7 +53,7 @@ def toSpherical(x, y, z):
         phi = math.pi / 2
     return r, theta, phi
 
-
+@njit
 def toCartesian(r, theta, phi):
     """
     Translates a spherical coordinate (physical convention) into a cartesian coordinate.
@@ -69,14 +68,14 @@ def toCartesian(r, theta, phi):
     z = r * math.cos(theta)
     return x, y, z
 
-
+@njit
 def toSphericalVec(cartesian):
     """
     Translates a vector of cartesian coordinates into a spherical coordinates (physical convention).
     :param cartesian: vector
     :return: vector
     """
-    cartesian = cartesian.reshape((-1, 3)).astype(float)
+    cartesian = cartesian.reshape((-1, 3))
     spherical = np.zeros_like(cartesian)
     x = cartesian[:, 0]
     y = cartesian[:, 1]
@@ -87,14 +86,14 @@ def toSphericalVec(cartesian):
     spherical[:, 2] = np.arctan2(y, x)
     return spherical
 
-
+@njit
 def toCartesianVec(spherical):
     """
     Translates a vector of spherical coordinates (physical convention) into a cartesian coordinates.
     :param spherical: vector
     :return: vector
     """
-    spherical = spherical.reshape((-1, 3)).astype(float)
+    spherical = spherical.reshape((-1, 3))
     cartesian = np.zeros_like(spherical)
     r = spherical[:, 0]
     theta = spherical[:, 1]
@@ -103,7 +102,6 @@ def toCartesianVec(spherical):
     cartesian[:, 1] = r * np.sin(phi) * np.sin(theta)
     cartesian[:, 2] = r * np.cos(theta)
     return cartesian
-
 
 def Ynm(m, n, theta, phi):
     """
@@ -118,7 +116,7 @@ def Ynm(m, n, theta, phi):
     # remove Condon–Shortley phase: (-1) ** m
     return scipy.special.sph_harm(m, n, phi, theta) * (-1) ** m
 
-
+@njit
 def SphericalHarmonicsFactor(n):
     """
     Calculates a factor used in the spherical harmonics of degree n.
@@ -128,7 +126,6 @@ def SphericalHarmonicsFactor(n):
     # The book uses spherical harmonics without this factor, so this function can be used to remove it.
     # See Formula (6.58) in Liu2009
     return math.sqrt((2 * n + 1) / (4 * math.pi))
-
 
 def AssociatedLegendre(m, n, x):
     """
@@ -140,7 +137,6 @@ def AssociatedLegendre(m, n, x):
     """
     return scipy.special.lpmv(m, n, x) * (-1) ** m
 
-
 class FastOnm:
     """
     Outer function Onm
@@ -148,22 +144,15 @@ class FastOnm:
     """
 
     def __init__(self, maxOrder, k: complex, spherical):
-        self.cache = {}
-        for n in range(maxOrder + 1):
-            for m in range(-n, n + 1):
-                self.cache[(n, m)] = FastOnm._calc(m, n, k, spherical)
-
-    @staticmethod
-    def _calc(m, n, k: complex, spherical):
         spherical = spherical.reshape((-1, 3)).astype(float)
         r = spherical[:, 0]
         theta = spherical[:, 1]
         phi = spherical[:, 2]
-        result = Ynm(m, n, theta, phi) * sphericalHankelFirstKind(n, k.real * r) / SphericalHarmonicsFactor(n)
-        result = result.flatten()
-        if len(result) == 1:
-            result = result[0]
-        return result
+        self.cache = np.zeros((maxOrder+1, maxOrder*2+1, spherical.shape[0]),dtype=complex)
+        for n in range(maxOrder + 1):
+            factor = sphericalHankelFirstKind(n, k.real * r) / SphericalHarmonicsFactor(n)
+            for m in range(-n, n + 1):
+                self.cache[n, maxOrder + m,:] = factor * Ynm(m, n, theta, phi)
 
     def __getitem__(self, item):
         return self.cache[item]
@@ -176,10 +165,11 @@ class FastInm:
     """
 
     def __init__(self, maxOrder, k: complex, spherical):
-        self.cache = {}
+        spherical = spherical.reshape((-1,3)).astype(float)
+        self.cache = np.zeros((maxOrder+1, maxOrder*2+1, spherical.shape[0]),dtype=complex)
         for n in range(maxOrder + 1):
             for m in range(-n, n + 1):
-                self.cache[(n, m)] = FastInm._calc(m, n, k, spherical)
+                self.cache[n, maxOrder + m,:] = FastInm._calc(m, n, k, spherical)
 
     @staticmethod
     def _calc(m, n, k: complex, spherical):
@@ -203,10 +193,11 @@ class FastDerivInm:
     """
 
     def __init__(self, maxOrder, k: complex, spherical, nvec):
-        self.cache = {}
+        spherical = spherical.reshape((-1, 3)).astype(float)
+        self.cache = np.zeros((maxOrder+1, maxOrder*2+1, spherical.shape[0]),dtype=complex)
         for n in range(maxOrder + 1):
             for m in range(-n, n + 1):
-                self.cache[(n, m)] = FastDerivInm._calc(m, n, k, spherical, nvec)
+                self.cache[n, maxOrder + m,:] = FastDerivInm._calc(m, n, k, spherical, nvec)
 
     @staticmethod
     def _calc(m, n, k: complex, spherical, nvec):
