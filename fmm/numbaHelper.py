@@ -9,6 +9,10 @@ def numbaCompile():
     Subsequent fmm operations will no longer require compilations, allowing more accurate performance tests.
     """
     start = time.time()
+
+    singularityCheck(np.ones(1,dtype=int), np.ones(1,dtype=int)[0])
+    singularityCheck(np.ones(1, dtype=float), 0)
+
     expansionOrder = 1
 
     coefficientMatrix = np.ones((expansionOrder + 1, expansionOrder * 2 + 1), dtype=complex)
@@ -43,6 +47,9 @@ def numbaCompile():
     M2L_kernel(Ln, interMn, wnm, expansionOrder, onmCache)
     L2L_kernel(Ln, childLn, wnm, expansionOrder, inmCache)
     L2P_kernel(yVec, localDofId, Ln, expansionOrder, k, inmCache)
+
+    toSphericalVec(np.ones(3, dtype=float))
+    toSphericalVec(np.ones((1, 3), dtype=float))
 
     duration = time.time() - start
     print("numba compilation took " + str(duration))
