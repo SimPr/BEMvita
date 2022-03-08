@@ -66,6 +66,7 @@ class OctreeNode:
         :param maxLevel: Maximum level in the octree
         """
         self.cache = None
+        self.skipM2L = True
 
         self.tree: Octree = tree
         self.parent: Optional[OctreeNode] = None
@@ -128,7 +129,7 @@ class OctreeNode:
                 "P2M": {},
                 "L2P": {}
             }
-
+        self.skipM2L = True
         self.Mn = np.zeros((self.tree.expansionOrder + 1, self.tree.expansionOrder * 2 + 1), dtype=complex)
         self.Ln = np.zeros((self.tree.expansionOrder + 1, self.tree.expansionOrder * 2 + 1), dtype=complex)
 
@@ -227,6 +228,8 @@ class OctreeNode:
 
         self.P2MHelper(ngp, fun)
 
+        self.skipM2L = (np.max(self.Mn) == 0 and np.min(self.Mn) == 0)
+
     def P2M(self):
         ngp = 6
 
@@ -255,6 +258,8 @@ class OctreeNode:
 
         self.P2MHelper(ngp, fun)
 
+        self.skipM2L = (np.max(self.Mn) == 0 and np.min(self.Mn) == 0)
+
     def M2M(self):
         for i in range(len(self.children)):
             child: OctreeNode = self.children[i]
@@ -264,9 +269,11 @@ class OctreeNode:
             inmCache = self.tree.cache["tree"]["Inm"][self.level][i].cache
             M2M_kernel(self.Mn, child.Mn, self.tree.wigner.wnm, self.tree.expansionOrder, inmCache)
 
+        self.skipM2L = (np.max(self.Mn) == 0 and np.min(self.Mn) == 0)
+
     def M2L(self):
         for inter in self.getInteractionList():
-            if np.max(inter.Mn) == 0 and np.min(inter.Mn) == 0:
+            if inter.skipM2L:
                 continue
 
             rvec = self.center - inter.center
