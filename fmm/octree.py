@@ -251,7 +251,7 @@ class OctreeNode:
             if self.tree.addmittance[pNodeId] != 0:
                 a = self.cache["P2M"][pNodeId]["a"]
                 b = self.cache["P2M"][pNodeId]["b"]
-                P2M_ADM_kernel(self.xVec, pNodeId, localDofId, self.Mn, self.tree.expansionOrder, inmCache.cache, inmDCache.cache, a, b)
+                P2M_ADM_kernel(self.xVec, localDofId, self.Mn, self.tree.expansionOrder, inmCache.cache, inmDCache.cache, a, b)
             else:
                 c = self.cache["P2M"][pNodeId]["c"]
                 P2M_FLUX_kernel(self.xVec, localDofId, self.Mn, self.tree.expansionOrder, inmCache.cache, inmDCache.cache, c)
