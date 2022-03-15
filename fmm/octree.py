@@ -319,14 +319,14 @@ class OctreeNode:
                 localPNodeId += 1
                 localDofId += 1
 
-@njit
+@njit(cache=True)
 def P2M_RHS_FLUX_kernel(Mn, expansionOrder, inmCache, factor):
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
             tmp = factor * np.conj(inmCache[n, expansionOrder * 2 + m, :])
             Mn[n][m + expansionOrder] -= np.sum(tmp, axis=0)
 
-@njit
+@njit(cache=True)
 def P2M_ADM_kernel(xVec, localDofId, Mn, expansionOrder, inmCache, inmDCache, a, b):
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
@@ -335,7 +335,7 @@ def P2M_ADM_kernel(xVec, localDofId, Mn, expansionOrder, inmCache, inmDCache, a,
             tmp = a * (b * np.conj(inm) * xVec[localDofId] - inmD * xVec[0])
             Mn[n][m + expansionOrder] -= np.sum(tmp, axis=0)
 
-@njit
+@njit(cache=True)
 def P2M_FLUX_kernel(xVec, localDofId, Mn, expansionOrder, _inmCache, inmDCache, c):
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
@@ -343,7 +343,7 @@ def P2M_FLUX_kernel(xVec, localDofId, Mn, expansionOrder, _inmCache, inmDCache, 
             tmp = inmD * c * xVec[localDofId]
             Mn[n][m + expansionOrder] += np.sum(tmp, axis=0)
 
-@njit
+@njit(cache=True)
 def L2P_kernel(yVec, localDofId, Ln, expansionOrder, k, inmCache):
     ctmp = 0 + 0j
     for n in range(0, expansionOrder + 1):
@@ -353,7 +353,7 @@ def L2P_kernel(yVec, localDofId, Ln, expansionOrder, k, inmCache):
     add = ctmp * 1j * k * 1.0 / (4.0 * np.pi)
     yVec[localDofId] += add
 
-@njit
+@njit(cache=True)
 def M2M_kernel(Mn, childMn,  wnm, expansionOrder, inmCache):
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
@@ -369,7 +369,7 @@ def M2M_kernel(Mn, childMn,  wnm, expansionOrder, inmCache):
                                     m1 + expansionOrder][k] * inmCache[k, expansionOrder * 2 -m - m1, 0] * factor
             Mn[n][m + expansionOrder] += ctmp
 
-@njit
+@njit(cache=True)
 def L2L_kernel(Ln, childLn, wnm, expansionOrder, inmCache):
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
@@ -386,7 +386,7 @@ def L2L_kernel(Ln, childLn, wnm, expansionOrder, inmCache):
 
             childLn[n][m + expansionOrder] += ctmp
 
-@njit
+@njit(cache=True)
 def M2L_kernel(Ln, interMn, wnm, expansionOrder, onmCache):
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
