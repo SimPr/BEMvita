@@ -36,7 +36,7 @@ def sphericalHankelFirstKind(n, z):
     return scipy.special.spherical_jn(n, z, derivative=False) + 1j * scipy.special.spherical_yn(n, z, derivative=False)
 
 
-@njit
+@njit(cache=True)
 def toSpherical(x, y, z):
     """
     Translates a cartesian coordinate into a spherical coordinate (physical convention).
@@ -57,7 +57,7 @@ def toSpherical(x, y, z):
     return r, theta, phi
 
 
-@njit
+@njit(cache=True)
 def toCartesian(r, theta, phi):
     """
     Translates a spherical coordinate (physical convention) into a cartesian coordinate.
@@ -73,7 +73,7 @@ def toCartesian(r, theta, phi):
     return x, y, z
 
 
-@njit
+@njit(cache=True)
 def toSphericalVec(cartesian):
     """
     Translates a vector of cartesian coordinates into a spherical coordinates (physical convention).
@@ -92,7 +92,7 @@ def toSphericalVec(cartesian):
     return spherical
 
 
-@njit
+@njit(cache=True)
 def toCartesianVec(spherical):
     """
     Translates a vector of spherical coordinates (physical convention) into a cartesian coordinates.
@@ -124,7 +124,7 @@ def Ynm(m, n, theta, phi):
     return scipy.special.sph_harm(m, n, phi, theta) * (-1) ** m
 
 
-@njit
+@njit(cache=True)
 def SphericalHarmonicsFactor(n):
     """
     Calculates a factor used in the spherical harmonics of degree n.
@@ -270,12 +270,12 @@ class Wigner:
 
     def __init__(self, size: int):
         self.size = size
-        wignerCache = {}
+        self.wignerCache = {}
 
         def getWigner(a, b, c, d, e, f):
-            if not (a, b, c, d, e, f) in wignerCache:
-                wignerCache[(a, b, c, d, e, f)] = wigner3j(2 * a, 2 * b, 2 * c, 2 * d, 2 * e, 2 * f)
-            return wignerCache[(a, b, c, d, e, f)]
+            if not (a, b, c, d, e, f) in self.wignerCache:
+                self.wignerCache[(a, b, c, d, e, f)] = wigner3j(2 * a, 2 * b, 2 * c, 2 * d, 2 * e, 2 * f)
+            return self.wignerCache[(a, b, c, d, e, f)]
 
         def computeW(_n1, _n2, _m1, _m2, _l):
             wigner1 = getWigner(_n1, _n2, _l, 0, 0, 0)
@@ -298,6 +298,7 @@ class Wigner:
                         for l_ in range(abs(n1 - n2), n1 + n2 + 1):
                             if (((n2 + n1 - l_) % 2) == 0) and (l_ >= abs(m1 + m2)):
                                 self.wnm[n1][n2][m1 + size][m2 + size][l_] = computeW(n1, n2, m1, m2, l_)
+        self.wignerCache = {}
 
     def getWnm(self, n1, n2, m1, m2, l_):
         return self.wnm[n1][n2][m1 + self.size][m2 + self.size][l_]
