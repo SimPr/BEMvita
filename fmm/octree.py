@@ -733,9 +733,6 @@ class Octree(scipy.sparse.linalg.LinearOperator):
     def _matvec(self, x):
         self.solverIterations += 1
         print("solverIterations = " + str(self.solverIterations))
-        print("x=", x[0])
-        trueY = self.A @ x
-
 
         def func_copyX(node: OctreeNode):
             node.reset()
@@ -754,8 +751,6 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                 y[self.discMesh.elements[node.elementIds].flatten()] += node.yVec
 
         self.iterate(func_combineY, minLevel=2)
-        print("y=", y[0])
-        print("z=", trueY[0])
         return y
 
     def solve(self):
