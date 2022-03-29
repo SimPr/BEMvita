@@ -130,8 +130,9 @@ class OctreeNode:
                 "L2P": {}
             }
         self.skipM2L = True
-        self.Mn = np.zeros((self.tree.expansionOrders[self.level] + 1, self.tree.expansionOrders[self.level] * 2 + 1), dtype=complex)
-        self.Ln = np.zeros((self.tree.expansionOrders[self.level] + 1, self.tree.expansionOrders[self.level] * 2 + 1), dtype=complex)
+        if self.level >= 2:
+            self.Mn = np.zeros((self.tree.expansionOrders[self.level] + 1, self.tree.expansionOrders[self.level] * 2 + 1), dtype=complex)
+            self.Ln = np.zeros((self.tree.expansionOrders[self.level] + 1, self.tree.expansionOrders[self.level] * 2 + 1), dtype=complex)
 
         if self.leaf:
             self.rhs = np.zeros(self.npnodes, dtype=complex)
@@ -515,6 +516,9 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                     self.expansionOrders[i] = self.expansionOrders[i - 1]
                     i += 1
 
+        # the first two levels do not have far field interactions
+        self.expansionOrders[0:2] = 0
+
         self.root = OctreeNode(self, 0, 0, self.minLevel, self.maxLevel)
         self.nearField = None
         self.clusters[0] = [self.root]
@@ -538,8 +542,8 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.expansionOrders = self.expansionOrders[0:self.maxLevel + 1]
         self.maxExpansionOrder = np.max(self.expansionOrders)
         print("The following expansion orders will be used:")
-        for i, o in enumerate(self.expansionOrders):
-            print("Level " + str(i) + ": " + str(o))
+        for i in range(2, len(self.expansionOrders)):
+            print("Level " + str(i) + ": " + str(self.expansionOrders[i]))
 
     def initCaches(self):
         self.cache = {
