@@ -9,6 +9,7 @@ from fmm.discMesh import DiscMesh
 from scipy import sparse
 import scipy.sparse.linalg
 from shapeIntFunc import calcNvecJdet
+import collections
 
 
 def printMatrix(matrix):
@@ -267,7 +268,8 @@ class OctreeNode:
                 continue
 
             inmCache = self.tree.cache["tree"]["Inm"][self.level][i].cache
-            M2M_kernel(self.Mn, child.Mn, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], self.tree.expansionOrders[self.level+1], inmCache)
+            M2M_kernel(self.Mn, child.Mn, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], self.tree.expansionOrders[self.level + 1],
+                       inmCache)
 
         self.skipM2L = (np.max(self.Mn) == 0 and np.min(self.Mn) == 0)
 
@@ -297,7 +299,8 @@ class OctreeNode:
         for i in range(len(self.children)):
             child: OctreeNode = self.children[i]
             inmCache = self.tree.cache["tree"]["Inm"][self.level][i].cache
-            L2L_kernel(self.Ln, child.Ln, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], self.tree.expansionOrders[self.level+1], inmCache)
+            L2L_kernel(self.Ln, child.Ln, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], self.tree.expansionOrders[self.level + 1],
+                       inmCache)
 
     def L2P(self):
         if np.max(self.Ln) == 0 and np.min(self.Ln) == 0:
@@ -319,12 +322,14 @@ class OctreeNode:
                 localPNodeId += 1
                 localDofId += 1
 
+
 @njit(cache=True)
 def P2M_RHS_FLUX_kernel(Mn, maxExpansionOrder, expansionOrder, inmCache, factor):
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
             tmp = factor * np.conj(inmCache[n, maxExpansionOrder * 2 + m, :])
             Mn[n][m + expansionOrder] -= np.sum(tmp, axis=0)
+
 
 @njit(cache=True)
 def P2M_ADM_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, inmCache, inmDCache, a, b):
@@ -335,6 +340,7 @@ def P2M_ADM_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, inmC
             tmp = a * (b * np.conj(inm) * xVec[localDofId] - inmD * xVec[0])
             Mn[n][m + expansionOrder] -= np.sum(tmp, axis=0)
 
+
 @njit(cache=True)
 def P2M_FLUX_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, _inmCache, inmDCache, c):
     for n in range(0, expansionOrder + 1):
@@ -342,6 +348,7 @@ def P2M_FLUX_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, _in
             inmD = inmDCache[n, maxExpansionOrder * 2 + m]
             tmp = inmD * c * xVec[localDofId]
             Mn[n][m + expansionOrder] += np.sum(tmp, axis=0)
+
 
 @njit(cache=True)
 def L2P_kernel(yVec, localDofId, Ln, maxExpansionOrder, expansionOrder, k, inmCache):
@@ -353,8 +360,9 @@ def L2P_kernel(yVec, localDofId, Ln, maxExpansionOrder, expansionOrder, k, inmCa
     add = ctmp * 1j * k * 1.0 / (4.0 * np.pi)
     yVec[localDofId] += add
 
+
 @njit(cache=True)
-def M2M_kernel(Mn, childMn,  wnm, maxExpansionOrder, expansionOrder, childExpansionOrder, inmCache):
+def M2M_kernel(Mn, childMn, wnm, maxExpansionOrder, expansionOrder, childExpansionOrder, inmCache):
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
             ctmp = 0 + 0j
@@ -366,8 +374,9 @@ def M2M_kernel(Mn, childMn,  wnm, maxExpansionOrder, expansionOrder, childExpans
                     factor = (2.0 * n1 + 1.0) * pn1 * childMn[n1][-m1 + childExpansionOrder]
                     for k in range(offset + kStart, n + n1 + 1 + offset, 2):
                         ctmp += wnm[n][n1][m + maxExpansionOrder][
-                                    m1 + maxExpansionOrder][k] * inmCache[k, maxExpansionOrder * 2 -m - m1, 0] * factor
+                                    m1 + maxExpansionOrder][k] * inmCache[k, maxExpansionOrder * 2 - m - m1, 0] * factor
             Mn[n][m + expansionOrder] += ctmp
+
 
 @njit(cache=True)
 def L2L_kernel(Ln, childLn, wnm, maxExpansionOrder, expansionOrder, childExpansionOrder, inmCache):
@@ -382,9 +391,10 @@ def L2L_kernel(Ln, childLn, wnm, maxExpansionOrder, expansionOrder, childExpansi
                     factor = Ln[n1][m1 + expansionOrder] * (2.0 * n1 + 1.0) * pn1
                     for k in range(offset + kStart, n + n1 + 1 + offset, 2):
                         ctmp += wnm[n1][n][m1 + maxExpansionOrder][
-                                    -m + maxExpansionOrder][k] * inmCache[k, maxExpansionOrder * 2 + m - m1,0] * factor
+                                    -m + maxExpansionOrder][k] * inmCache[k, maxExpansionOrder * 2 + m - m1, 0] * factor
 
             childLn[n][m + childExpansionOrder] += ctmp
+
 
 @njit(cache=True)
 def M2L_kernel(Ln, interMn, wnm, maxExpansionOrder, expansionOrder, onmCache):
@@ -409,16 +419,26 @@ def M2L_kernel(Ln, interMn, wnm, maxExpansionOrder, expansionOrder, onmCache):
                     factor = (2 * n1 + 1) * pn1 * interMn[n1][m1 + expansionOrder]
                     for k in range(offset + kStart, n + n1 + 1 + offset, 2):
                         ctmp += wnm[n1][n][m1 + maxExpansionOrder][
-                                    m + maxExpansionOrder][k] * onmCache[k, maxExpansionOrder * 2 + m + m1,0] * factor
+                                    m + maxExpansionOrder][k] * onmCache[k, maxExpansionOrder * 2 + m + m1, 0] * factor
 
             Ln[n][m + expansionOrder] += ctmp
 
+
 class OctreeParams:
-    def __init__(self, expansionOrder=3, maxElementsPerCell=64, minDepth=0, maxDepth=4, c0=5.0, maxK=1+1j):
-        self.expansionOrder = expansionOrder
+    def __init__(self, maxElementsPerCell=64, minDepth=0, maxDepth=4, expansionOrder=None, c0=5.0, maxK=1 + 1j):
+        """
+        Creates an OctreeParams object that can be used to define optional parameters for the octree generation.
+        :param maxElementsPerCell: If an octree cell contains more elements, it will be split into eight children.
+        :param minDepth: Minimum depth of the octree. (Depth is the number of levels. At least 3 levesl are required to get FMM interactions)
+        :param maxDepth: Maximum depth of the octree. (Depth is the number of levels. At least 3 levesl are required to get FMM interactions)
+        :param expansionOrder: Manually define expansion order. Can be a scalar int, a sequence of ints or a function that takes the level and returns the expansionOrder
+        :param c0: Paremeter used to adaptively determine the expansion order. Higher values mean higher expansion orders. (6.73 in Liu2009)
+        :param maxK: Maximum wave number for which the octree is used. This is required to adaptively determine the maximum required expansion order. (6.73 in Liu2009)
+        """
         self.maxElementsPerCell = maxElementsPerCell
         self.minDepth = minDepth
         self.maxDepth = maxDepth
+        self.expansionOrder = expansionOrder
         self.maxK = maxK
         self.c0 = c0
 
@@ -468,10 +488,33 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.hierarchy = [{} for _ in range(self.maxLevel + 1)]
         self.clusters = [[] for _ in range(self.maxLevel + 1)]
         self.nonEmptyClusters = [[] for _ in range(self.maxLevel + 1)]
-        self.expansionOrders = np.zeros(self.maxLevel + 1, dtype=int)
-        for i in range(self.maxLevel + 1):
-            D = self.rootDiameter / (2 ** i)
-            self.expansionOrders[i] = int(params.maxK * D + params.c0 * np.log(params.maxK * D + np.pi))
+        self.expansionOrders = np.ones(self.maxLevel + 1, dtype=int)
+        if params.expansionOrder is None:
+            for i in range(self.maxLevel + 1):
+                # (6.73 in Liu2009)
+                D = self.rootDiameter / (2 ** i)
+                self.expansionOrders[i] = int(params.maxK * D + params.c0 * np.log(params.maxK * D + np.pi))
+        else:
+            # constant expansion order
+            if isinstance(params.expansionOrder, int):
+                self.expansionOrders *= params.expansionOrder
+            # function as expansion order
+            elif callable(params.expansionOrder):
+                for i in range(self.maxLevel + 1):
+                    self.expansionOrders[i] = params.expansionOrder(i)
+            # iterable as expansion order
+            else:
+                i = 0
+                for o in iter(params.expansionOrder):
+                    self.expansionOrders[i] = o
+                    i += 1
+                    # if too many valuse are specified, stop
+                    if i == len(self.expansionOrders):
+                        break
+                # if too few values are specified, fill the remaining levels with the last specified value
+                while i < self.maxLevel + 1:
+                    self.expansionOrders[i] = self.expansionOrders[i - 1]
+                    i += 1
 
         self.root = OctreeNode(self, 0, 0, self.minLevel, self.maxLevel)
         self.nearField = None
@@ -495,8 +538,9 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.nonEmptyClusters = [self.nonEmptyClusters[i] for i in range(self.maxLevel + 1)]
         self.expansionOrders = self.expansionOrders[0:self.maxLevel + 1]
         self.maxExpansionOrder = np.max(self.expansionOrders)
-        for i in self.expansionOrders:
-            print(i)
+        print("The following expansion orders will be used:")
+        for i, o in enumerate(self.expansionOrders):
+            print("Level " + str(i) + ": " + str(o))
 
     def initCaches(self):
         self.cache = {
@@ -572,9 +616,6 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         meshDimensions = meshMax - meshMin
         self.meshCenter = meshMin + meshDimensions / 2
         self.rootDiameter = np.max(meshDimensions, axis=0)
-
-        #self.meshCenter = np.asarray([-3.607520169068845e-05,  1.3412573446891507e-05,  0.534505690525312])
-        #self.rootDiameter = 1.495788076336219
 
         self.minBound = self.meshCenter - self.rootDiameter * 0.5
         self.maxBound = self.meshCenter + self.rootDiameter * 0.5
