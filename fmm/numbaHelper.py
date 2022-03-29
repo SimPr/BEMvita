@@ -13,7 +13,7 @@ def numbaCompile():
     singularityCheck(np.ones(1,dtype=int), np.ones(1,dtype=int)[0])
     singularityCheck(np.ones(1, dtype=float), 0)
 
-    expansionOrder = 1
+    expansionOrder = np.ones(1,dtype=int)[0]
 
     coefficientMatrix = np.ones((expansionOrder + 1, expansionOrder * 2 + 1), dtype=complex)
     vector = np.ones(3, dtype=complex)
@@ -40,13 +40,13 @@ def numbaCompile():
     inmCache = FastInm(2 * expansionOrder, k, z).cache
     onmCache = FastOnm(2 * expansionOrder, k, z).cache
 
-    P2M_RHS_FLUX_kernel(Mn, expansionOrder, inmCache, factor)
-    P2M_ADM_kernel(xVec, localDofId, Mn, expansionOrder, inmCache, inmDCache, a, b)
-    P2M_FLUX_kernel(xVec, localDofId, Mn, expansionOrder, inmCache, inmDCache, c)
-    M2M_kernel(Mn, childMn, wnm, expansionOrder, inmCache)
-    M2L_kernel(Ln, interMn, wnm, expansionOrder, onmCache)
-    L2L_kernel(Ln, childLn, wnm, expansionOrder, inmCache)
-    L2P_kernel(yVec, localDofId, Ln, expansionOrder, k, inmCache)
+    P2M_RHS_FLUX_kernel(Mn, expansionOrder, expansionOrder, inmCache, factor)
+    P2M_ADM_kernel(xVec, localDofId, Mn, expansionOrder, expansionOrder, inmCache, inmDCache, a, b)
+    P2M_FLUX_kernel(xVec, localDofId, Mn, expansionOrder, expansionOrder, inmCache, inmDCache, c)
+    M2M_kernel(Mn, childMn, wnm, expansionOrder, expansionOrder, expansionOrder, inmCache)
+    M2L_kernel(Ln, interMn, wnm, expansionOrder, expansionOrder, onmCache)
+    L2L_kernel(Ln, childLn, wnm, expansionOrder, expansionOrder, expansionOrder, inmCache)
+    L2P_kernel(yVec, localDofId, Ln, expansionOrder, expansionOrder, k, inmCache)
 
     toSphericalVec(np.ones(3, dtype=float))
     toSphericalVec(np.ones((1, 3), dtype=float))
