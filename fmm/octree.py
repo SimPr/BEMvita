@@ -9,7 +9,6 @@ from fmm.discMesh import DiscMesh
 from scipy import sparse
 import scipy.sparse.linalg
 from shapeIntFunc import calcNvecJdet
-import collections
 
 
 def printMatrix(matrix):
@@ -101,7 +100,7 @@ class OctreeNode:
 
         self.leaf: bool = False
 
-        if level == maxLevel or (self.npnodes <= self.tree.maxElementsPerCell and level >= minLevel):
+        if level == maxLevel or (len(self.elementIds) <= self.tree.maxElementsPerCell and level >= minLevel):
             self.leaf = True
 
         self.Mn = None
@@ -425,19 +424,19 @@ def M2L_kernel(Ln, interMn, wnm, maxExpansionOrder, expansionOrder, onmCache):
 
 
 class OctreeParams:
-    def __init__(self, maxElementsPerCell=64, minDepth=0, maxDepth=4, expansionOrder=None, c0=5.0, maxK=1 + 1j):
+    def __init__(self, maxElementsPerCell=64, minLevel=2, maxLevel=4, expansionOrder=None, c0=5.0, maxK=1 + 1j):
         """
         Creates an OctreeParams object that can be used to define optional parameters for the octree generation.
         :param maxElementsPerCell: If an octree cell contains more elements, it will be split into eight children.
-        :param minDepth: Minimum depth of the octree. (Depth is the number of levels. At least 3 levesl are required to get FMM interactions)
-        :param maxDepth: Maximum depth of the octree. (Depth is the number of levels. At least 3 levesl are required to get FMM interactions)
+        :param minLevel: Lower bound for leaf level. At least level 2 is required to have far field interactions.
+        :param maxLevel: Upper bound for leaf level.
         :param expansionOrder: Manually define expansion order. Can be a scalar int, a sequence of ints or a function that takes the level and returns the expansionOrder
         :param c0: Paremeter used to adaptively determine the expansion order. Higher values mean higher expansion orders. (6.73 in Liu2009)
         :param maxK: Maximum wave number for which the octree is used. This is required to adaptively determine the maximum required expansion order. (6.73 in Liu2009)
         """
         self.maxElementsPerCell = maxElementsPerCell
-        self.minDepth = minDepth
-        self.maxDepth = maxDepth
+        self.minLevel = minLevel
+        self.maxLevel = maxLevel
         self.expansionOrder = expansionOrder
         self.maxK = maxK
         self.c0 = c0
@@ -454,8 +453,8 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             params = OctreeParams()
 
         self.maxElementsPerCell = params.maxElementsPerCell
-        self.minLevel = params.minDepth
-        self.maxLevel = params.maxDepth - 1
+        self.minLevel = params.minLevel
+        self.maxLevel = params.maxLevel
         self.cache = None
 
         self.conf: Conf = Conf(conf)
