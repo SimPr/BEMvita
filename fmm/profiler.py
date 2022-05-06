@@ -2,4 +2,11 @@ import cProfile
 
 
 def profile(fun, sort=-1, filename=None):
-    cProfile.runctx("fun()", {'fun': fun}, {}, sort=sort, filename=filename)
+    ret = [None]
+
+    def retFun():
+        ret[0] = fun()
+
+    cProfile.runctx("fun()", {'fun': retFun}, {}, sort=sort, filename=filename)
+    return ret[0]
+
