@@ -192,6 +192,8 @@ def BEM3D():
                                sort='tottime', filename='out/prof/tangential.prof')
 
             avoidDenseInversion = True
+
+            # TODO: use FMM specific function that does not calculate S and rhs and hopefully runs faster (only interactions between nearby elements need to be considered)
             S, rhs, brackets, phi_a = profile(lambda:assembleViscothermalSystem1VarPa(conf, discMesh, G_a, G_h, G_v, H_a, H_h, H_v, C0, DT1, DT2, vb_n, vb_t1, vb_t2, p_inc,
                                               addIncidentPressure, avoidDenseInversion),
                                               sort='tottime', filename='out/prof/system.prof')
@@ -201,6 +203,7 @@ def BEM3D():
             profile(octree.setup, sort='tottime', filename='out/prof/setup.prof')
 
             octree.lossy = True
+            # TODO: Use fmm to calculate this
             octree.b = rhs
             profile(octree.solve, sort='tottime', filename='out/prof/solve.prof')
             if fmm == 2:

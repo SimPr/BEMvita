@@ -464,6 +464,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
     TOLERANCE = 1e-16  # ensures no nodes are at the domain of the unit cube
     GP = getAllGaussPoints()
 
+    # TODO: Improve this. Do lossy in one run with twice the coefficients
     BOTH = 0
     G_ONLY = 1
     H_ONLY = 2
@@ -475,6 +476,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         if params is None:
             params = OctreeParams()
 
+        # TODO: Add as parameter
         self.lossy = False
 
         self.maxElementsPerCell = params.maxElementsPerCell
@@ -812,6 +814,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             if node.leaf:
                 y[self.discMesh.elements[node.elementIds].flatten()] += node.yVec
 
+        # TODO: create own near field for every mode (lossy and normal) to avoid recalculation
         if not self.lossy:
             self.buildNearField()
             self.iterate(func_copyX, minLevel=2)
