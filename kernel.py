@@ -1076,14 +1076,14 @@ def assembleViscothermalSystem1VarPa(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT
         
         # assemble S
         #S =  np.memmap('./out/S.mymemmap', dtype=complex, mode='w+', shape=(nN,nN))
-        S = (G_a @ (- G_hinvH_h.multiply(r_ah) + MxInv.dot(
-                     (G_vinvH_v.multiply(t1x.T*nx+t1y.T*ny+t1z.T*nz)                    
-                      + DT1.multiply(t1x.T*t1x+t1y.T*t1y+t1z.T*t1z)                            
+        brackets = (- G_hinvH_h.multiply(r_ah) + MxInv.dot(
+                     (G_vinvH_v.multiply(t1x.T*nx+t1y.T*ny+t1z.T*nz)
+                      + DT1.multiply(t1x.T*t1x+t1y.T*t1y+t1z.T*t1z)
                       + DT2.multiply(t1x.T*t2x+t1y.T*t2y+t1z.T*t2z)) @ DT1.multiply(r_ah2)
-                    +(G_vinvH_v.multiply(t2x.T*nx+t2y.T*ny+t2z.T*nz)                   
-                      + DT1.multiply(t2x.T*t1x+t2y.T*t1y+t2z.T*t1z)                       
+                    +(G_vinvH_v.multiply(t2x.T*nx+t2y.T*ny+t2z.T*nz)
+                      + DT1.multiply(t2x.T*t1x+t2y.T*t1y+t2z.T*t1z)
                       + DT2.multiply(t2x.T*t2x+t2y.T*t2y+t2z.T*t2z)) @ DT2.multiply(r_ah2))).toarray()
-            + phi_a*H_a)
+        S = (G_a @ brackets + phi_a*H_a)
         del H_a,G_hinvH_h,r_ah,r_ah2
         
         # assemble rhs by use of sparsely stored intermediate matrices and BC-vectors
@@ -1096,9 +1096,9 @@ def assembleViscothermalSystem1VarPa(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT
                        + DT1.multiply(t2x.T*t1x+t2y.T*t1y+t2z.T*t1z)                       
                        + DT2.multiply(t2x.T*t2x+t2y.T*t2y+t2z.T*t2z)) @ v_b_t2)).toarray() 
             - p_inc_mod)                
-        del G_a,MxInv,G_vinvH_v,DT1,DT2,v_b_n,v_b_t1,v_b_t2,p_inc_mod,nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z,phi_a
-    
-    return S,rhs
+        del G_a,MxInv,G_vinvH_v,DT1,DT2,v_b_n,v_b_t1,v_b_t2,p_inc_mod,nx,ny,nz,t1x,t1y,t1z,t2x,t2y,t2z
+
+    return S,rhs, brackets, phi_a
 
 def solveSystem(S,rhs,numUnknowns):
     """
