@@ -475,7 +475,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         if params is None:
             params = OctreeParams()
 
-        self.lossy = True
+        self.lossy = False
 
         self.maxElementsPerCell = params.maxElementsPerCell
         self.minLevel = params.minLevel

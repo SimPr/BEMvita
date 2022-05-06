@@ -89,7 +89,7 @@ def BEM3D():
         from fmm.profiler import profile
 
         freqDependConfig(conf, 0)
-        octree = Octree(conf, contMesh, discMesh, veloIdx, admIdx, OctreeParams(maxElementsPerCell=8, expansionOrder=4))
+        octree = Octree(conf, contMesh, discMesh, veloIdx, admIdx, OctreeParams(minLevel=3, maxLevel=4, expansionOrder=7, maxElementsPerCell=8))
         for f in range(len(conf['freqList'])):  # frequency loop
             print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz started!")
             freqDependConfig(conf, f)
