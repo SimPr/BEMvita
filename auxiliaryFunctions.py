@@ -289,7 +289,7 @@ def shiftIntoSameOrigin(fpMesh,contMesh):
 ######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
 from scipy.sparse import diags
 from multiprocessing import Process, Queue
-import resource
+#import resource
 import time
 
 from localCoordinates import separateNodalCoordinates
@@ -355,9 +355,9 @@ def evalProcessTimeAndPeakMemory(module_name,func_name,func_inputs,n_iter):
     def bench(queue,func,func_inputs):
         
         start_time = time.time()
-        start_mem = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss # peak memory usage (kilobytes on Linux, bytes on Mac OS) 
+        start_mem = 0 # resource.getrusage(resource.RUSAGE_SELF).ru_maxrss # peak memory usage (kilobytes on Linux, bytes on Mac OS)
         func(*func_inputs)
-        stop_mem = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        stop_mem = 0 # resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         stop_time = time.time()
         queue.put((float(stop_mem - start_mem), float(stop_time - start_time)))
     
