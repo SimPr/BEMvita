@@ -64,7 +64,7 @@ def BEM3D():
     except KeyError: veloIdx,admIdx = getTaggedBoundaryIndices(conf["tagNameVeloBC"],conf["tagNameAdmBC"],discMesh)
     
 ##### PROCESSING: BOUNDARY SOLUTION ###########################################
-    
+
     ## testcase specific excitation ##
     vb_n = lil_matrix((discMesh["numNodes"],1),dtype=float)
     vb_t1 = lil_matrix((discMesh["numNodes"],1),dtype=float)
@@ -85,65 +85,135 @@ def BEM3D():
     
     # initialize solution array
     p_a_array = np.zeros((discMesh["numNodes"],len(conf["freqList"])),dtype=complex)
-    if evaluateFieldPoints: dp_a_array = np.zeros((discMesh["numNodes"],len(conf["freqList"])),dtype=complex)
-    if calcLosslessPressure: p_array = np.zeros((discMesh["numNodes"],len(conf["freqList"])),dtype=complex)
-        
-    for f in range(len(conf["freqList"])): # frequency loop
-    
-        print("Calculation of viscothermal acoustic pressure at physical nodes for "+ str(conf["freqList"][f])+" Hz started!")
-        
-        # load frequency dependend material and model properties
-        freqDependConfig(conf,f)
-        viscothermalFreqDependConfig(conf,f)
-        
-        # initialize, calculate and assemble global system matrices
-        G_a,G_h,G_v,H_a,H_h,H_v,C0 = assembleViscothermalMatrices(conf,discMesh,contMesh,discMesh["numNodes"],discMesh["nodes"],integrateSingular)
-        DT1,DT2 = tangentialDerivativeMatrices(conf,contMesh,discMesh)
-        #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem1VarPa",(conf,discMesh['numNodes'],G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,False),30)      
-        #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem1VarPa",(conf,discMesh['numNodes'],G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,True),30)      
-        #sys.exit()
-        S, rhs = assembleViscothermalSystem1VarPa(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,avoidDenseInversion)       
-        
-        if safeMatrices:
-            np.save('./out/G_a.npy', G_a)
-            np.save('./out/H_a.npy', H_a)
-            np.save('./out/C0.npy', C0)
-            save_npz('./out/G_h.npz', G_h)
-            save_npz('./out/G_v.npz', G_v)
-            save_npz('./out/H_h.npz', H_h)
-            save_npz('./out/H_v.npz', H_v)
-            save_npz('./out/DT1.npz', DT1)
-            save_npz('./out/DT2.npz', DT2)
-            np.save('./out/vb_n.npy', vb_n)
-            np.save('./out/vb_t1.npy', vb_t1)
-            np.save('./out/vb_t2.npy', vb_t2)
-            if addIncidentPressure: 
-                save_npz('./out/p_inc.npz', p_inc)          
-            np.save('./out/S.npy', S)
-            np.save('./out/rhs.npy', rhs)
-            
-            print("Saving matrices to ./out successfull!")
-        
-        if not evaluateFieldPoints: del G_a,H_a
-        del C0,G_h,G_v,H_h,H_v,DT1,DT2
-        
-        # solve system of equations for x and reconstruct condesed DOFs
-        p_a_array[:,f:f+1] = solveSystem(S,rhs,1)
-        del S,rhs
-        
-        if evaluateFieldPoints:
-            G_ainvH_a = np.linalg.solve(G_a,H_a) # dense direct solver
-            del G_a,H_a
-            dp_a_array[:,f:f+1] = G_ainvH_a.dot(p_a_array[:,f:f+1])
-        
-        print("Calculation of viscothermal acoustic pressure at physical nodes for "+ str(conf["freqList"][f])+" Hz successful!")
 
-        if calcLosslessPressure:
-            print("Calculation of lossless acoustic pressure at physical nodes for "+ str(conf["freqList"][f])+" Hz started!")
-            G,H,c0 = matrixAssembly(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)
-            p_array[:,f:f+1] = np.linalg.solve(H+np.diag(c0[0]),conf['sk']*G @ vb_n)
-            del G,H,c0
-            print("Calculation of lossless acoustic pressure at physical nodes for "+ str(conf["freqList"][f])+" Hz successful!")
+    if evaluateFieldPoints:
+        dp_a_array = np.zeros((discMesh["numNodes"],len(conf["freqList"])),dtype=complex)
+    else:
+        dp_a_array = None
+
+    if calcLosslessPressure:
+        p_array = np.zeros((discMesh["numNodes"],len(conf["freqList"])),dtype=complex)
+    else:
+        p_array = None
+
+    # 0: no FMM
+    # 1: FMM
+    # 2: compare FMM to normal BEM
+    fmm = 1
+
+    if fmm == 2:
+        p_a_array_fmm = p_a_array.copy()
+    else:
+        p_a_array_fmm = None
+
+    if fmm in [0, 2]:
+        for f in range(len(conf["freqList"])): # frequency loop
+
+            print("Calculation of viscothermal acoustic pressure at physical nodes for "+ str(conf["freqList"][f])+" Hz started!")
+
+            # load frequency dependend material and model properties
+            freqDependConfig(conf,f)
+            viscothermalFreqDependConfig(conf,f)
+
+            # initialize, calculate and assemble global system matrices
+            G_a,G_h,G_v,H_a,H_h,H_v,C0 = assembleViscothermalMatrices(conf,discMesh,contMesh,discMesh["numNodes"],discMesh["nodes"],integrateSingular)
+            DT1,DT2 = tangentialDerivativeMatrices(conf,contMesh,discMesh)
+            #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem1VarPa",(conf,discMesh['numNodes'],G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,False),30)
+            #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem1VarPa",(conf,discMesh['numNodes'],G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,True),30)
+            #sys.exit()
+            avoidDenseInversion = True
+            S, rhs, brackets, phi_a = assembleViscothermalSystem1VarPa(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,avoidDenseInversion)
+
+            if safeMatrices:
+                np.save('./out/G_a.npy', G_a)
+                np.save('./out/H_a.npy', H_a)
+                np.save('./out/C0.npy', C0)
+                save_npz('./out/G_h.npz', G_h)
+                save_npz('./out/G_v.npz', G_v)
+                save_npz('./out/H_h.npz', H_h)
+                save_npz('./out/H_v.npz', H_v)
+                save_npz('./out/DT1.npz', DT1)
+                save_npz('./out/DT2.npz', DT2)
+                np.save('./out/vb_n.npy', vb_n)
+                np.save('./out/vb_t1.npy', vb_t1)
+                np.save('./out/vb_t2.npy', vb_t2)
+                if addIncidentPressure:
+                    save_npz('./out/p_inc.npz', p_inc)
+                np.save('./out/S.npy', S)
+                np.save('./out/rhs.npy', rhs)
+
+                print("Saving matrices to ./out successfull!")
+
+            if not evaluateFieldPoints: del G_a,H_a
+            del C0,G_h,G_v,H_h,H_v,DT1,DT2
+
+            # solve system of equations for x and reconstruct condesed DOFs
+            p_a_array[:,f:f+1] = solveSystem(S,rhs,1)
+            del S,rhs
+
+            if evaluateFieldPoints:
+                G_ainvH_a = np.linalg.solve(G_a,H_a) # dense direct solver
+                del G_a,H_a
+                dp_a_array[:,f:f+1] = G_ainvH_a.dot(p_a_array[:,f:f+1])
+
+            print("Calculation of viscothermal acoustic pressure at physical nodes for "+ str(conf["freqList"][f])+" Hz successful!")
+
+            if calcLosslessPressure:
+                print("Calculation of lossless acoustic pressure at physical nodes for "+ str(conf["freqList"][f])+" Hz started!")
+                G,H,c0 = matrixAssembly(conf,discMesh,contMesh,discMesh['numNodes'],discMesh['nodes'],integrateSingular)
+                p_array[:,f:f+1] = np.linalg.solve(H+np.diag(c0[0]),conf['sk']*G @ vb_n)
+                del G,H,c0
+                print("Calculation of lossless acoustic pressure at physical nodes for "+ str(conf["freqList"][f])+" Hz successful!")
+
+    if fmm in [1, 2]:
+        from fmm.octree import Octree, OctreeParams
+        from fmm.profiler import profile
+
+        from fmm.numbaHelper import numbaCompile
+
+        #numbaCompile()
+
+        freqDependConfig(conf, 0)
+        viscothermalFreqDependConfig(conf, 0)
+
+
+        octree = Octree(conf, contMesh, discMesh, veloIdx, admIdx, OctreeParams(minLevel=3, maxLevel=3, expansionOrder=7, maxElementsPerCell=16))
+        for f in range(len(conf['freqList'])):  # frequency loop
+            print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz started!")
+            freqDependConfig(conf, f)
+            viscothermalFreqDependConfig(conf, f)
+
+            # initialize, calculate and assemble global system matrices
+
+            G_a, G_h, G_v, H_a, H_h, H_v, C0 = profile(lambda:assembleViscothermalMatrices(conf, discMesh, contMesh, discMesh["numNodes"], discMesh["nodes"], integrateSingular),
+                                                       sort='tottime', filename='out/prof/matrices.prof')
+
+            DT1, DT2 = profile(lambda:tangentialDerivativeMatrices(conf, contMesh, discMesh),
+                               sort='tottime', filename='out/prof/tangential.prof')
+
+            avoidDenseInversion = True
+            S, rhs, brackets, phi_a = profile(lambda:assembleViscothermalSystem1VarPa(conf, discMesh, G_a, G_h, G_v, H_a, H_h, H_v, C0, DT1, DT2, vb_n, vb_t1, vb_t2, p_inc,
+                                              addIncidentPressure, avoidDenseInversion),
+                                              sort='tottime', filename='out/prof/system.prof')
+
+            octree.phi_a = phi_a
+            octree.brackets = brackets
+            profile(octree.setup, sort='tottime', filename='out/prof/setup.prof')
+
+            octree.lossy = True
+            octree.b = rhs
+            profile(octree.solve, sort='tottime', filename='out/prof/solve.prof')
+            if fmm == 2:
+                p_a_array_fmm[:, f] = octree.x[0][:]
+            else:
+                p_a_array[:, f] = octree.x[0][:]
+            print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz successful!")
+
+    if fmm == 2:
+        print("Difference between conventional BEM and FMBEM:")
+        print("Maximum Error: " + str(abs(np.max(p_a_array - p_a_array_fmm))))
+        print("Average Error: " + str(np.average(np.abs(p_a_array - p_a_array_fmm))))
+        p_a_array = p_a_array_fmm
 
     del vb_n,vb_t1,vb_t2 # delete remaining BC variables outside of frequency loop
     
