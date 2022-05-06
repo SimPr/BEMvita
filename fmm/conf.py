@@ -30,6 +30,8 @@ class Conf:
         self.frq = conf['frq']
         self.omega = conf['omega']
         self.k = conf['k']
+        if "k_a" in conf:
+            self.k = conf['k_a']
         self.YBC = conf['YBC']
         self.sk = conf['sk']
 
