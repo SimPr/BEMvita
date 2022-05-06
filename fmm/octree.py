@@ -1,6 +1,6 @@
 from __future__ import annotations
 from typing import Optional
-from kernel import getAllGaussianPoints, getAllShapeIntFunctions, singularIntegration, regularIntegration, \
+from kernel import getAllGaussPoints, getAllShapeIntFunctions, singularIntegration, regularIntegration, \
     singularityCheck
 from fmm.fmmMath import *
 from fmm.conf import Conf
@@ -8,7 +8,7 @@ from fmm.contMesh import ContMesh
 from fmm.discMesh import DiscMesh
 from scipy import sparse
 import scipy.sparse.linalg
-from shapeIntFunc import calcNvecJdet
+from localCoordinates import calcNvecJdet, calcJacobian
 
 
 def printMatrix(matrix):
@@ -208,7 +208,7 @@ class OctreeNode:
             for elId in self.elementIds:
                 elCoord = self.tree.contMesh.nodes[self.tree.contMesh.elements[elId]]
                 GPcoord = np.matmul(shapeFunc, elCoord)
-                nxVec_unit, Jdet = calcNvecJdet(shapeFuncDeriv, elCoord, self.tree.conf.intExt)
+                nxVec_unit, Jdet = calcNvecJdet(calcJacobian(shapeFuncDeriv, elCoord), self.tree.conf.intExt)
 
                 localPNodeId = 0
                 for pNodeId in self.tree.discMesh.elements[elId]:
@@ -223,7 +223,7 @@ class OctreeNode:
         def fun(pNodeId, _localDofId, localPNodeId, GPcoord, _nxVec_unit, Jdet, _shapeFunc, intFunc, _shapeFuncDeriv):
             z = toSphericalVec((GPcoord - self.center).reshape((-1, 3)))
             inmCache = FastInm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, z)
-            factor = Octree.GP[ngp]['weight'] * Jdet * intFunc[:, 0, localPNodeId] * self.tree.conf.sk * self.tree.flux[
+            factor = Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId] * self.tree.conf.sk * self.tree.flux[
                 pNodeId]
             P2M_RHS_FLUX_kernel(self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, factor)
 
@@ -242,20 +242,28 @@ class OctreeNode:
                 self.cache["P2M"][pNodeId] = {
                     "inmDCache": inmDCache,
                     "inmCache": inmCache,
-                    "a": Octree.GP[ngp]['weight'] * Jdet * intFunc[:, 0, localPNodeId],
-                    "b": self.tree.conf.sk * self.tree.addmittance[pNodeId],
-                    "c": Octree.GP[ngp]['weight'] * Jdet * intFunc[:, 0, localPNodeId]
+                    "a": Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId],
+                    "b": self.tree.conf.sk * self.tree.admittance[pNodeId],
+                    "c": Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId]
                 }
             inmDCache = self.cache["P2M"][pNodeId]["inmDCache"]
             inmCache = self.cache["P2M"][pNodeId]["inmCache"]
 
-            if self.tree.addmittance[pNodeId] != 0:
-                a = self.cache["P2M"][pNodeId]["a"]
-                b = self.cache["P2M"][pNodeId]["b"]
-                P2M_ADM_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, a, b)
-            else:
+            if Octree.MODE == Octree.BOTH:
+                if self.tree.admittance[pNodeId] != 0:
+                    a = self.cache["P2M"][pNodeId]["a"]
+                    b = self.cache["P2M"][pNodeId]["b"]
+                    P2M_ADM_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, a, b)
+                else:
+                    c = self.cache["P2M"][pNodeId]["c"]
+                    P2M_FLUX_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, c)
+            elif Octree.MODE == Octree.H_ONLY:
                 c = self.cache["P2M"][pNodeId]["c"]
                 P2M_FLUX_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, c)
+            elif Octree.MODE == Octree.G_ONLY:
+                a = self.cache["P2M"][pNodeId]["a"]
+                b = 1
+                P2M_ADM2_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, a, b)
 
         self.P2MHelper(ngp, fun)
 
@@ -338,6 +346,14 @@ def P2M_ADM_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, inmC
             inmD = inmDCache[n, maxExpansionOrder * 2 + m]
             inm = inmCache[n, maxExpansionOrder * 2 + m]
             tmp = a * (b * np.conj(inm) * xVec[localDofId] - inmD * xVec[0])
+            Mn[n][m + expansionOrder] -= np.sum(tmp, axis=0)
+
+@njit(cache=True)
+def P2M_ADM2_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, inmCache, inmDCache, a, b):
+    for n in range(0, expansionOrder + 1):
+        for m in range(-n, n + 1):
+            inm = inmCache[n, maxExpansionOrder * 2 + m]
+            tmp = a * (b * np.conj(inm) * xVec[localDofId])
             Mn[n][m + expansionOrder] -= np.sum(tmp, axis=0)
 
 
@@ -446,12 +462,20 @@ class OctreeParams:
 class Octree(scipy.sparse.linalg.LinearOperator):
     MAXIMUM_NUM_LEVELS = 21  # 64 bit can contain 21 3-tuples
     TOLERANCE = 1e-16  # ensures no nodes are at the domain of the unit cube
-    GP = getAllGaussianPoints()
+    GP = getAllGaussPoints()
+
+    BOTH = 0
+    G_ONLY = 1
+    H_ONLY = 2
+
+    MODE = BOTH
 
     def __init__(self, conf, contMesh, discMesh, veloIdx, admIdx, params=None):
         self.A = None
         if params is None:
             params = OctreeParams()
+
+        self.lossy = True
 
         self.maxElementsPerCell = params.maxElementsPerCell
         self.minLevel = params.minLevel
@@ -482,7 +506,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.wigner: Wigner = Wigner(0)
 
         self.flux = np.zeros(self.discMesh.numNodes, dtype=float)
-        self.addmittance = np.zeros(self.discMesh.numNodes, dtype=float)
+        self.admittance = np.zeros(self.discMesh.numNodes, dtype=complex)
 
         # initialise hierarchy before creating the nodes
         self.hierarchy = [{} for _ in range(self.maxLevel + 1)]
@@ -638,9 +662,10 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.initCaches()
 
         self.flux = np.zeros(self.discMesh.numNodes, dtype=float)
-        self.addmittance = np.zeros(self.discMesh.numNodes, dtype=float)
+        self.admittance = np.zeros(self.discMesh.numNodes, dtype=complex)
         self.flux[self.veloIdx] = self.conf.vBC
-        self.addmittance[self.admIdx] = self.conf.YBC
+        self.admittance[self.admIdx] = self.conf.YBC
+
 
         # init b and x
         self.b = np.zeros(self.discMesh.numNodes, dtype=complex)
@@ -708,16 +733,16 @@ class Octree(scipy.sparse.linalg.LinearOperator):
 
                             k = 0
                             for nPNodeId in self.discMesh.elements[nElId]:
-                                if self.addmittance[nPNodeId] != 0:
-                                    i.append(cPNodeId)
-                                    j.append(nPNodeId)
-                                    data.append(h_el[k] - self.conf.sk * g_el[k] * self.addmittance[nPNodeId])
-                                else:
-                                    i.append(cPNodeId)
-                                    j.append(nPNodeId)
+                                i.append(cPNodeId)
+                                j.append(nPNodeId)
+                                if Octree.MODE == Octree.G_ONLY:
+                                    data.append(-g_el[k])
+                                    rhs[cPNodeId] -= g_el[k] * self.flux[nPNodeId]
+                                elif Octree.MODE == Octree.H_ONLY:
                                     data.append(h_el[k])
+                                elif Octree.MODE == Octree.BOTH:
+                                    data.append(h_el[k] - self.conf.sk * g_el[k] * self.admittance[nPNodeId])
                                     rhs[cPNodeId] -= self.conf.sk * g_el[k] * self.flux[nPNodeId]
-                                k += 1
                         m += 1
 
         self.iterate(func_buildNearField, downward=True)
@@ -783,19 +808,46 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             if node.leaf:
                 node.xVec = x[self.discMesh.elements[node.elementIds].flatten()]
 
-        self.iterate(func_copyX, minLevel=2)
-        self.upward()
-        self.sideward()
-        self.downward()
-
-        y = self.nearField @ x
-
         def func_combineY(node: OctreeNode):
             if node.leaf:
                 y[self.discMesh.elements[node.elementIds].flatten()] += node.yVec
 
-        self.iterate(func_combineY, minLevel=2)
-        return y
+        if not self.lossy:
+            self.buildNearField()
+            self.iterate(func_copyX, minLevel=2)
+            self.upward()
+            self.sideward()
+            self.downward()
+
+            y = self.nearField @ x
+
+            self.iterate(func_combineY, minLevel=2)
+            return y
+        else:
+            Octree.MODE = Octree.H_ONLY
+            self.buildNearField()
+            self.iterate(func_copyX, minLevel=2)
+            self.upward()
+            self.sideward()
+            self.downward()
+
+            y = self.nearField @ x
+            self.iterate(func_combineY, minLevel=2)
+            y1 = y
+
+            Octree.MODE = Octree.G_ONLY
+            self.buildNearField()
+            x = self.brackets @ x
+            self.iterate(func_copyX, minLevel=2)
+            self.upward()
+            self.sideward()
+            self.downward()
+            y = self.nearField @ x
+            self.iterate(func_combineY, minLevel=2)
+            y2 = y
+            r = self.phi_a * y1 + y2
+            return r
+
 
     def solve(self):
         self.solverIterations = 0
