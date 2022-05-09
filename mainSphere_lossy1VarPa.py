@@ -177,7 +177,7 @@ def BEM3D():
         freqDependConfig(conf, 0)
         viscothermalFreqDependConfig(conf, 0)
 
-        octree = Octree(conf, contMesh, discMesh, veloIdx, admIdx, OctreeParams(minLevel=3, maxLevel=3, expansionOrder=7, maxElementsPerCell=16))
+        octree = Octree(conf, contMesh, discMesh, veloIdx, admIdx, lossy=True, params=OctreeParams(minLevel=3, maxLevel=3, expansionOrder=7, maxElementsPerCell=16))
         for f in range(len(conf['freqList'])):  # frequency loop
             print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz started!")
             freqDependConfig(conf, f)
@@ -186,32 +186,23 @@ def BEM3D():
             # initialize, calculate and assemble global system matrices
 
             G_h, G_v, H_h, H_v, C0 = profile(lambda:assembleViscothermalMatricesFMM(conf, discMesh, contMesh, discMesh["numNodes"], discMesh["nodes"], integrateSingular),
-                                                       sort='tottime', filename='out/prof/matrices.prof')
+                                             sort='tottime', filename='out/prof/matrices.prof')
 
             DT1, DT2 = profile(lambda:tangentialDerivativeMatrices(conf, contMesh, discMesh),
                                sort='tottime', filename='out/prof/tangential.prof')
 
             lhsFactor, rhsFactor, phi_a = profile(lambda:assembleViscothermalSystem1VarPaFMM(conf, discMesh, G_h, G_v, H_h, H_v, C0, DT1, DT2, vb_n, vb_t1, vb_t2),
-                                              sort='tottime', filename='out/prof/system.prof')
+                                                  sort='tottime', filename='out/prof/system.prof')
 
             _G_a, _G_h, _G_v, _H_a, _H_h, _H_v, _C0 = assembleViscothermalMatrices(conf, discMesh, contMesh, discMesh["numNodes"], discMesh["nodes"], integrateSingular)
+
+            # TODO: Remove this. Not required for FMM, but useful to compare results
             avoidDenseInversion = True
             S, rhs = assembleViscothermalSystem1VarPa(conf, discMesh, _G_a, _G_h, _G_v, _H_a, _H_h, _H_v, _C0, DT1, DT2, vb_n, vb_t1, vb_t2, p_inc, addIncidentPressure,
                                                       avoidDenseInversion)
 
-            octree.phi_a = phi_a
-            octree.brackets = lhsFactor
-            profile(octree.setup, sort='tottime', filename='out/prof/setup.prof')
+            profile(lambda: octree.setupLossy(lhsFactor, rhsFactor, phi_a), sort='tottime', filename='out/prof/setup.prof')
 
-            Octree.MODE = Octree.G_ONLY
-
-
-            _rhs = octree.matvec(rhsFactor)
-            __rhs = _G_a @ rhsFactor
-
-            octree.lossy = True
-            # TODO: Use fmm to calculate this
-            octree.b = rhs
             profile(octree.solve, sort='tottime', filename='out/prof/solve.prof')
             if fmm == 2:
                 p_a_array_fmm[:, f] = octree.x[0][:]
