@@ -99,7 +99,7 @@ def BEM3D():
     # 0: no FMM
     # 1: FMM
     # 2: compare FMM to normal BEM
-    fmm = 1
+    fmm = 2
 
     if fmm == 2:
         p_a_array_fmm = p_a_array.copy()
@@ -122,7 +122,7 @@ def BEM3D():
             #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem1VarPa",(conf,discMesh['numNodes'],G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,True),30)
             #sys.exit()
             avoidDenseInversion = True
-            S, rhs, brackets, phi_a = assembleViscothermalSystem1VarPa(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,avoidDenseInversion)
+            S, rhs = assembleViscothermalSystem1VarPa(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,avoidDenseInversion)
 
             if safeMatrices:
                 np.save('./out/G_a.npy', G_a)
@@ -168,6 +168,7 @@ def BEM3D():
     if fmm in [1, 2]:
         from fmm.octree import Octree, OctreeParams
         from fmm.profiler import profile
+        from fmm.kernel import assembleViscothermalMatricesFMM, assembleViscothermalSystem1VarPaFMM
 
         from fmm.numbaHelper import numbaCompile
 
@@ -175,7 +176,6 @@ def BEM3D():
 
         freqDependConfig(conf, 0)
         viscothermalFreqDependConfig(conf, 0)
-
 
         octree = Octree(conf, contMesh, discMesh, veloIdx, admIdx, OctreeParams(minLevel=3, maxLevel=3, expansionOrder=7, maxElementsPerCell=16))
         for f in range(len(conf['freqList'])):  # frequency loop
@@ -185,22 +185,29 @@ def BEM3D():
 
             # initialize, calculate and assemble global system matrices
 
-            G_a, G_h, G_v, H_a, H_h, H_v, C0 = profile(lambda:assembleViscothermalMatrices(conf, discMesh, contMesh, discMesh["numNodes"], discMesh["nodes"], integrateSingular),
+            G_h, G_v, H_h, H_v, C0 = profile(lambda:assembleViscothermalMatricesFMM(conf, discMesh, contMesh, discMesh["numNodes"], discMesh["nodes"], integrateSingular),
                                                        sort='tottime', filename='out/prof/matrices.prof')
 
             DT1, DT2 = profile(lambda:tangentialDerivativeMatrices(conf, contMesh, discMesh),
                                sort='tottime', filename='out/prof/tangential.prof')
 
-            avoidDenseInversion = True
-
-            # TODO: use FMM specific function that does not calculate S and rhs and hopefully runs faster (only interactions between nearby elements need to be considered)
-            S, rhs, brackets, phi_a = profile(lambda:assembleViscothermalSystem1VarPa(conf, discMesh, G_a, G_h, G_v, H_a, H_h, H_v, C0, DT1, DT2, vb_n, vb_t1, vb_t2, p_inc,
-                                              addIncidentPressure, avoidDenseInversion),
+            lhsFactor, rhsFactor, phi_a = profile(lambda:assembleViscothermalSystem1VarPaFMM(conf, discMesh, G_h, G_v, H_h, H_v, C0, DT1, DT2, vb_n, vb_t1, vb_t2),
                                               sort='tottime', filename='out/prof/system.prof')
 
+            _G_a, _G_h, _G_v, _H_a, _H_h, _H_v, _C0 = assembleViscothermalMatrices(conf, discMesh, contMesh, discMesh["numNodes"], discMesh["nodes"], integrateSingular)
+            avoidDenseInversion = True
+            S, rhs = assembleViscothermalSystem1VarPa(conf, discMesh, _G_a, _G_h, _G_v, _H_a, _H_h, _H_v, _C0, DT1, DT2, vb_n, vb_t1, vb_t2, p_inc, addIncidentPressure,
+                                                      avoidDenseInversion)
+
             octree.phi_a = phi_a
-            octree.brackets = brackets
+            octree.brackets = lhsFactor
             profile(octree.setup, sort='tottime', filename='out/prof/setup.prof')
+
+            Octree.MODE = Octree.G_ONLY
+
+
+            _rhs = octree.matvec(rhsFactor)
+            __rhs = _G_a @ rhsFactor
 
             octree.lossy = True
             # TODO: Use fmm to calculate this
