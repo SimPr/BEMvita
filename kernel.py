@@ -39,8 +39,8 @@ def getAllGaussPoints():
         
     return GP_dict
 
-#@njit doesn't work (changing input/output size)
-def evalDecisionCriterion(coordElemNodes,coordCollocPoint):
+@njit(cache=True)
+def evalDecisionCriterion(coordElemNodes, coordCollocPoint):
     """
     Evaluate the dimensionless minimum distance D as a decission criterion for
     setting the order of regular Gauss integration. To do so, the distance R between the 
@@ -56,15 +56,17 @@ def evalDecisionCriterion(coordElemNodes,coordCollocPoint):
     [out]  idxRmin             Node index of nearest node on element
     """
 
-    R = np.linalg.norm(coordElemNodes - coordCollocPoint,axis=1)
+    # R = np.linalg.norm(coordElemNodes - coordCollocPoint,axis=1)
+    x = coordElemNodes - coordCollocPoint
+    R = np.sqrt(np.sum(x * x, axis=1))
     idxRmin = np.argmin(R)
     Rmin = R[idxRmin]
-    h1 = np.linalg.norm(coordElemNodes[1,:] - coordElemNodes[0,:])
-    h2 = np.linalg.norm(coordElemNodes[2,:] - coordElemNodes[1,:])
-    D1,D2 = 2*Rmin/h1, 2*Rmin/h2
-    D = np.min([D1,D2])
-    
-    return D,idxRmin
+    h1 = np.linalg.norm(coordElemNodes[1, :] - coordElemNodes[0, :])
+    h2 = np.linalg.norm(coordElemNodes[2, :] - coordElemNodes[1, :])
+    D1, D2 = 2 * Rmin / h1, 2 * Rmin / h2
+    D = min(D1, D2)
+
+    return D, idxRmin
 
 @njit 
 def numberOfGaussPoints(D):
