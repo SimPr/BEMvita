@@ -59,9 +59,12 @@ class Morton:
 
 
 class MultiplicationMode(Enum):
+    # Calculates (H - GY) @ x with one FMM pass
     REGULAR = 1
+    # Calcualtes
     G_ONLY = 2
     H_ONLY = 3
+    LOSSY = 4
 
 
 class OctreeNode:
@@ -72,7 +75,6 @@ class OctreeNode:
         :param level: Level of the cell in the octree (level 0 is the root)
         :param maxLevel: Maximum level in the octree
         """
-        self.cache = None
         self.skipM2L = True
 
         self.tree: Octree = tree
@@ -112,10 +114,14 @@ class OctreeNode:
 
         self.Mn = None
         self.Ln = None
+        self.Mn2 = None
+        self.Ln2 = None
         if self.leaf:
             self.rhs = None
             self.xVec = None
             self.yVec = None
+            self.xVec2 = None
+            self.yVec2 = None
         else:
             for i in range(8):
                 self.children.append(OctreeNode(tree, (nodeKey << 3) + i, level + 1, minLevel, maxLevel))
@@ -131,20 +137,21 @@ class OctreeNode:
         Clearing the caches is only required if the frequency changes.
         :return:
         """
-        if clearCaches:
-            self.cache = {
-                "P2M": {},
-                "L2P": {}
-            }
         self.skipM2L = True
         if self.level >= 2:
             self.Mn = np.zeros((self.tree.expansionOrders[self.level] + 1, self.tree.expansionOrders[self.level] * 2 + 1), dtype=complex)
             self.Ln = np.zeros((self.tree.expansionOrders[self.level] + 1, self.tree.expansionOrders[self.level] * 2 + 1), dtype=complex)
+            if self.tree.mode == MultiplicationMode.LOSSY:
+                self.Mn2 = np.zeros((self.tree.expansionOrders[self.level] + 1, self.tree.expansionOrders[self.level] * 2 + 1), dtype=complex)
+                self.Ln2 = np.zeros((self.tree.expansionOrders[self.level] + 1, self.tree.expansionOrders[self.level] * 2 + 1), dtype=complex)
 
         if self.leaf:
             self.rhs = np.zeros(self.npnodes, dtype=complex)
             self.xVec = np.zeros(self.npnodes, dtype=complex)
             self.yVec = np.zeros(self.npnodes, dtype=complex)
+            if self.tree.mode == MultiplicationMode.LOSSY:
+                self.xVec2 = np.zeros(self.npnodes, dtype=complex)
+                self.yVec2 = np.zeros(self.npnodes, dtype=complex)
 
     def __str__(self):
         return "[" + str(self.level) + "][" + str(self.x) + "," + str(self.y) + "," + str(self.z) + "]" + str(
@@ -242,35 +249,24 @@ class OctreeNode:
         ngp = 6
 
         def fun(pNodeId, localDofId, localPNodeId, GPcoord, nxVec_unit, Jdet, _shapeFunc, intFunc, _shapeFuncDeriv):
-            if pNodeId not in self.cache["P2M"]:
-                z = toSphericalVec((GPcoord - self.center).reshape((-1, 3)))
-                inmDCache = FastDerivInm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, z, nxVec_unit)
-                inmCache = FastInm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, z)
-                self.cache["P2M"][pNodeId] = {
-                    "inmDCache": inmDCache,
-                    "inmCache": inmCache,
-                    "a": Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId],
-                    "b": self.tree.conf.sk * self.tree.admittance[pNodeId],
-                    "c": Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId]
-                }
-            inmDCache = self.cache["P2M"][pNodeId]["inmDCache"]
-            inmCache = self.cache["P2M"][pNodeId]["inmCache"]
+            z = toSphericalVec((GPcoord - self.center).reshape((-1, 3)))
+            inmDCache = FastDerivInm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, z, nxVec_unit)
+            inmCache = FastInm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, z)
+            a = Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId]
+            b = self.tree.conf.sk * self.tree.admittance[pNodeId]
 
             if self.tree.mode == MultiplicationMode.REGULAR:
                 if self.tree.admittance[pNodeId] != 0:
-                    a = self.cache["P2M"][pNodeId]["a"]
-                    b = self.cache["P2M"][pNodeId]["b"]
                     P2M_ADM_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, a, b)
                 else:
-                    c = self.cache["P2M"][pNodeId]["c"]
-                    P2M_FLUX_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, c)
+                    P2M_FLUX_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, a)
             elif self.tree.mode == MultiplicationMode.H_ONLY:
-                c = self.cache["P2M"][pNodeId]["c"]
-                P2M_FLUX_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, c)
+                P2M_FLUX_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, a)
             elif self.tree.mode == MultiplicationMode.G_ONLY:
-                a = self.cache["P2M"][pNodeId]["a"]
-                b = 1
-                P2M_ADM2_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, a, b)
+                P2M_ADM2_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, a, 1)
+            elif self.tree.mode == MultiplicationMode.LOSSY:
+                P2M_FLUX_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, a)
+                P2M_ADM2_kernel(self.xVec2, localDofId, self.Mn2, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, a, 1)
 
         self.P2MHelper(ngp, fun)
 
@@ -283,10 +279,16 @@ class OctreeNode:
                 continue
 
             inmCache = self.tree.cache["tree"]["Inm"][self.level][i].cache
+
             M2M_kernel(self.Mn, child.Mn, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], self.tree.expansionOrders[self.level + 1],
                        inmCache)
+            if self.tree.mode == MultiplicationMode.LOSSY:
+                M2M_kernel(self.Mn2, child.Mn2, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], self.tree.expansionOrders[self.level + 1],
+                           inmCache)
 
         self.skipM2L = (np.max(self.Mn) == 0 and np.min(self.Mn) == 0)
+        if self.tree.mode == MultiplicationMode.LOSSY:
+            self.skipM2L = self.skipM2L and (np.max(self.Mn2) == 0 and np.min(self.Mn2) == 0)
 
     def M2L(self):
         for inter in self.getInteractionList():
@@ -306,33 +308,45 @@ class OctreeNode:
 
             onmCache = self.tree.cache["M2L"][rvecSphKey]["onmCache"].cache
             M2L_kernel(self.Ln, inter.Mn, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], onmCache)
+            if self.tree.mode == MultiplicationMode.LOSSY:
+                M2L_kernel(self.Ln2, inter.Mn2, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], onmCache)
 
     def L2L(self):
         if np.max(self.Ln) == 0 and np.min(self.Ln) == 0:
-            return
+            if self.tree.mode == MultiplicationMode.LOSSY:
+                if np.max(self.Ln2) == 0 and np.min(self.Ln2) == 0:
+                    return
+            else:
+                return
 
         for i in range(len(self.children)):
             child: OctreeNode = self.children[i]
             inmCache = self.tree.cache["tree"]["Inm"][self.level][i].cache
+
             L2L_kernel(self.Ln, child.Ln, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], self.tree.expansionOrders[self.level + 1],
                        inmCache)
+            if self.tree.mode == MultiplicationMode.LOSSY:
+                L2L_kernel(self.Ln2, child.Ln2, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], self.tree.expansionOrders[self.level + 1],
+                           inmCache)
 
     def L2P(self):
         if np.max(self.Ln) == 0 and np.min(self.Ln) == 0:
-            return
+            if self.tree.mode == MultiplicationMode.LOSSY:
+                if np.max(self.Ln2) == 0 and np.min(self.Ln2) == 0:
+                    return
+            else:
+                return
         localDofId = 0
         for elId in self.elementIds:
             localPNodeId = 0
             for pNodeId in self.tree.discMesh.elements[elId]:
-                if pNodeId not in self.cache["L2P"]:
-                    z = toSphericalVec(self.tree.discMesh.nodes[pNodeId] - self.center)
-                    inmCache = FastInm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, z)
-                    self.cache["L2P"][pNodeId] = {
-                        "inmCache": inmCache,
-                    }
-                inmCache: FastInm = self.cache["L2P"][pNodeId]["inmCache"]
+                z = toSphericalVec(self.tree.discMesh.nodes[pNodeId] - self.center)
+                inmCache = FastInm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, z)
+
 
                 L2P_kernel(self.yVec, localDofId, self.Ln, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], self.tree.conf.k, inmCache.cache)
+                if self.tree.mode == MultiplicationMode.LOSSY:
+                    L2P_kernel(self.yVec2, localDofId, self.Ln2, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], self.tree.conf.k, inmCache.cache)
 
                 localPNodeId += 1
                 localDofId += 1
@@ -878,9 +892,39 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         :param x: vector
         :return: resulting vector
         """
-        y1 = self.mulH(x)
-        y2 = self.mulG(self.lhsFactor @ x)
-        return self.phi_a * y1 + y2
+        x2 = self.lhsFactor @ x
+
+        def func_copyX(node: OctreeNode):
+            node.reset()
+            if node.leaf:
+                idx = self.discMesh.elements[node.elementIds].flatten()
+                node.xVec = x[idx]
+                node.xVec2 = x2[idx]
+
+        def func_combineY(node: OctreeNode):
+            if node.leaf:
+                idx = self.discMesh.elements[node.elementIds].flatten()
+                y[idx] += node.yVec
+                y2[idx] += node.yVec2
+
+        self.mode = MultiplicationMode.LOSSY
+        self.iterate(func_copyX, minLevel=2, skipEmpty=False)
+        self.upward()
+        self.sideward()
+        self.downward()
+
+        self.mode = MultiplicationMode.H_ONLY
+        if self.mode not in self.nearField:
+            self.buildNearField()
+        y=self.nearField[self.mode] @ x
+
+        self.mode = MultiplicationMode.G_ONLY
+        if self.mode not in self.nearField:
+            self.buildNearField()
+        y2 = self.nearField[self.mode] @ x2
+
+        self.iterate(func_combineY, minLevel=2)
+        return self.phi_a * y - y2
 
     def _matvec(self, x):
         """
