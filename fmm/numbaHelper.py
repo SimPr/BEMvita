@@ -1,4 +1,5 @@
 from fmm.octree import *
+from fmm.kernel import *
 import numpy as np
 import time
 
@@ -8,6 +9,8 @@ def numbaCompile():
     Executes basic fmm operations with small inputs in order to trigger numba jit compilation.
     Subsequent fmm operations will no longer require compilations, allowing more accurate performance tests.
     """
+
+
     start = time.time()
 
     singularityCheck(np.ones(1,dtype=int), np.ones(1,dtype=int)[0])
@@ -17,6 +20,10 @@ def numbaCompile():
 
     coefficientMatrix = np.ones((expansionOrder + 1, expansionOrder * 2 + 1), dtype=complex)
     vector = np.ones(3, dtype=complex)
+    coordinates = np.ones(3, dtype=float)
+    elCoords = np.arange(12, dtype=float).reshape((4,3))
+    evalDecisionCriterion(2 * elCoords, coordinates)
+
     wnm = np.zeros((expansionOrder + 1, expansionOrder + 1, 2 * expansionOrder + 1, 2 * expansionOrder + 1, 2 * expansionOrder + 1), dtype=complex)
 
     Mn = coefficientMatrix
