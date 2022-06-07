@@ -61,9 +61,11 @@ class Morton:
 class MultiplicationMode(Enum):
     # Calculates (H - GY) @ x with one FMM pass
     REGULAR = 1
-    # Calcualtes
+    # Calculates G @ x
     G_ONLY = 2
+    # Calculates H @ x
     H_ONLY = 3
+    # Calculates phi_a * H + G @ x with one FMM pass
     LOSSY = 4
 
 
@@ -128,9 +130,9 @@ class OctreeNode:
                 self.children[i].parent = self
         self.tree.hierarchy[level][(self.x, self.y, self.z)] = self
 
-        self.reset(clearCaches=True)
+        self.reset()
 
-    def reset(self, clearCaches=False):
+    def reset(self):
         """
         Resets the OctreeNode, so that a new calculation can be started.
         By default only clears coefficient data, but keeps caches. This is required in every matmul operation.
@@ -395,8 +397,7 @@ def L2P_kernel(yVec, localDofId, Ln, maxExpansionOrder, expansionOrder, k, inmCa
         for m in range(-n, n + 1):
             itmp = np.conj(inmCache[n, maxExpansionOrder * 2 + m]).flatten()[0]
             ctmp += (2.0 * n + 1.0) * itmp * Ln[n][m + expansionOrder]
-    add = ctmp * 1j * k * 1.0 / (4.0 * np.pi)
-    yVec[localDofId] += add
+    yVec[localDofId] += ctmp * 1j * k * 1.0 / (4.0 * np.pi)
 
 
 @njit(cache=True)
@@ -599,7 +600,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         }
 
         def func_initCaches(node: OctreeNode):
-            node.reset(clearCaches=True)
+            node.reset()
 
         self.iterate(func_initCaches, downward=True)
 
@@ -717,7 +718,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
 
     def buildOperators(self):
         def func_resetNodes(node: OctreeNode):
-            node.reset(False)
+            node.reset()
 
         self.iterate(func_resetNodes, downward=False)
         # With self.lossy == True, the right hand side is directly computed in Octree.setup() with a matrix vector multiplication using the FMM.
@@ -944,4 +945,5 @@ class Octree(scipy.sparse.linalg.LinearOperator):
     def solve(self):
         self.solverIterations = 0
         self.x = np.zeros(self.discMesh.numNodes, dtype=complex)
-        self.x = scipy.sparse.linalg.gmres(self, self.b, maxiter=500, restart=500, tol=10 ** -8, atol=10 ** -8)
+        solved = scipy.sparse.linalg.gmres(self, self.b, maxiter=500, restart=500, tol=10 ** -8, atol=10 ** -8)
+        self.x = solved[0]

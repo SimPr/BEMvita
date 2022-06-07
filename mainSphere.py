@@ -97,9 +97,9 @@ def BEM3D():
             profile(octree.setup, sort='tottime', filename='out/setup.prof')
             profile(octree.solve, sort='tottime', filename='out/solve.prof')
             if fmm == 2:
-                p_array_fmm[:,f] = -octree.x[0][:]
+                p_array_fmm[:,f] = -octree.x
             else:
-                p_array[:,f] = -octree.x[0][:]
+                p_array[:,f] = -octree.x
             print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz successful!")
     if fmm in [0, 2]:
         for f in range(len(conf['freqList'])): # frequency loop

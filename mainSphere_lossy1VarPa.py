@@ -200,7 +200,7 @@ def BEM3D():
             # TODO: Remove this. Only for comparison.
             compare = True
             if compare:
-                p_a_array_fmm[:, f] = octree.x[0][:]
+                p_a_array_fmm[:, f] = octree.x
 
                 _G_a, _G_h, _G_v, _H_a, _H_h, _H_v, _C0 = profile(
                     lambda: assembleViscothermalMatrices(conf, discMesh, contMesh, discMesh["numNodes"], discMesh["nodes"], integrateSingular),
@@ -219,9 +219,9 @@ def BEM3D():
 
 
             if fmm == 2:
-                p_a_array_fmm[:, f] = octree.x[0][:]
+                p_a_array_fmm[:, f] = octree.x
             else:
-                p_a_array[:, f] = octree.x[0][:]
+                p_a_array[:, f] = octree.x
 
             print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz successful!")
 
