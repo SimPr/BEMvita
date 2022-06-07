@@ -51,10 +51,12 @@ def viscothermalRegularIntegrationFMM(contMesh, conf, pCoord, el, GP_dict, shape
     elindices = contMesh['elements'][el, :]  # cont node ids of the current element
     elCoord = contMesh['nodes'][elindices, :]  # cont nodal coordinates of the current element
 
-    relDist, _ = evalDecisionCriterion(elCoord, pCoord)
+    x = elCoord - pCoord
+    R = np.min(np.sqrt(np.sum(x * x, axis=1)))
+
     # use boundary layer thickness to speed up calculation
     # the influences outside the boundary layer thickness is negligibly small.
-    if relDist > 20 * max(conf['delta_v'], conf['delta_h']):
+    if R > 20 * max(conf['delta_v'], conf['delta_h']):
         return 0, 0, 0, 0
 
     # get 2D polynomial transformed local coordinates, weights and total number of Gauss points (number depending on colloc source point distance)
