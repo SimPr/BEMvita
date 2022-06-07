@@ -773,6 +773,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                                 elif self.mode == MultiplicationMode.REGULAR:
                                     data.append(h_el[k] - self.conf.sk * g_el[k] * self.admittance[nPNodeId])
                                     rhs[cPNodeId] -= self.conf.sk * g_el[k] * self.flux[nPNodeId]
+                                k += 1
                         m += 1
 
         self.iterate(func_buildNearField, downward=True)
