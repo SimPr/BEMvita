@@ -16,8 +16,9 @@ def BEM3D():
     # main options (rest in configurationData.py)
     addIncidentPressure = False
     avoidDenseInversion = True
+    useIterativeSolver = True
     calcLosslessPressure = False
-    safeMatrices = True
+    loadMatrices,safeMatrices = False,True
     safeResults = True
         
     integrateSingular = True    
@@ -37,7 +38,6 @@ def BEM3D():
     
     import numpy as np
     from scipy.sparse import lil_matrix, save_npz, load_npz
-    import sys
     import os
     
     # create target directory if non existent
@@ -58,30 +58,52 @@ def BEM3D():
     # convert to discontinuous mesh by mapping into parameter space
     discMesh = discMeshConversion(contMesh,conf) # returns dic
     addTangentialsToDiscMesh(conf,contMesh,discMesh)   
-   
+    
     # get indices for boundary conditions
     try: veloIdx,admIdx = getCartesianBoundaryIndices(conf["locationVeloBC"],conf["locationAdmBC"],discMesh["nodes"]) # depending on useCoordOrTagBC in configSphere() one or the other command will work
     except KeyError: veloIdx,admIdx = getTaggedBoundaryIndices(conf["tagNameVeloBC"],conf["tagNameAdmBC"],discMesh)
     
 ##### PROCESSING: BOUNDARY SOLUTION ###########################################
     
-    ## testcase specific excitation ##
-    vb_n = lil_matrix((discMesh["numNodes"],1),dtype=float)
-    vb_t1 = lil_matrix((discMesh["numNodes"],1),dtype=float)
-    vb_t2 = lil_matrix((discMesh["numNodes"],1),dtype=float)
-    # excitation of in z-axis oscillating sphere
-    __,__,nz,__,__,t1z,__,__,t2z = separateNodalCoordinates(discMesh)        
-    vb_n[veloIdx] = nz[veloIdx]*conf["vBC"]
-    vb_t1[veloIdx] = t1z[veloIdx]*conf["vBC"]
-    vb_t2[veloIdx] = t2z[veloIdx]*conf["vBC"]
-    if addIncidentPressure:
-        p_inc = lil_matrix((discMesh["numNodes"],1),dtype=complex)
-        p_inc[:,0] = np.arange(1,discMesh["numNodes"]+1)
-        p_inc = p_inc.tocsc()
-    else: p_inc = 0
-    vb_n,vb_t1,vb_t2 = vb_n.tocsc(),vb_t1.tocsc(),vb_t2.tocsc()        
-    del __,nz,t1z,t2z
-    ## testcase specific excitation ##
+    if loadMatrices:
+        # load sub-system matrices
+        DT1 = load_npz('./out/DT1.npz')
+        DT2 = load_npz('./out/DT2.npz')
+        vb_n = load_npz('./out/vb_n.npz')
+        vb_t1 = load_npz('./out/vb_t1.npz')
+        vb_t2 = load_npz('./out/vb_t2.npz')
+        if addIncidentPressure: 
+            p_inc = load_npz('./out/p_inc.npz')
+        else: p_inc = 0 
+    else:
+        DT1,DT2 = tangentialDerivativeMatrices(conf,contMesh,discMesh)
+        ## testcase specific excitation ##
+        vb_n = lil_matrix((discMesh["numNodes"],1),dtype=float)
+        vb_t1 = lil_matrix((discMesh["numNodes"],1),dtype=float)
+        vb_t2 = lil_matrix((discMesh["numNodes"],1),dtype=float)
+        # excitation of in z-axis oscillating sphere
+        __,__,nz,__,__,t1z,__,__,t2z = separateNodalCoordinates(discMesh)        
+        vb_n[veloIdx] = nz[veloIdx]*conf["vBC"]
+        vb_t1[veloIdx] = t1z[veloIdx]*conf["vBC"]
+        vb_t2[veloIdx] = t2z[veloIdx]*conf["vBC"]
+        if addIncidentPressure:
+            p_inc = lil_matrix((discMesh["numNodes"],1),dtype=complex)
+            p_inc[:,0] = np.arange(1,discMesh["numNodes"]+1)
+            p_inc = p_inc.tocsr()
+        else: p_inc = 0
+        vb_n,vb_t1,vb_t2 = vb_n.tocsr(),vb_t1.tocsr(),vb_t2.tocsr()        
+        del __,nz,t1z,t2z
+        ## testcase specific excitation ##
+
+        if safeMatrices:
+            save_npz('./out/DT1.npz', DT1)
+            save_npz('./out/DT2.npz', DT2)
+            save_npz('./out/vb_n.npz', vb_n)
+            save_npz('./out/vb_t1.npz', vb_t1)
+            save_npz('./out/vb_t2.npz', vb_t2)
+            if addIncidentPressure: 
+                save_npz('./out/p_inc.npz', p_inc)
+            print("Saving BC arrays und DT matrices to ./out successfull!")
     
     # initialize solution array
     p_a_array = np.zeros((discMesh["numNodes"],len(conf["freqList"])),dtype=complex)
@@ -96,37 +118,43 @@ def BEM3D():
         freqDependConfig(conf,f)
         viscothermalFreqDependConfig(conf,f)
         
-        # initialize, calculate and assemble global system matrices
-        G_a,G_h,G_v,H_a,H_h,H_v,C0 = assembleViscothermalMatrices(conf,discMesh,contMesh,discMesh["numNodes"],discMesh["nodes"],integrateSingular)
-        DT1,DT2 = tangentialDerivativeMatrices(conf,contMesh,discMesh)
+        if loadMatrices:
+            # load sub-system matrices
+            G_a = np.load('./out/G_a_'+ str(conf["freqList"][f]) +'Hz.npy')
+            H_a = np.load('./out/H_a_'+ str(conf["freqList"][f]) +'Hz.npy')
+            C0 = np.load('./out/C0_'+ str(conf["freqList"][f]) +'Hz.npy')
+            G_h = load_npz('./out/G_h_'+ str(conf["freqList"][f]) +'Hz.npz')
+            G_v = load_npz('./out/G_v_'+ str(conf["freqList"][f]) +'Hz.npz')
+            H_h = load_npz('./out/H_h_'+ str(conf["freqList"][f]) +'Hz.npz')
+            H_v = load_npz('./out/H_v_'+ str(conf["freqList"][f]) +'Hz.npz') 
+        else:
+            # initialize, calculate and assemble sub-system matrices
+            G_a,G_h,G_v,H_a,H_h,H_v,C0 = assembleViscothermalMatrices(conf,discMesh,contMesh,discMesh["numNodes"],discMesh["nodes"],integrateSingular)
+        
+            if safeMatrices:
+                np.save('./out/G_a_'+ str(conf["freqList"][f]) +'Hz.npy', G_a)
+                np.save('./out/H_a_'+ str(conf["freqList"][f]) +'Hz.npy', H_a)
+                np.save('./out/C0_'+ str(conf["freqList"][f]) +'Hz.npy', C0)
+                save_npz('./out/G_h_'+ str(conf["freqList"][f]) +'Hz.npz', G_h)
+                save_npz('./out/G_v_'+ str(conf["freqList"][f]) +'Hz.npz', G_v)
+                save_npz('./out/H_h_'+ str(conf["freqList"][f]) +'Hz.npz', H_h)
+                save_npz('./out/H_v_'+ str(conf["freqList"][f]) +'Hz.npz', H_v)            
+                print("Saving partial system matrices to ./out successfull!")
+
         #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem1VarPa",(conf,discMesh['numNodes'],G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,False),30)      
         #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem1VarPa",(conf,discMesh['numNodes'],G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,True),30)      
         #sys.exit()
-        S, rhs = assembleViscothermalSystem1VarPa(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,avoidDenseInversion)       
-        
-        if safeMatrices:
-            np.save('./out/G_a.npy', G_a)
-            np.save('./out/H_a.npy', H_a)
-            np.save('./out/C0.npy', C0)
-            save_npz('./out/G_h.npz', G_h)
-            save_npz('./out/G_v.npz', G_v)
-            save_npz('./out/H_h.npz', H_h)
-            save_npz('./out/H_v.npz', H_v)
-            save_npz('./out/DT1.npz', DT1)
-            save_npz('./out/DT2.npz', DT2)
-            np.save('./out/vb_n.npy', vb_n)
-            np.save('./out/vb_t1.npy', vb_t1)
-            np.save('./out/vb_t2.npy', vb_t2)
-            if addIncidentPressure: 
-                save_npz('./out/p_inc.npz', p_inc)          
-            np.save('./out/S.npy', S)
-            np.save('./out/rhs.npy', rhs)
-            
-            print("Saving matrices to ./out successfull!")
-        
+
+        # initialize, calculate and assemble global system matrices
+        S, rhs = assembleViscothermalSystem1VarPa(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,avoidDenseInversion,useIterativeSolver)       
         if not evaluateFieldPoints: del G_a,H_a
-        del C0,G_h,G_v,H_h,H_v,DT1,DT2
+        del C0,G_h,G_v,H_h,H_v
         
+        if safeMatrices:         
+            np.save('./out/S_'+ str(conf["freqList"][f]) +'Hz.npy', S)
+            np.save('./out/rhs_'+ str(conf["freqList"][f]) +'Hz.npy', rhs)
+            print("Saving global system matrices to ./out successfull!")
+
         # solve system of equations for x and reconstruct condesed DOFs
         p_a_array[:,f:f+1] = solveSystem(S,rhs,1)
         del S,rhs
@@ -145,10 +173,10 @@ def BEM3D():
             del G,H,c0
             print("Calculation of lossless acoustic pressure at physical nodes for "+ str(conf["freqList"][f])+" Hz successful!")
 
-    del vb_n,vb_t1,vb_t2 # delete remaining BC variables outside of frequency loop
+    del DT1,DT2,vb_n,vb_t1,vb_t2 # delete remaining BC variables outside of frequency loop
     
     if safeResults:
-        np.save('./out/p_a_array.npy', p_a_array)
+        np.save('./out/p_a_array.npy',p_a_array)
     
 ##### PROCESSING: FIELD POINT EVALUATION ###################################### 
     

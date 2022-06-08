@@ -287,13 +287,28 @@ def shiftIntoSameOrigin(fpMesh,contMesh):
     return fpMesh
 
 ######## ADDITIONAL ROUTINES FOR VISCOTHERMAL LOSSES ##########################
-from scipy.sparse import diags
+from scipy.sparse import diags, linalg, csc_matrix, lil_matrix
 from multiprocessing import Process, Queue
 import resource
 import time
+from memory_profiler import profile
+profMemory = True
 
-from localCoordinates import separateNodalCoordinates
+def conditionalDecorator(dec,cond):
+    """
+    Apply a decorator to a function depending on weather a given condition is true.
+    
+    [in]   dec     Decorator (callable to return a replacement of a function)
+    [in]   cond    Condition to decide if the following function should be decorated
+    """
+    def decorator(func):
+        if not cond:
+            # Return the unchanged, not decorated function
+            return func
+        return dec(func,precision=3)
+    return decorator
 
+@conditionalDecorator(profile,profMemory)
 def calcDiagMatrixFromScalar(scalar,m):
     """
     Create a sparse matrix with a specific value on the main diagonal.
@@ -308,6 +323,7 @@ def calcDiagMatrixFromScalar(scalar,m):
     
     return diag_matrix
 
+@conditionalDecorator(profile,profMemory)
 def calcDiagMatrixFromArray(array):
     """
     Turn given 1D array into sparse diagonal matrix, where the array entries
@@ -321,6 +337,32 @@ def calcDiagMatrixFromArray(array):
     
     return diag_matrix
 
+class gmresCounter(object):
+    def __init__(self, disp=True):
+        self._disp = disp
+        self.niter = 0
+    def __call__(self, rk=None):
+        self.niter += 1
+        if self._disp:
+            print('iter %3i\trk = %s' % (self.niter, str(rk)))        
+
+@conditionalDecorator(profile,profMemory)
+def gmresMatMat(A,B,nN):
+    """
+    Use sparse iterative solver GMRES, meant to solve a matrix-vector-multiplication A@x=b,
+    for matrix-matrix-multiplications A@X = B by looping through matrix columns.
+    Note: Uncomment callback input to display iteration progress.
+    
+    [in]    Sparse matrix A    
+    [in]    Sparse matrix B
+    [in]    Total number of discontinuous nodes 
+    [out]   Sparse matrix-matrix-product X = A^(-1)@B
+    """
+    X = lil_matrix((nN,nN),dtype=complex)
+    for n in range(nN): X[:,n] = csc_matrix(linalg.gmres(A,B[:,n].toarray())[0][:,None])#,callback=gmresCounter())
+    
+    return X.tocsc()
+
 def calcSparsity(mat):
     """
     Calculate the sparsity (percentage of non-zero values) of a given matrix.
@@ -328,7 +370,7 @@ def calcSparsity(mat):
     [in]   M            Scipy sparse or numpy dense matrix
     """    
     
-    if type(mat).__name__ in ["dok_matrix","lil_matrix","coo_matrix","csr_matrix","csc_matrix"]:       
+    if type(mat).__name__ in ["dok_matrix","lil_matrix","coo_matrix","csc_matrix","csc_matrix"]:       
         sparsity = 1.0 - (mat.count_nonzero() / float(mat.toarray().size))
         print("Sparsity: ",sparsity*100," %")
     elif type(mat).__name__ == "ndarray":        
@@ -336,7 +378,6 @@ def calcSparsity(mat):
         print("Sparsity: ",sparsity*100," %")
     else:
         print('Error: ' + type(mat).__name__ + ' not supported format!')
-    
     
 def evalProcessTimeAndPeakMemory(module_name,func_name,func_inputs,n_iter):
     """
@@ -388,7 +429,7 @@ def calcMatrixMemoryUsage(mat):
     """    
     
     if type(mat).__name__ == "ndarray": 
-        np_mem = mat.nbytes*10e-6
+        np_mem = mat.nbytes*1e-6
         print(f'Dense numpy array: {np_mem} MB')
     elif type(mat).__name__ in ["csr_matrix","csc_matrix"]:
         cs_mem = (mat.data.nbytes + mat.indptr.nbytes + mat.indices.nbytes)*1e-6
@@ -405,4 +446,3 @@ def calcMatrixMemoryUsage(mat):
         print(f'To dense: {mtrx_mem} MB')
     else:
         print('Error: ' + type(mat).__name__ + ' not supported format!')
-        
