@@ -156,7 +156,7 @@ def BEM3D():
             print("Saving global system matrices to ./out successfull!")
 
         # solve system of equations for x and reconstruct condesed DOFs
-        p_a_array[:,f:f+1] = solveSystem(S,rhs,1)
+        p_a_array[:,f:f+1] = solveSystem(S,rhs,1,useIterativeSolver)
         del S,rhs
         
         if evaluateFieldPoints:
@@ -349,7 +349,7 @@ def BEM3D():
 ##### SYSTEM CALL #############################################################
 
 if __name__ == "__main__": # root process to call from terminal with arguments 
-    import sys
+    #import sys
     from plotting import multipage
     from matplotlib.pyplot import ion, ioff
     #import cProfile

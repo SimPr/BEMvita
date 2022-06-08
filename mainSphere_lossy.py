@@ -17,6 +17,7 @@ def BEM3D():
     # main options (rest in configurationData.py)
     numUnknowns = 1 #10/4/1: Number of physical unknowns, depending on whether the systen was partially/fully condensed using the Schur-complement
     addIncidentPressure = False
+    useIterativeSolver = True
     loadMatrices,safeMatrices = False,True
     safeResults = True
         
@@ -177,7 +178,7 @@ def BEM3D():
             print("Saving global system matrices to ./out successfull!")
         
         # solve system of equations for x and reconstruct condesed DOFs
-        x = solveSystem(S,rhs,numUnknowns)
+        x = solveSystem(S,rhs,numUnknowns,useIterativeSolver)
         del S,rhs
         p_a,dp_a,p_h,dp_h,v_vx,dv_vx,v_vy,dv_vy,v_vz,dv_vz = reconstructUnknowns(conf,numUnknowns,x,G_ainvH_a,G_hinvH_h,G_vinvH_v,v_vx_temp,v_vy_temp,v_vz_temp) 
         del x,G_ainvH_a,G_hinvH_h,G_vinvH_v,v_vx_temp,v_vy_temp,v_vz_temp
@@ -440,7 +441,7 @@ def BEM3D():
 ##### SYSTEM CALL #############################################################
 
 if __name__ == "__main__": # root process to call from terminal with arguments 
-    import sys
+    #import sys
     from plotting import multipage
     from matplotlib.pyplot import ion, ioff
     #import cProfile

@@ -291,6 +291,7 @@ from scipy.sparse import diags, linalg, csc_matrix, lil_matrix
 from multiprocessing import Process, Queue
 import resource
 import time
+import sys
 from memory_profiler import profile
 profMemory = True
 
@@ -341,8 +342,11 @@ class gmresCounter(object):
     def __init__(self, disp=True):
         self._disp = disp
         self.niter = 0
+        self.maxIter = 1000
     def __call__(self, rk=None):
         self.niter += 1
+        if self.niter > self.maxIter: 
+            sys.exit("GMRES aborted, convergence to tolerance not achieved in %3i max. iterations!" % (self.maxIter))
         if self._disp:
             print('iter %3i\trk = %s' % (self.niter, str(rk)))        
 

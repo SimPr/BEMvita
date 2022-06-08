@@ -1115,21 +1115,29 @@ def assembleViscothermalSystem1VarPa(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT
     return S,rhs
 
 @conditionalDecorator(profile,profMemory)
-def solveSystem(S,rhs,numUnknowns):
+def solveSystem(S,rhs,numUnknowns,useIterativeSolver):
     """
-    Solve the viscothermal system S @ x = rhs by use of direct sparse or dense solvers, 
+    Solve the viscothermal system S @ x = rhs by use of an iterative or direct (sparse or dense) solver, 
     depending on format of system components as function of number of unknowns.
     
-    [in]  S                     Global system matrix
-    [in]  rhs                   Right-hand-side 
+    [in]  S                     Sparse/dense global system matrix
+    [in]  rhs                   Sparse/dense right-hand-side 
     [in]  numUnknowns           Total number of unknowns, depending on whether the systen was partially/fully condensed
     [out] x                     Nodal solution vector 
     """
     
-    if numUnknowns == 1:
-        x = np.linalg.solve(S,rhs)
-    else:    
-        x = linalg.spsolve(S,rhs)[:,None]
+    if useIterativeSolver:
+        from auxiliaryFunctions import gmresCounter
+        if numUnknowns == 1:
+            x = linalg.gmres(S,rhs,callback=gmresCounter())[0][:,None]
+        else:
+            x = linalg.gmres(S,rhs.toarray(),callback=gmresCounter())[0][:,None]
+    else:
+        if numUnknowns == 1:
+            x = np.linalg.solve(S,rhs)
+        else:    
+            x = linalg.spsolve(S,rhs)[:,None]
+        
     return x
 
 @conditionalDecorator(profile,profMemory)    
