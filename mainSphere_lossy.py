@@ -138,25 +138,25 @@ def BEM3D():
         
         if loadMatrices:
             # load sub-system matrices
-            G_a = np.load('./out/G_a.npy')
-            H_a = np.load('./out/H_a.npy')
-            C0 = np.load('./out/C0.npy')
-            G_h = load_npz('./out/G_h.npz')
-            G_v = load_npz('./out/G_v.npz')
-            H_h = load_npz('./out/H_h.npz')
-            H_v = load_npz('./out/H_v.npz') 
+            G_a = np.load('./out/G_a_'+ str(conf["freqList"][f]) +'Hz.npy')
+            H_a = np.load('./out/H_a_'+ str(conf["freqList"][f]) +'Hz.npy')
+            C0 = np.load('./out/C0_'+ str(conf["freqList"][f]) +'Hz.npy')
+            G_h = load_npz('./out/G_h_'+ str(conf["freqList"][f]) +'Hz.npz')
+            G_v = load_npz('./out/G_v_'+ str(conf["freqList"][f]) +'Hz.npz')
+            H_h = load_npz('./out/H_h_'+ str(conf["freqList"][f]) +'Hz.npz')
+            H_v = load_npz('./out/H_v_'+ str(conf["freqList"][f]) +'Hz.npz') 
         else:
             # initialize, calculate and assemble sub-system matrices
             G_a,G_h,G_v,H_a,H_h,H_v,C0 = assembleViscothermalMatrices(conf,discMesh,contMesh,discMesh["numNodes"],discMesh["nodes"],integrateSingular)       
             
             if safeMatrices:
-                np.save('./out/G_a.npy', G_a)
-                np.save('./out/H_a.npy', H_a)
-                np.save('./out/C0.npy', C0)
-                save_npz('./out/G_h.npz', G_h)
-                save_npz('./out/G_v.npz', G_v)
-                save_npz('./out/H_h.npz', H_h)
-                save_npz('./out/H_v.npz', H_v)            
+                np.save('./out/G_a_'+ str(conf["freqList"][f]) +'Hz.npy', G_a)
+                np.save('./out/H_a_'+ str(conf["freqList"][f]) +'Hz.npy', H_a)
+                np.save('./out/C0_'+ str(conf["freqList"][f]) +'Hz.npy', C0)
+                save_npz('./out/G_h_'+ str(conf["freqList"][f]) +'Hz.npz', G_h)
+                save_npz('./out/G_v_'+ str(conf["freqList"][f]) +'Hz.npz', G_v)
+                save_npz('./out/H_h_'+ str(conf["freqList"][f]) +'Hz.npz', H_h)
+                save_npz('./out/H_v_'+ str(conf["freqList"][f]) +'Hz.npz', H_v)            
                 print("Saving partial system matrices to ./out successfull!")
             
         # #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem",(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,10),30)      
@@ -170,11 +170,11 @@ def BEM3D():
         
         if safeMatrices:        
             if numUnknowns in [10,4]: 
-                save_npz('./out/S.npz', S)
-                save_npz('./out/rhs.npz', rhs)
+                save_npz('./out/S_'+ str(conf["freqList"][f]) +'Hz.npz', S)
+                save_npz('./out/rhs_'+ str(conf["freqList"][f]) +'Hz.npz', rhs)
             else:
-                np.save('./out/S.npy', S)
-                np.save('./out/rhs.npy', rhs)
+                np.save('./out/S_'+ str(conf["freqList"][f]) +'Hz.npy', S)
+                np.save('./out/rhs_'+ str(conf["freqList"][f]) +'Hz.npy', rhs)
             print("Saving global system matrices to ./out successfull!")
         
         # solve system of equations for x and reconstruct condesed DOFs

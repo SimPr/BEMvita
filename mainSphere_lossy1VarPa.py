@@ -89,9 +89,9 @@ def BEM3D():
         if addIncidentPressure:
             p_inc = lil_matrix((discMesh["numNodes"],1),dtype=complex)
             p_inc[:,0] = np.arange(1,discMesh["numNodes"]+1)
-            p_inc = p_inc.tocsr()
+            p_inc = p_inc.tocsc()
         else: p_inc = 0
-        vb_n,vb_t1,vb_t2 = vb_n.tocsr(),vb_t1.tocsr(),vb_t2.tocsr()        
+        vb_n,vb_t1,vb_t2 = vb_n.tocsc(),vb_t1.tocsc(),vb_t2.tocsc()        
         del __,nz,t1z,t2z
         ## testcase specific excitation ##
 
