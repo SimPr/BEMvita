@@ -352,7 +352,7 @@ from scipy.sparse import lil_matrix, diags, linalg, csc_matrix
 from memory_profiler import profile
 profMemory = True
 
-#@conditionalDecorator(profile,profMemory)
+@conditionalDecorator(profile,profMemory)
 def tangentialDerivativeMatrices(conf,contMesh,discMesh):
     """
     Assemble the global tangential derivative matrices for viscothermal acoustics. 
@@ -706,6 +706,37 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
     H_v += diags(c0,format="csc") # add the integral free term for H_v by creating a sparse diag matrix   
     del c0,i
     
+    if numUnknowns == 10 or numUnknowns == 4:
+        
+        # create sparse diag matrices from local arrays
+        diag_nx = calcDiagMatrixFromArray(nx)
+        diag_ny = calcDiagMatrixFromArray(ny)
+        diag_nz = calcDiagMatrixFromArray(nz)
+        diag_t1x = calcDiagMatrixFromArray(t1x)
+        diag_t1y = calcDiagMatrixFromArray(t1y)
+        diag_t1z = calcDiagMatrixFromArray(t1z)
+        diag_t2x = calcDiagMatrixFromArray(t2x)
+        diag_t2y = calcDiagMatrixFromArray(t2y)
+        diag_t2z = calcDiagMatrixFromArray(t2z)
+        del nx,ny,nz
+        
+    if numUnknowns == 4 or numUnknowns == 1:
+        
+        if addIncidentPressure: G_aInv_mod = csc_matrix(phi_a*np.linalg.inv(G_a) @ p_inc.toarray())
+        else: G_aInv_mod = 0
+        del p_inc  
+        
+        # calculate result of the matrix product by use of direct solvers instead 
+        # of explicitly building the inverses A@X = B --> X = A^-1@B
+        #G_ainvH_a = np.memmap('./out/G_ainvH_a.mymemmap', dtype=complex, mode='w+', shape=(nN,nN))
+        G_ainvH_a = np.linalg.solve(G_a,H_a) # dense direct solver
+        del G_a,H_a
+        G_hinvH_h = linalg.spsolve(G_h,H_h) # sparse direct solver
+        del G_h,H_h            
+        G_vinvH_v = linalg.spsolve(G_v,H_v)                        
+        del G_v,H_v
+        
+    
     # assemble global matrix according to the requested system size
     if numUnknowns == 10:
     
@@ -723,17 +754,6 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         \ No-slip boundary condition in t2-direction \      \ v_vz     \     \ v_b_t2 \
         \ Null-divergence equation                   \      \ dv_vz/dn \     \    0   \
         """        
-        # create sparse diag matrices from local arrays
-        diag_nx = calcDiagMatrixFromArray(nx)
-        diag_ny = calcDiagMatrixFromArray(ny)
-        diag_nz = calcDiagMatrixFromArray(nz)
-        diag_t1x = calcDiagMatrixFromArray(t1x)
-        diag_t1y = calcDiagMatrixFromArray(t1y)
-        diag_t1z = calcDiagMatrixFromArray(t1z)
-        diag_t2x = calcDiagMatrixFromArray(t2x)
-        diag_t2y = calcDiagMatrixFromArray(t2y)
-        diag_t2z = calcDiagMatrixFromArray(t2z)
-        del nx,ny,nz
         
         # pre-allocate memory
         S = lil_matrix((nN*10,nN*10),dtype=complex)
@@ -821,32 +841,6 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         \ Null-divergence equation                   \      \ v_vz \     \   0                          \
         """
         
-        if addIncidentPressure: G_aInv_mod = csc_matrix(phi_a*np.linalg.inv(G_a) @ p_inc.toarray())
-        else: G_aInv_mod = 0
-        del p_inc  
-        
-        # calculate result of the matrix product by use of direct solvers instead 
-        # of explicitly building the inverses A@X = B --> X = A^-1@B
-        #G_ainvH_a = np.memmap('./out/G_ainvH_a.mymemmap', dtype=complex, mode='w+', shape=(nN,nN))
-        G_ainvH_a = np.linalg.solve(G_a,H_a) # dense direct solver
-        del G_a,H_a
-        G_hinvH_h = linalg.spsolve(G_h,H_h) # sparse direct solver
-        del G_h,H_h            
-        G_vinvH_v = linalg.spsolve(G_v,H_v)                        
-        del G_v,H_v
-        
-        # create sparse diag matrices from local arrays
-        diag_nx = calcDiagMatrixFromArray(nx)
-        diag_ny = calcDiagMatrixFromArray(ny)
-        diag_nz = calcDiagMatrixFromArray(nz)
-        diag_t1x = calcDiagMatrixFromArray(t1x)
-        diag_t1y = calcDiagMatrixFromArray(t1y)
-        diag_t1z = calcDiagMatrixFromArray(t1z)
-        diag_t2x = calcDiagMatrixFromArray(t2x)
-        diag_t2y = calcDiagMatrixFromArray(t2y)
-        diag_t2z = calcDiagMatrixFromArray(t2z)
-        del nx,ny,nz
-        
         # pre-allocate memory
         S = lil_matrix((nN*4,nN*4),dtype=complex)
         rhs = lil_matrix((nN*4,1),dtype=complex)
@@ -897,22 +891,7 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
         
         \ Null-divergence equation \   @   \ p_a \ = \ ... \
         """
-        
-        # calculate explicit inverse of dense G_a if required
-        if addIncidentPressure: G_aInv_mod = csc_matrix(phi_a*np.linalg.inv(G_a) @ p_inc.toarray())
-        else: G_aInv_mod = 0
-        del p_inc                      
     
-        # calculate result of the matrix product by use of direct solvers instead 
-        # of explicitly building the inverses A@X = B --> X = A^-1@B
-        #G_ainvH_a = np.memmap('./out/G_ainvH_a.mymemmap', dtype=complex, mode='w+', shape=(nN,nN))
-        G_ainvH_a = np.linalg.solve(G_a,H_a) # dense direct solver
-        del G_a,H_a
-        G_hinvH_h = linalg.spsolve(G_h,H_h) # sparse direct solver
-        del G_h,H_h            
-        G_vinvH_v = linalg.spsolve(G_v,H_v)                     
-        del G_v,H_v
-        
         # calculate intermediate coefficients
         r_ah = tau_a/tau_h*phi_h # scalar ratio for relation between acoustic and thermal pressure
         r_ah2 = phi_a-r_ah 
@@ -990,7 +969,8 @@ def assembleViscothermalSystem1VarPa(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT
     [in]  v_b_n/t1/t2           csc-formatted normal and tangential boundary velocity
     [in]  p_inc                 csc-formatted complex incident pressure field
     [in]  addIncidentPressure   Boolean value to determine whether an incident pressure field is applied as boundary condition or not
-    [in]  avoidDenseInversion   Boolean value to determine whether the original fully condensed or the modified formulation shall be used            
+    [in]  avoidDenseInversion   Boolean value to determine whether the original fully condensed or the modified formulation shall be used
+    [in]  useIterativeSolver    Boolean value to determine whether the matrix-matrix-product G_h/vinvH_v/h should be calculated directly or iterativley            
     [out] S                     Dense fully condensed/sparse uncondensed/partially condensed global system matrix
     [out] rhs                   Dense fully condensed/sparse uncondensed/partially condensed right-hand-side array
     """
@@ -1023,12 +1003,15 @@ def assembleViscothermalSystem1VarPa(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT
     # calculate result of the matri-matrix-product without
     # explicitly building the inverses A@X = B --> X = A^-1@B ...
     if useIterativeSolver:
+        
         # ... by use of an iterative solver (preferable because of close-to-diagonal matrices --> fast convergence)
         G_hinvH_h = gmresMatMat(G_h,H_h,nN)
         del G_h,H_h
         G_vinvH_v = gmresMatMat(G_v,H_v,nN)                                 
         del G_v,H_v
+        
     else:
+        
         # ... by use of a sparse LU-factorization (direct solver)
         G_hinvH_h = linalg.spsolve(G_h,H_h)
         del G_h,H_h            
@@ -1123,6 +1106,7 @@ def solveSystem(S,rhs,numUnknowns,useIterativeSolver):
     [in]  S                     Sparse/dense global system matrix
     [in]  rhs                   Sparse/dense right-hand-side 
     [in]  numUnknowns           Total number of unknowns, depending on whether the systen was partially/fully condensed
+    [in]  useIterativeSolver    Boolean value to determine whether the matrix-vector-product S^(-1)@x should be calculated directly or iterativley 
     [out] x                     Nodal solution vector 
     """
     

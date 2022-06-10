@@ -3,7 +3,11 @@
 """
 @author: Simone Preuss <simone.preuss@tum.de>
 """
+from auxiliaryFunctions import conditionalDecorator
+from memory_profiler import profile
+profMemory = True
 
+@conditionalDecorator(profile,profMemory)
 def BEM3D():
     """
     Assemble the viscothermal fully condensed BEM, solve for the acoustic pressure
@@ -141,10 +145,6 @@ def BEM3D():
                 save_npz('./out/H_v_'+ str(conf["freqList"][f]) +'Hz.npz', H_v)            
                 print("Saving partial system matrices to ./out successfull!")
 
-        #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem1VarPa",(conf,discMesh['numNodes'],G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,False),30)      
-        #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem1VarPa",(conf,discMesh['numNodes'],G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,True),30)      
-        #sys.exit()
-
         # initialize, calculate and assemble global system matrices
         S, rhs = assembleViscothermalSystem1VarPa(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,avoidDenseInversion,useIterativeSolver)       
         if not evaluateFieldPoints: del G_a,H_a
@@ -271,9 +271,7 @@ def BEM3D():
     if evaluateError:
         
         from errorMeasures import discreteErrorNorm
-        from plotting import errorFreqPlot
-        from localCoordinates import mapping3DVecFromGlobalToNodal
-            
+        from plotting import errorFreqPlot            
         
         eps_p_a, epsRel_p_a = discreteErrorNorm(p_a_analytic_array,p_a_array,conf["errorNorm"]) # compare boundary solution to analytical solution
         
@@ -344,7 +342,7 @@ def BEM3D():
         
         print("Export of .vtk files to ./out successfull!") 
                 
-    return #wd_dict
+    return
         
 ##### SYSTEM CALL #############################################################
 

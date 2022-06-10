@@ -3,7 +3,11 @@
 """
 @author: Simone Preuss <simone.preuss@tum.de>
 """
+from auxiliaryFunctions import conditionalDecorator
+from memory_profiler import profile
+profMemory = True
 
+@conditionalDecorator(profile,profMemory)
 def BEM3D():
     """
     Assemble the viscothermal uncondensed, partially condensed or fully condensed 
@@ -17,16 +21,16 @@ def BEM3D():
     # main options (rest in configurationData.py)
     numUnknowns = 1 #10/4/1: Number of physical unknowns, depending on whether the systen was partially/fully condensed using the Schur-complement
     addIncidentPressure = False
-    useIterativeSolver = True
-    loadMatrices,safeMatrices = False,True
-    safeResults = True
+    useIterativeSolver = False # doesn't work for 10 and 4 variable system
+    loadMatrices,safeMatrices = False,False
+    safeResults = False
         
     integrateSingular = True    
     evaluateFieldPoints, fpGeometry = False, "sphereExtTriMesh.stl" # optionally use additional mesh file as field points
     exportResults, exportName = False, "testSphere"
     evaluateAnalytic = True
     evaluateError, plotError = True, False
-    plotMesh = True
+    plotMesh = False
     plotResults = True
   
     # main routine package / function imports
@@ -158,11 +162,6 @@ def BEM3D():
                 save_npz('./out/H_h_'+ str(conf["freqList"][f]) +'Hz.npz', H_h)
                 save_npz('./out/H_v_'+ str(conf["freqList"][f]) +'Hz.npz', H_v)            
                 print("Saving partial system matrices to ./out successfull!")
-            
-        # #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem",(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,10),30)      
-        # #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem",(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,4),30)      
-        # #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem",(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,1),30)      
-        # #sys.exit()
         
         # initialize, calculate and assemble global system matrices
         S,rhs,G_ainvH_a,G_hinvH_h,G_vinvH_v,v_vx_temp,v_vy_temp,v_vz_temp = assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,numUnknowns)    
@@ -436,7 +435,7 @@ def BEM3D():
         
         print("Export of .vtk files to ./out successfull!") 
                 
-    return #wd_dict
+    return
         
 ##### SYSTEM CALL #############################################################
 

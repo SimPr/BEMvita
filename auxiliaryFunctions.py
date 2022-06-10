@@ -309,7 +309,7 @@ def conditionalDecorator(dec,cond):
         return dec(func,precision=3)
     return decorator
 
-@conditionalDecorator(profile,profMemory)
+#@conditionalDecorator(profile,profMemory)
 def calcDiagMatrixFromScalar(scalar,m):
     """
     Create a sparse matrix with a specific value on the main diagonal.
@@ -324,7 +324,7 @@ def calcDiagMatrixFromScalar(scalar,m):
     
     return diag_matrix
 
-@conditionalDecorator(profile,profMemory)
+#@conditionalDecorator(profile,profMemory)
 def calcDiagMatrixFromArray(array):
     """
     Turn given 1D array into sparse diagonal matrix, where the array entries
