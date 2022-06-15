@@ -44,12 +44,14 @@ def numbaCompile():
     nxVec_unit = np.asarray([[0, 0, 1], [0, 0, 1]], dtype=float)
 
     inmDCache = FastDerivInm(2 * expansionOrder, k, z, nxVec_unit).cache
+    inmCacheSingle = FastInm(2 * expansionOrder, k, z[0]).cache
     inmCache = FastInm(2 * expansionOrder, k, z).cache
     onmCache = FastOnm(2 * expansionOrder, k, z).cache
 
     P2M_RHS_FLUX_kernel(Mn, expansionOrder, expansionOrder, inmCache, factor)
     P2M_ADM_kernel(xVec, localDofId, Mn, expansionOrder, expansionOrder, inmCache, inmDCache, a, b)
-    P2M_FLUX_kernel(xVec, localDofId, Mn, expansionOrder, expansionOrder, inmCache, inmDCache, c)
+    P2M_ADM2_kernel(xVec, localDofId, Mn, expansionOrder, expansionOrder, inmCache, a, b)
+    P2M_FLUX_kernel(xVec, localDofId, Mn, expansionOrder, expansionOrder, inmDCache, c)
     M2M_kernel(Mn, childMn, wnm, expansionOrder, expansionOrder, expansionOrder, inmCache)
     M2L_kernel(Ln, interMn, wnm, expansionOrder, expansionOrder, onmCache)
     L2L_kernel(Ln, childLn, wnm, expansionOrder, expansionOrder, expansionOrder, inmCache)

@@ -252,23 +252,26 @@ class OctreeNode:
 
         def fun(pNodeId, localDofId, localPNodeId, GPcoord, nxVec_unit, Jdet, _shapeFunc, intFunc, _shapeFuncDeriv):
             z = toSphericalVec((GPcoord - self.center).reshape((-1, 3)))
-            inmDCache = FastDerivInm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, z, nxVec_unit)
-            inmCache = FastInm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, z)
             a = Octree.GP[ngp]['weight'] * Jdet * intFunc[:, localPNodeId]
             b = self.tree.conf.sk * self.tree.admittance[pNodeId]
-
             if self.tree.mode == MultiplicationMode.REGULAR:
+                inmDCache = FastDerivInm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, z, nxVec_unit)
                 if self.tree.admittance[pNodeId] != 0:
+                    inmCache = FastInm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, z)
                     P2M_ADM_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, a, b)
                 else:
-                    P2M_FLUX_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, a)
+                    P2M_FLUX_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmDCache.cache, a)
             elif self.tree.mode == MultiplicationMode.H_ONLY:
-                P2M_FLUX_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, a)
+                inmDCache = FastDerivInm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, z, nxVec_unit)
+                P2M_FLUX_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmDCache.cache, a)
             elif self.tree.mode == MultiplicationMode.G_ONLY:
-                P2M_ADM2_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, a, 1)
+                inmCache = FastInm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, z)
+                P2M_ADM2_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, a, 1)
             elif self.tree.mode == MultiplicationMode.LOSSY:
-                P2M_FLUX_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, a)
-                P2M_ADM2_kernel(self.xVec2, localDofId, self.Mn2, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, inmDCache.cache, a, 1)
+                inmDCache = FastDerivInm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, z, nxVec_unit)
+                inmCache = FastInm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, z)
+                P2M_FLUX_kernel(self.xVec, localDofId, self.Mn, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmDCache.cache, a)
+                P2M_ADM2_kernel(self.xVec2, localDofId, self.Mn2, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], inmCache.cache, a, 1)
 
         self.P2MHelper(ngp, fun)
 
@@ -373,7 +376,7 @@ def P2M_ADM_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, inmC
 
 
 @njit(cache=True)
-def P2M_ADM2_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, inmCache, _inmDCache, a, b):
+def P2M_ADM2_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, inmCache, a, b):
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
             inm = inmCache[n, maxExpansionOrder * 2 + m]
@@ -382,7 +385,7 @@ def P2M_ADM2_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, inm
 
 
 @njit(cache=True)
-def P2M_FLUX_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, _inmCache, inmDCache, c):
+def P2M_FLUX_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, inmDCache, c):
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
             inmD = inmDCache[n, maxExpansionOrder * 2 + m]
