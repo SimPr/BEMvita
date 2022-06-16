@@ -218,63 +218,7 @@ class FastInm:
         return self.cache[item]
 
 
-class FastInmOld:
-    """
-    Inner function Inm
-    Formula (6.57) in Liu2009
-    """
-
-    def __init__(self, maxOrder, k: complex, spherical):
-        spherical = spherical.reshape((-1, 3)).astype(float)
-        self.cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=complex)
-        for n in range(maxOrder + 1):
-            for m in range(-n, n + 1):
-                self.cache[n, maxOrder + m, :] = FastInmOld._calc(m, n, k, spherical)
-
-    @staticmethod
-    def _calc(m, n, k: complex, spherical):
-        spherical = spherical.reshape((-1, 3)).astype(float)
-        r = spherical[:, 0]
-        theta = spherical[:, 1]
-        phi = spherical[:, 2]
-        ynm = Ynm(m, n, theta, phi) / SphericalHarmonicsFactor(n)
-        bessel = sphericalBessel(n, k.real * r)
-        result = ynm * bessel
-        result = result.flatten()
-        if len(result) == 1:
-            result = result[0]
-        return result
-
-    def __getitem__(self, item):
-        return self.cache[item]
-
-"""class FastInmJax:
-    def __init__(self, maxOrder, k: complex, spherical):
-        spherical = spherical.reshape((-1, 3)).astype(float)
-        r = spherical[:, 0]
-        theta = spherical[:, 1]
-        phi = spherical[:, 2]
-        self.cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=complex)
-        for n in range(maxOrder + 1):
-            bessel = sphericalBessel(n, k.real * r)
-            for m in range(-n, n + 1):
-                self.cache[n, maxOrder + m, :] = FastInmJax._calc(m, n, phi, theta, bessel)
-
-    @staticmethod
-    @partial(jit, static_argnums=(0, 1))
-    def _calc(m, n, phi, theta, bessel):
-        ynm = jax.scipy.special.sph_harm(jnp.array([m]), jnp.array([n]), phi, theta, n) * (-1) ** m / math.sqrt((2 * n + 1) / (4 * math.pi))
-        result = ynm * bessel
-        result = result.flatten()
-        if len(result) == 1:
-            result = result[0]
-        return result
-
-    def __getitem__(self, item):
-        return self.cache[item]"""
-
-
-@njit
+@njit(cache=True)
 def associatedLegendrePolynomialRec(m,n,x, doubleFactorials):
     if n == m:
         if n == 0:
@@ -290,7 +234,7 @@ def associatedLegendrePolynomialRec(m,n,x, doubleFactorials):
 
     return (x * (2 * n - 1) * associatedLegendrePolynomialRec(m, n - 1, x, doubleFactorials) - (n + m - 1) * associatedLegendrePolynomialRec(m, n - 2, x, doubleFactorials)) / (n - m)
 
-@njit
+@njit(cache=True)
 def associatedLegendreCache(m,n,x, factorials, doubleFactorials):
     legendreCache = np.zeros((n - m + 1, len(x)), dtype=float64)
     if abs(m) > n:
@@ -313,7 +257,7 @@ def associatedLegendreCache(m,n,x, factorials, doubleFactorials):
 
     return legendreCache
 
-@njit
+@njit(cache=True)
 def associatedLegendre(m, n, x):
     # pip install numba-scipy
     # numba-scipy only supports simple float parameters for scipy.special.lpmv
@@ -323,36 +267,9 @@ def associatedLegendre(m, n, x):
         y[i] = scipy.special.lpmv(1.0 * m, 1.0 * n, x[i]) * (-1) ** m
     return y
 
-@njit
-def derivInmKernel(cache, m, n, maxOrder, r, theta, phi, costheta, sintheta, cosphi, sinphi, nvec, bessel1, bessel2, k, expo1, factorials):
-    if n - 1 >= abs(m + 1):
-        lege1 = associatedLegendre(m + 1, n - 1, costheta)
-    else:
-        lege1 = np.zeros_like(costheta)
-
-    lege2 = associatedLegendre(m, n, costheta)
-
-    if n >= abs(m + 1):
-        lege3 = associatedLegendre(m + 1, n, costheta)
-    else:
-        lege3 = np.zeros_like(costheta)
-
-    tmpExpo = np.exp(-m * phi * 1j)
-    Cnm = np.sqrt(factorials[n - m] / factorials[n + m])
-
-    temp2 = bessel1 * lege2
-    temp3 = bessel2 * lege2
-    temp4 = -bessel1 * lege1 / r -k * sintheta * temp3
-    temp5 = m * temp2 / (r * sintheta) * expo1
-    x = temp4 * cosphi + temp5
-    y = temp4 * sinphi - temp5 * 1j
-    z = ((n - m) * temp2 / r - k * temp3) * costheta + sintheta * bessel1 * lege3 / r
-
-    cache[n, maxOrder + m, :] = ((x * nvec[:, 0] + y * nvec[:, 1] + z * nvec[:, 2]) * Cnm * tmpExpo).flatten()
-
 @njit(cache=True)
 def derivInmLoop(cache: np.ndarray, n:int, maxOrder:int, r, phi, costheta, sintheta, cosphi, sinphi, nvec, bessel1, bessel2, k, expo1, factorials, associated):
-    for m in prange(-n, n + 1):
+    for m in range(-n, n + 1):
         if n - 1 >= abs(m + 1):
             lege1 = associated[n - 1, maxOrder + m + 1, :]
         else:
@@ -378,6 +295,11 @@ def derivInmLoop(cache: np.ndarray, n:int, maxOrder:int, r, phi, costheta, sinth
 
         cache[n, maxOrder + m, :] = ((x * nvec[:, 0] + y * nvec[:, 1] + z * nvec[:, 2]) * Cnm * tmpExpo).flatten()
 
+@njit(cache=False)
+def derivLegendreCache(associated, maxOrder, costheta, factorials, doubleFactorials):
+    for m in range(-maxOrder, maxOrder + 1):
+        associated[abs(m):maxOrder + 1, m + maxOrder] = associatedLegendreCache(m, maxOrder, costheta, factorials, doubleFactorials)[:] * (-1) ** m
+
 class FastDerivInm:
     """
     Derivative of inner function Inm
@@ -386,7 +308,6 @@ class FastDerivInm:
     def __init__(self, maxOrder, k: complex, spherical, nvec):
         spherical = spherical.reshape((-1, 3)).astype(float)
         self.cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=complex)
-        #self.cache2 = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=complex)
         # values independent from n and m:
         r = spherical[:, 0]
         theta = spherical[:, 1]
@@ -399,20 +320,8 @@ class FastDerivInm:
         cosphi = np.cos(phi)
         expo1 = cosphi + 1j * sinphi
 
-
-        """def old():
-            for n in range(maxOrder + 1):
-                # values independent from m:
-                bessel1 = sphericalBessel(n, (r * k).real)
-                bessel2 = sphericalBessel(n + 1, (r * k).real)
-                for m in range(-n, n + 1):
-                    derivInmKernel(self.cache, m, n, maxOrder, r, theta, phi, costheta, sintheta, cosphi, sinphi, nvec, bessel1, bessel2, k, expo1, factorials)"""
-
-
-        #def new():
         associated = np.zeros((maxOrder + 1, maxOrder * 2 + 1, len(costheta)), dtype=float)
-        for m in range(-maxOrder, maxOrder+1):
-            associated[abs(m):maxOrder+1,m + maxOrder] = associatedLegendreCache(m, maxOrder, costheta, factorials, doubleFactorials)[:] * (-1) ** m
+        derivLegendreCache(associated, maxOrder, costheta, factorials, doubleFactorials)
 
         besselArg = (r * k).real
         bessel2 = sphericalBessel(0, besselArg)
@@ -421,14 +330,6 @@ class FastDerivInm:
             bessel1 = bessel2
             bessel2 = sphericalBessel(n + 1, besselArg)
             derivInmLoop(self.cache, n, maxOrder, r, phi, costheta, sintheta, cosphi, sinphi, nvec, bessel1, bessel2, k, expo1, factorials, associated)
-
-        #old()
-        #new()
-        """profile(old, filename='out/prof/old.prof')
-        print("old:", Profiler.t)
-        profile(new, filename='out/prof/new.prof')
-        print("new:", Profiler.t)
-        print("")"""
 
 
 
@@ -478,41 +379,21 @@ class Wigner:
         return self.wnm[n1][n2][m1 + self.size][m2 + self.size][l_]
 
 def main():
-    expansionOrder = np.ones(1, dtype=int)[0]
     k = 1.0
-    z = np.asarray([[1, 0.5, 0.5], [1, 0.5, 0.5]], dtype=float)
-    """tmp = np.zeros(2, dtype=float)
-    phi = np.asarray([0.5346234, 0.234235])
-    theta = np.asarray([0.353535, 0.834534])
-    n = 7
-    for m in range(-n,n+1):
-        a = sphericalHarmonics(factorials, m, n, phi, theta, tmp)
-        b = (Ynm(m,n, phi, theta) / SphericalHarmonicsFactor(n)) * (-1) ** max(0, m)
-        print(n,m)
-        print(a)
-        print(b)"""
+
 
     n = 36
     expansionOrder = 15
     z = np.random.random((n, 3)) * np.pi / 2
     nxVec_unit = np.asarray([[0, 0, 1]] * n, dtype=float)
 
-    """FastInm(2, k, z[0])
-    FastInm(2, k, z)
-    FastDerivInm(2, k, z, nxVec_unit)
-    inmCache = profile(lambda: FastInm(2 * expansionOrder, k, z[0]).cache, filename='out/prof/inmNew.prof')
-    inmCacheOld = profile(lambda: FastInmOld(2 * expansionOrder, k, z[0]).cache, filename='out/prof/inmOld.prof')
-    #inmCacheJax = profile(lambda: FastInmJax(2 * expansionOrder, k, z[0]).cache, filename='out/prof/inmJax.prof')
-    inmCacheV = profile(lambda: FastInm(2 * expansionOrder, k, z).cache, filename='out/prof/inmNewV.prof')
-    inmCacheOldV = profile(lambda: FastInmOld(2 * expansionOrder, k, z).cache, filename='out/prof/inmOldV.prof')
-    #inmCacheJaxV = profile(lambda: FastInmJax(2 * expansionOrder, k, z).cache, filename='out/prof/inmCacheJaxV.prof')
-
-    inmDCache = profile(lambda:  FastDerivInm(2 * expansionOrder, k, z, nxVec_unit).cache, filename='out/prof/inmD.prof')"""
-    #a = associatedLegendre(2, 3, np.asarray([0.6436, 0.123]))
-    #b = associatedLegendreCache(2, 3, np.asarray([0.6436, 0.123]))
-    FastDerivInm(2 * expansionOrder, k, z, nxVec_unit)
-    #FastDerivInm(2 * expansionOrder, k, z, nxVec_unit)
-    #inmDCache = profile(lambda: FastDerivInm(2 * expansionOrder, k, z, nxVec_unit).cache, filename='out/prof/inmD.prof')
+    def test():
+        for i in range(1000):
+            FastInm(2 * expansionOrder, k, z[0])
+            FastInm(2 * expansionOrder, k, z)
+            FastDerivInm(2 * expansionOrder, k, z, nxVec_unit)
+    test()
+    profile(test, filename="out/prof/new.prof")
     print("")
 
 if __name__ == '__main__':

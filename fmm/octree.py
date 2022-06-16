@@ -312,9 +312,11 @@ class OctreeNode:
                 }
 
             onmCache = self.tree.cache["M2L"][rvecSphKey]["onmCache"].cache
-            M2L_kernel(self.Ln, inter.Mn, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], onmCache)
+
             if self.tree.mode == MultiplicationMode.LOSSY:
-                M2L_kernel(self.Ln2, inter.Mn2, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], onmCache)
+                M2L_Lossy_kernel(self.Ln, inter.Mn, self.Ln2, inter.Mn2, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], onmCache)
+            else:
+                M2L_kernel(self.Ln, inter.Mn, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], onmCache)
 
     def L2L(self):
         if np.max(self.Ln) == 0 and np.min(self.Ln) == 0:
@@ -464,6 +466,27 @@ def M2L_kernel(Ln, interMn, wnm, maxExpansionOrder, expansionOrder, onmCache):
                                     m + maxExpansionOrder][k] * onmCache[k, maxExpansionOrder * 2 + m + m1, 0] * factor
 
             Ln[n][m + expansionOrder] += ctmp
+
+@njit(cache=True)
+def M2L_Lossy_kernel(Ln, interMn, Ln2, interMn2, wnm, maxExpansionOrder, expansionOrder, onmCache):
+    for n in range(0, expansionOrder + 1):
+        for m in range(-n, n + 1):
+            ctmp = 0 + 0j
+            ctmp2 = 0 + 0j
+            for n1 in range(0, expansionOrder + 1):
+                for m1 in range(-n1, n1 + 1):
+                    pn1 = (-1) ** ((m1 + m) % 2)
+                    kStart = max(abs(m + m1), abs(n - n1))
+                    offset = (n1 + n - kStart) % 2
+                    factor = (2 * n1 + 1) * pn1
+                    for k in range(offset + kStart, n + n1 + 1 + offset, 2):
+                        add = wnm[n1][n][m1 + maxExpansionOrder][m + maxExpansionOrder][k] * onmCache[k, maxExpansionOrder * 2 + m + m1, 0] * factor
+
+                        ctmp += interMn[n1][m1 + expansionOrder] * add
+                        ctmp2 += interMn2[n1][m1 + expansionOrder] * add
+
+            Ln[n][m + expansionOrder] += ctmp
+            Ln2[n][m + expansionOrder] += ctmp2
 
 
 class OctreeParams:

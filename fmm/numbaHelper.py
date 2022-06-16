@@ -54,6 +54,7 @@ def numbaCompile():
     P2M_FLUX_kernel(xVec, localDofId, Mn, expansionOrder, expansionOrder, inmDCache, c)
     M2M_kernel(Mn, childMn, wnm, expansionOrder, expansionOrder, expansionOrder, inmCache)
     M2L_kernel(Ln, interMn, wnm, expansionOrder, expansionOrder, onmCache)
+    M2L_Lossy_kernel(Ln, interMn, Ln, interMn, wnm, expansionOrder, expansionOrder, onmCache)
     L2L_kernel(Ln, childLn, wnm, expansionOrder, expansionOrder, expansionOrder, inmCache)
     L2P_kernel(yVec, localDofId, Ln, expansionOrder, expansionOrder, k, inmCache)
 

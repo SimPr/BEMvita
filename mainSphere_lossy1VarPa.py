@@ -168,7 +168,7 @@ def BEM3D():
 
     if fmm in [1, 2]:
         from fmm.octree import Octree, OctreeParams
-        from fmm.profiler import profile, size
+        from fmm.profiler import profile
         from fmm.kernel import assembleViscothermalMatricesFMM, assembleViscothermalSystem1VarPaFMM
 
         from fmm.numbaHelper import numbaCompile
