@@ -53,7 +53,7 @@ def sphericalHankelFirstKind(n, z):
     return scipy.special.spherical_jn(n, z, derivative=False) + 1j * scipy.special.spherical_yn(n, z, derivative=False)
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def toSpherical(x, y, z):
     """
     Translates a cartesian coordinate into a spherical coordinate (physical convention).
@@ -74,7 +74,7 @@ def toSpherical(x, y, z):
     return r, theta, phi
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def toCartesian(r, theta, phi):
     """
     Translates a spherical coordinate (physical convention) into a cartesian coordinate.
@@ -90,7 +90,7 @@ def toCartesian(r, theta, phi):
     return x, y, z
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def toSphericalVec(cartesian):
     """
     Translates a vector of cartesian coordinates into a spherical coordinates (physical convention).
@@ -109,7 +109,7 @@ def toSphericalVec(cartesian):
     return spherical
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def toCartesianVec(spherical):
     """
     Translates a vector of spherical coordinates (physical convention) into a cartesian coordinates.
@@ -141,7 +141,7 @@ def Ynm(m, n, theta, phi):
     return scipy.special.sph_harm(m, n, phi, theta) * (-1) ** m
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def SphericalHarmonicsFactor(n):
     """
     Calculates a factor used in the spherical harmonics of degree n.
@@ -173,7 +173,7 @@ class FastOnm:
     def __getitem__(self, item):
         return self.cache[item]
 
-@njit
+@njit(nogil=True)
 def sphericalHarmonics(factorials, m, n, theta, phi, tmp):
     cosTheta = np.cos(theta)
     for i in range(len(tmp)):
@@ -218,7 +218,7 @@ class FastInm:
         return self.cache[item]
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def associatedLegendrePolynomialRec(m,n,x, doubleFactorials):
     if n == m:
         if n == 0:
@@ -234,7 +234,7 @@ def associatedLegendrePolynomialRec(m,n,x, doubleFactorials):
 
     return (x * (2 * n - 1) * associatedLegendrePolynomialRec(m, n - 1, x, doubleFactorials) - (n + m - 1) * associatedLegendrePolynomialRec(m, n - 2, x, doubleFactorials)) / (n - m)
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def associatedLegendreCache(m,n,x, factorials, doubleFactorials):
     legendreCache = np.zeros((n - m + 1, len(x)), dtype=float64)
     if abs(m) > n:
@@ -257,7 +257,7 @@ def associatedLegendreCache(m,n,x, factorials, doubleFactorials):
 
     return legendreCache
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def associatedLegendre(m, n, x):
     # pip install numba-scipy
     # numba-scipy only supports simple float parameters for scipy.special.lpmv
@@ -267,7 +267,7 @@ def associatedLegendre(m, n, x):
         y[i] = scipy.special.lpmv(1.0 * m, 1.0 * n, x[i]) * (-1) ** m
     return y
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def derivInmLoop(cache: np.ndarray, n:int, maxOrder:int, r, phi, costheta, sintheta, cosphi, sinphi, nvec, bessel1, bessel2, k, expo1, factorials, associated):
     for m in range(-n, n + 1):
         if n - 1 >= abs(m + 1):
@@ -295,7 +295,7 @@ def derivInmLoop(cache: np.ndarray, n:int, maxOrder:int, r, phi, costheta, sinth
 
         cache[n, maxOrder + m, :] = ((x * nvec[:, 0] + y * nvec[:, 1] + z * nvec[:, 2]) * Cnm * tmpExpo).flatten()
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def derivLegendreCache(associated, maxOrder, costheta, factorials, doubleFactorials):
     for m in range(-maxOrder, maxOrder + 1):
         associated[abs(m):maxOrder + 1, m + maxOrder] = associatedLegendreCache(m, maxOrder, costheta, factorials, doubleFactorials)[:] * (-1) ** m

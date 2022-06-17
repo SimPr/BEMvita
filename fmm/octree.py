@@ -10,6 +10,7 @@ from scipy import sparse
 import scipy.sparse.linalg
 from localCoordinates import calcNvecJdet, calcJacobian
 from enum import Enum
+import joblib
 
 
 def printMatrix(matrix):
@@ -95,6 +96,7 @@ class OctreeNode:
         # neighbours are only initialised once the entire octree is built
         self.neighbours: Optional[OctreeNode] = None
         self.interactions: Optional[OctreeNode] = None
+        self.M2L_index = []
 
         # calculate nodes within the cell
         # all nodes between left and right are in the cell
@@ -199,6 +201,7 @@ class OctreeNode:
                 for c in parentNeighbour.getChildren():
                     self.interactions.add(c)
             self.interactions = list(self.interactions.difference(self.getNeighbourList()))
+            self.M2L_index = [0 for i in range(len(self.interactions))]
         return self.interactions
 
     def P2MHelper(self, ngp, fun):
@@ -295,28 +298,41 @@ class OctreeNode:
         if self.tree.mode == MultiplicationMode.LOSSY:
             self.skipM2L = self.skipM2L and (np.max(self.Mn2) == 0 and np.min(self.Mn2) == 0)
 
-    def M2L(self):
+    def M2L_BuildCache(self):
+        i = 0
         for inter in self.getInteractionList():
-            if inter.skipM2L:
-                continue
-
             rvec = self.center - inter.center
             rvecSph = toSphericalVec(rvec).flatten()
             rvecSphKey = (rvecSph * 1000000).astype(int)
             rvecSphKey = (rvecSphKey[0], rvecSphKey[1], rvecSphKey[2])
 
             if rvecSphKey not in self.tree.cache["M2L"]:
-                onmCache = FastOnm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, rvecSph)
-                self.tree.cache["M2L"][rvecSphKey] = {
-                    "onmCache": onmCache
-                }
-
-            onmCache = self.tree.cache["M2L"][rvecSphKey]["onmCache"].cache
-
-            if self.tree.mode == MultiplicationMode.LOSSY:
-                M2L_Lossy_kernel(self.Ln, inter.Mn, self.Ln2, inter.Mn2, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], onmCache)
+                globalIndex = self.tree.cache["M2L"]["N"]
+                onmCache = FastOnm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, rvecSph).cache
+                self.tree.cache["M2L"][rvecSphKey] = globalIndex
+                self.tree.cache["M2L"]["ONM"].append(onmCache)
+                self.tree.cache["M2L"]["N"] += 1
             else:
-                M2L_kernel(self.Ln, inter.Mn, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], onmCache)
+                globalIndex = self.tree.cache["M2L"][rvecSphKey]
+            self.M2L_index[i] = globalIndex
+            i += 1
+
+
+    def M2L(self):
+        i = 0
+        if self.tree.mode == MultiplicationMode.LOSSY:
+            for inter in self.getInteractionList():
+                if not inter.skipM2L:
+                    onmCache = self.tree.cache["M2L"]["ONM"][self.M2L_index[i]]
+                    M2L_Lossy_kernel(self.Ln, inter.Mn, self.Ln2, inter.Mn2, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], onmCache)
+
+                i += 1
+        else:
+            for inter in self.getInteractionList():
+                if not inter.skipM2L:
+                    onmCache = self.tree.cache["M2L"]["ONM"][self.M2L_index[i]]
+                    M2L_kernel(self.Ln, inter.Mn, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], onmCache)
+                i += 1
 
     def L2L(self):
         if np.max(self.Ln) == 0 and np.min(self.Ln) == 0:
@@ -359,7 +375,7 @@ class OctreeNode:
                 localDofId += 1
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def P2M_RHS_FLUX_kernel(Mn, maxExpansionOrder, expansionOrder, inmCache, factor):
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
@@ -367,7 +383,7 @@ def P2M_RHS_FLUX_kernel(Mn, maxExpansionOrder, expansionOrder, inmCache, factor)
             Mn[n][m + expansionOrder] -= np.sum(tmp, axis=0)
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def P2M_ADM_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, inmCache, inmDCache, a, b):
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
@@ -377,7 +393,7 @@ def P2M_ADM_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, inmC
             Mn[n][m + expansionOrder] -= np.sum(tmp, axis=0)
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def P2M_ADM2_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, inmCache, a, b):
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
@@ -386,7 +402,7 @@ def P2M_ADM2_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, inm
             Mn[n][m + expansionOrder] -= np.sum(tmp, axis=0)
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def P2M_FLUX_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, inmDCache, c):
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
@@ -395,7 +411,7 @@ def P2M_FLUX_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, inm
             Mn[n][m + expansionOrder] += np.sum(tmp, axis=0)
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def L2P_kernel(yVec, localDofId, Ln, maxExpansionOrder, expansionOrder, k, inmCache):
     ctmp = 0 + 0j
     for n in range(0, expansionOrder + 1):
@@ -405,7 +421,7 @@ def L2P_kernel(yVec, localDofId, Ln, maxExpansionOrder, expansionOrder, k, inmCa
     yVec[localDofId] += ctmp * 1j * k * 1.0 / (4.0 * np.pi)
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def M2M_kernel(Mn, childMn, wnm, maxExpansionOrder, expansionOrder, childExpansionOrder, inmCache):
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
@@ -422,7 +438,7 @@ def M2M_kernel(Mn, childMn, wnm, maxExpansionOrder, expansionOrder, childExpansi
             Mn[n][m + expansionOrder] += ctmp
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def L2L_kernel(Ln, childLn, wnm, maxExpansionOrder, expansionOrder, childExpansionOrder, inmCache):
     for n in range(0, childExpansionOrder + 1):
         for m in range(-n, n + 1):
@@ -440,7 +456,7 @@ def L2L_kernel(Ln, childLn, wnm, maxExpansionOrder, expansionOrder, childExpansi
             childLn[n][m + childExpansionOrder] += ctmp
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def M2L_kernel(Ln, interMn, wnm, maxExpansionOrder, expansionOrder, onmCache):
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
@@ -467,7 +483,7 @@ def M2L_kernel(Ln, interMn, wnm, maxExpansionOrder, expansionOrder, onmCache):
 
             Ln[n][m + expansionOrder] += ctmp
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def M2L_Lossy_kernel(Ln, interMn, Ln2, interMn2, wnm, maxExpansionOrder, expansionOrder, onmCache):
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
@@ -622,7 +638,10 @@ class Octree(scipy.sparse.linalg.LinearOperator):
     def initCaches(self):
         self.cache = {
             "tree": {},
-            "M2L": {},
+            "M2L": {
+                "ONM": [],
+                "N": 0
+            },
         }
 
         def func_initCaches(node: OctreeNode):
@@ -666,12 +685,20 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             m2mCache.append(levelCache)
         self.cache["tree"]["Inm"] = m2mCache
 
-    def iterate(self, func, minLevel=0, downward=True, skipEmpty=True):
-        def iterateLevel(level):
-            node: OctreeNode
-            for node in self.clusters[level]:
+    def iterate(self, func, minLevel=0, downward=True, skipEmpty=True, parallel=False):
+        if parallel:
+            def iterateNode(node: OctreeNode):
                 if node.npnodes > 0 or not skipEmpty:
                     func(node)
+
+            def iterateLevel(level):
+                joblib.Parallel(n_jobs=8, prefer="threads")(joblib.delayed(iterateNode)(node) for node in self.clusters[level])
+        else:
+            def iterateLevel(level):
+                node: OctreeNode
+                for node in self.clusters[level]:
+                    if node.npnodes > 0 or not skipEmpty:
+                        func(node)
 
         if downward:
             for i in range(minLevel, len(self.hierarchy)):
@@ -716,6 +743,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.conf = Conf(self.conf.conf)
 
         self.initCaches()
+        self.iterate(OctreeNode.M2L_BuildCache)
 
         self.flux = np.zeros(self.discMesh.numNodes, dtype=float)
         self.admittance = np.zeros(self.discMesh.numNodes, dtype=complex)

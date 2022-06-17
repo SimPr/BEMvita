@@ -168,7 +168,7 @@ def BEM3D():
 
     if fmm in [1, 2]:
         from fmm.octree import Octree, OctreeParams
-        from fmm.profiler import profile
+        from fmm.profiler import profile, Profiler
         from fmm.kernel import assembleViscothermalMatricesFMM, assembleViscothermalSystem1VarPaFMM
 
         from fmm.numbaHelper import numbaCompile
@@ -178,7 +178,7 @@ def BEM3D():
         freqDependConfig(conf, 0)
         viscothermalFreqDependConfig(conf, 0)
 
-        octree = Octree(conf, contMesh, discMesh, veloIdx, admIdx, lossy=True, params=OctreeParams(minLevel=3, maxLevel=3, expansionOrder=16, maxElementsPerCell=16))
+        octree = Octree(conf, contMesh, discMesh, veloIdx, admIdx, lossy=True, params=OctreeParams(minLevel=3, maxLevel=3, expansionOrder=9, maxElementsPerCell=16))
         for f in range(len(conf['freqList'])):  # frequency loop
             print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz started!")
             freqDependConfig(conf, f)
@@ -196,6 +196,7 @@ def BEM3D():
             profile(lambda: octree.setupLossy(lhsFactor, rhsFactor, phi_a), sort='tottime', filename='out/prof/setup.prof')
 
             profile(octree.solve, sort='tottime', filename='out/prof/solve.prof')
+            print(Profiler.t)
 
             # TODO: Remove this. Only for comparison.
             compare = True
