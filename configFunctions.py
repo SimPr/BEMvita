@@ -20,7 +20,7 @@ def configSphere():
     ## MAIN OPTIONS ##
 
     # model
-    testcase = 'additional/sphereQuad4_ref0.msh'
+    testcase = 'additional/sphereQuad4_ref1.msh'
     
     # field point sampling / plotting
     radius = 1. # radius of sphere model
@@ -279,3 +279,23 @@ def viscothermalFreqDependConfig(conf,curFreq):
     #del conf['sk'] 
     
     return conf
+
+
+######## ADDITIONAL ROUTINES FOR FMM ##########################
+
+def configFMM():
+    expansionOrder = 9
+    minLevel = 3
+    maxLevel = 3
+    maxElementsPerCell = 128
+    c0 = 5.0
+
+    confFMM = {
+        "expansionOrder": expansionOrder,
+        "minLevel": minLevel,
+        "maxLevel": maxLevel,
+        "maxElementsPerCell": maxElementsPerCell,
+        "c0": c0
+    }
+
+    return confFMM

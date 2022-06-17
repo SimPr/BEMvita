@@ -3,8 +3,8 @@ import math
 import scipy.special
 from py3nj import wigner3j
 import numpy as np
-from numba import njit, prange, float64
-from fmm.profiler import profile, Profiler
+from numba import njit, float64
+from fmm.profiler import Profiler
 
 """from jax import jit
 import jax.numpy as jnp
@@ -393,7 +393,7 @@ def main():
             FastInm(2 * expansionOrder, k, z)
             FastDerivInm(2 * expansionOrder, k, z, nxVec_unit)
     test()
-    profile(test, filename="out/prof/new.prof")
+    Profiler.run(test, filename="new.prof")
     print("")
 
 if __name__ == '__main__':

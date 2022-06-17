@@ -29,7 +29,7 @@ def BEM3D():
     plotResults = True
   
     # main routine package / function imports
-    from configFunctions import freqDependConfig, viscothermalFreqDependConfig, materialProps, viscothermalMaterialProps, configSphere
+    from configFunctions import freqDependConfig, viscothermalFreqDependConfig, materialProps, viscothermalMaterialProps, configSphere, configFMM
     from auxiliaryFunctions import getTaggedBoundaryIndices, getCartesianBoundaryIndices, evalProcessTimeAndPeakMemory
     from readInput import readMesh, discMeshConversion, addTangentialsToDiscMesh
     from kernel import matrixAssembly, assembleViscothermalMatrices, tangentialDerivativeMatrices, assembleViscothermalSystem1VarPa, solveSystem, reconstructUnknowns
@@ -168,34 +168,44 @@ def BEM3D():
 
     if fmm in [1, 2]:
         from fmm.octree import Octree, OctreeParams
-        from fmm.profiler import profile, Profiler
+        from fmm.profiler import Profiler
         from fmm.kernel import assembleViscothermalMatricesFMM, assembleViscothermalSystem1VarPaFMM
 
         from fmm.numbaHelper import numbaCompile
+
+        confFMM = configFMM()
+
+        fullConf = {
+            "conf": conf,
+            "confFMM": confFMM,
+        }
+
+        Profiler.init(fullConf)
 
         numbaCompile()
 
         freqDependConfig(conf, 0)
         viscothermalFreqDependConfig(conf, 0)
 
-        octree = Octree(conf, contMesh, discMesh, veloIdx, admIdx, lossy=True, params=OctreeParams(minLevel=3, maxLevel=3, expansionOrder=9, maxElementsPerCell=16))
+        octree = Octree(conf, contMesh, discMesh, veloIdx, admIdx, lossy=True, params=OctreeParams(
+            minLevel=confFMM["minLevel"], maxLevel=confFMM["maxLevel"], expansionOrder=confFMM["expansionOrder"], maxElementsPerCell=confFMM["maxElementsPerCell"], c0 = confFMM["c0"]))
         for f in range(len(conf['freqList'])):  # frequency loop
             print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz started!")
             freqDependConfig(conf, f)
             viscothermalFreqDependConfig(conf, f)
 
-            G_h, G_v, H_h, H_v, C0 = profile(lambda:assembleViscothermalMatricesFMM(conf, discMesh, contMesh, discMesh["numNodes"], discMesh["nodes"], integrateSingular),
-                                             sort='tottime', filename='out/prof/matrices.prof')
+            G_h, G_v, H_h, H_v, C0 = Profiler.run(lambda:assembleViscothermalMatricesFMM(conf, discMesh, contMesh, discMesh["numNodes"], discMesh["nodes"], integrateSingular),
+                                                  sort='tottime', filename='matrices.prof')
 
-            DT1, DT2 = profile(lambda:tangentialDerivativeMatrices(conf, contMesh, discMesh),
-                               sort='tottime', filename='out/prof/tangential.prof')
+            DT1, DT2 = Profiler.run(lambda:tangentialDerivativeMatrices(conf, contMesh, discMesh),
+                                    sort='tottime', filename='tangential.prof')
 
-            lhsFactor, rhsFactor, phi_a = profile(lambda:assembleViscothermalSystem1VarPaFMM(conf, discMesh, G_h, G_v, H_h, H_v, C0, DT1, DT2, vb_n, vb_t1, vb_t2),
-                                                  sort='tottime', filename='out/prof/system.prof')
+            lhsFactor, rhsFactor, phi_a = Profiler.run(lambda:assembleViscothermalSystem1VarPaFMM(conf, discMesh, G_h, G_v, H_h, H_v, C0, DT1, DT2, vb_n, vb_t1, vb_t2),
+                                                       sort='tottime', filename='system.prof')
 
-            profile(lambda: octree.setupLossy(lhsFactor, rhsFactor, phi_a), sort='tottime', filename='out/prof/setup.prof')
+            Profiler.run(lambda: octree.setupLossy(lhsFactor, rhsFactor, phi_a), sort='tottime', filename='setup.prof')
 
-            profile(octree.solve, sort='tottime', filename='out/prof/solve.prof')
+            Profiler.run(octree.solve, sort='tottime', filename='solve.prof')
             print(Profiler.t)
 
             # TODO: Remove this. Only for comparison.
@@ -203,15 +213,15 @@ def BEM3D():
             if compare:
                 p_a_array_fmm[:, f] = octree.x
 
-                _G_a, _G_h, _G_v, _H_a, _H_h, _H_v, _C0 = profile(
+                _G_a, _G_h, _G_v, _H_a, _H_h, _H_v, _C0 = Profiler.run(
                     lambda: assembleViscothermalMatrices(conf, discMesh, contMesh, discMesh["numNodes"], discMesh["nodes"], integrateSingular),
-                    sort='tottime', filename='out/prof/matricesOld.prof')
+                    sort='tottime', filename='matricesOld.prof')
 
 
                 avoidDenseInversion = True
-                S, rhs = profile(
+                S, rhs = Profiler.run(
                     lambda: assembleViscothermalSystem1VarPa(conf, discMesh, _G_a, _G_h, _G_v, _H_a, _H_h, _H_v, _C0, DT1, DT2, vb_n, vb_t1, vb_t2, p_inc, addIncidentPressure,
-                                                             avoidDenseInversion), sort='tottime', filename='out/prof/systemOld.prof')
+                                                             avoidDenseInversion), sort='tottime', filename='systemOld.prof')
                 p_a_array[:, f] = solveSystem(S, rhs, 1)[:, 0]
 
                 print("Difference between conventional BEM and FMBEM:")
@@ -418,4 +428,4 @@ if __name__ == "__main__": # root process to call from terminal with arguments
     multipage("figures.pdf")
     #testcase = sys.argv[1] # if testcase should be given to BEM3D() as argument
     #BEM3D(testcase)
-    #cProfile.run("BEM3D()",filename="BEMpyStats.prof") # to profile speed of code (visualize with conda snakeviz or pip tuna)
+    #cProfile.run("BEM3D()",filename="BEMpyStats.prof") # to Profiler.run speed of code (visualize with conda snakeviz or pip tuna)

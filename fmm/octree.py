@@ -513,7 +513,7 @@ class OctreeParams:
         :param minLevel: Lower bound for leaf level. At least level 2 is required to have far field interactions.
         :param maxLevel: Upper bound for leaf level.
         :param expansionOrder: Manually define expansion order. Can be a scalar int, a sequence of ints or a function that takes the level and returns the expansionOrder
-        :param c0: Paremeter used to adaptively determine the expansion order. Higher values mean higher expansion orders. (6.73 in Liu2009)
+        :param c0: Parameter used to adaptively determine the expansion order. Higher values mean higher expansion orders. (6.73 in Liu2009)
         :param maxK: Maximum wave number for which the octree is used. This is required to adaptively determine the maximum required expansion order. (6.73 in Liu2009)
         """
         self.maxElementsPerCell = maxElementsPerCell
