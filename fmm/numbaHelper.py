@@ -17,8 +17,8 @@ def numbaCompile():
     singularityCheck(np.ones(1, dtype=float), 0)
 
     expansionOrder = np.ones(1,dtype=int)[0]
-
-    coefficientMatrix = np.ones((expansionOrder + 1, expansionOrder * 2 + 1), dtype=complex)
+    coeffMatrixSize = (expansionOrder + 1) ** 2
+    coefficientMatrix = np.ones(coeffMatrixSize, dtype=complex)
     vector = np.ones(3, dtype=complex)
     coordinates = np.ones(3, dtype=float)
     elCoords = np.arange(12, dtype=float).reshape((4,3))

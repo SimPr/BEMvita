@@ -145,13 +145,14 @@ class OctreeNode:
         Clearing the caches is only required if the frequency changes.
         :return:
         """
+        coeffMatrixSize = (self.tree.expansionOrders[self.level] + 1) ** 2
         self.skipM2L = True
         if self.level >= 2:
-            self.Mn = np.zeros((self.tree.expansionOrders[self.level] + 1, self.tree.expansionOrders[self.level] * 2 + 1), dtype=complex)
-            self.Ln = np.zeros((self.tree.expansionOrders[self.level] + 1, self.tree.expansionOrders[self.level] * 2 + 1), dtype=complex)
+            self.Mn = np.zeros(coeffMatrixSize, dtype=complex)
+            self.Ln = np.zeros(coeffMatrixSize, dtype=complex)
             if self.tree.mode == MultiplicationMode.LOSSY:
-                self.Mn2 = np.zeros((self.tree.expansionOrders[self.level] + 1, self.tree.expansionOrders[self.level] * 2 + 1), dtype=complex)
-                self.Ln2 = np.zeros((self.tree.expansionOrders[self.level] + 1, self.tree.expansionOrders[self.level] * 2 + 1), dtype=complex)
+                self.Mn2 = np.zeros(coeffMatrixSize, dtype=complex)
+                self.Ln2 = np.zeros(coeffMatrixSize, dtype=complex)
 
         if self.leaf:
             self.rhs = np.zeros(self.npnodes, dtype=complex)
@@ -384,7 +385,7 @@ def P2M_RHS_FLUX_kernel(Mn, maxExpansionOrder, expansionOrder, inmCache, factor)
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
             tmp = factor * np.conj(inmCache[n, maxExpansionOrder * 2 + m, :])
-            Mn[n][m + expansionOrder] -= np.sum(tmp, axis=0)
+            Mn[m + n * (n+1)] -= np.sum(tmp, axis=0)
 
 
 @njit(cache=True, nogil=True)
@@ -394,7 +395,7 @@ def P2M_ADM_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, inmC
             inmD = inmDCache[n, maxExpansionOrder * 2 + m]
             inm = inmCache[n, maxExpansionOrder * 2 + m]
             tmp = a * (b * np.conj(inm) * xVec[localDofId] - inmD * xVec[0])
-            Mn[n][m + expansionOrder] -= np.sum(tmp, axis=0)
+            Mn[m + n * (n+1)] -= np.sum(tmp, axis=0)
 
 
 @njit(cache=True, nogil=True)
@@ -403,7 +404,7 @@ def P2M_ADM2_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, inm
         for m in range(-n, n + 1):
             inm = inmCache[n, maxExpansionOrder * 2 + m]
             tmp = a * (b * np.conj(inm) * xVec[localDofId])
-            Mn[n][m + expansionOrder] -= np.sum(tmp, axis=0)
+            Mn[m + n * (n+1)] -= np.sum(tmp, axis=0)
 
 
 @njit(cache=True, nogil=True)
@@ -412,7 +413,7 @@ def P2M_FLUX_kernel(xVec, localDofId, Mn, maxExpansionOrder, expansionOrder, inm
         for m in range(-n, n + 1):
             inmD = inmDCache[n, maxExpansionOrder * 2 + m]
             tmp = inmD * c * xVec[localDofId]
-            Mn[n][m + expansionOrder] += np.sum(tmp, axis=0)
+            Mn[m + n * (n+1)] += np.sum(tmp, axis=0)
 
 
 @njit(cache=True, nogil=True)
@@ -421,7 +422,7 @@ def L2P_kernel(yVec, localDofId, Ln, maxExpansionOrder, expansionOrder, k, inmCa
     for n in range(0, expansionOrder + 1):
         for m in range(-n, n + 1):
             itmp = np.conj(inmCache[n, maxExpansionOrder * 2 + m]).flatten()[0]
-            ctmp += (2.0 * n + 1.0) * itmp * Ln[n][m + expansionOrder]
+            ctmp += (2.0 * n + 1.0) * itmp * Ln[m + n * (n+1)]
     yVec[localDofId] += ctmp * 1j * k * 1.0 / (4.0 * np.pi)
 
 
@@ -435,11 +436,11 @@ def M2M_kernel(Mn, childMn, wnm, maxExpansionOrder, expansionOrder, childExpansi
                     pn1 = (-1) ** (m1 % 2)
                     kStart = max(abs(m + m1), abs(n - n1))
                     offset = (n1 + n - kStart) % 2
-                    factor = (2.0 * n1 + 1.0) * pn1 * childMn[n1][-m1 + childExpansionOrder]
+                    factor = (2.0 * n1 + 1.0) * pn1 * childMn[-m1 + n1 * (n1+1)]
                     for k in range(offset + kStart, n + n1 + 1 + offset, 2):
                         ctmp += wnm[n][n1][m + maxExpansionOrder][
                                     m1 + maxExpansionOrder][k] * inmCache[k, maxExpansionOrder * 2 - m - m1, 0] * factor
-            Mn[n][m + expansionOrder] += ctmp
+            Mn[m + n * (n+1)] += ctmp
 
 
 @njit(cache=True, nogil=True)
@@ -452,12 +453,12 @@ def L2L_kernel(Ln, childLn, wnm, maxExpansionOrder, expansionOrder, childExpansi
                 for m1 in range(-n1, n1 + 1):
                     kStart = max(abs(m - m1), abs(n - n1))
                     offset = (n1 + n - kStart) % 2
-                    factor = Ln[n1][m1 + expansionOrder] * (2.0 * n1 + 1.0) * pn1
+                    factor = Ln[m1 + n1 * (n1+1)] * (2.0 * n1 + 1.0) * pn1
                     for k in range(offset + kStart, n + n1 + 1 + offset, 2):
                         ctmp += wnm[n1][n][m1 + maxExpansionOrder][
                                     -m + maxExpansionOrder][k] * inmCache[k, maxExpansionOrder * 2 + m - m1, 0] * factor
 
-            childLn[n][m + childExpansionOrder] += ctmp
+            childLn[m + n * (n+1)] += ctmp
 
 
 @njit(cache=True, nogil=True)
@@ -480,12 +481,12 @@ def M2L_kernel(Ln, interMn, wnm, maxExpansionOrder, expansionOrder, onmCache):
                     # in case the start does not already satisfy ((n1 + n - l) % 2) == 0
                     kStart = max(abs(m + m1), abs(n - n1))
                     offset = (n1 + n - kStart) % 2
-                    factor = (2 * n1 + 1) * pn1 * interMn[n1][m1 + expansionOrder]
+                    factor = (2 * n1 + 1) * pn1 * interMn[m1 + n1 * (n1+1)]
                     for k in range(offset + kStart, n + n1 + 1 + offset, 2):
                         ctmp += wnm[n1][n][m1 + maxExpansionOrder][
                                     m + maxExpansionOrder][k] * onmCache[k, maxExpansionOrder * 2 + m + m1, 0] * factor
 
-            Ln[n][m + expansionOrder] += ctmp
+            Ln[m + n * (n+1)] += ctmp
 
 @njit(cache=True, nogil=True)
 def M2L_Lossy_kernel(Ln, interMn, Ln2, interMn2, wnm, maxExpansionOrder, expansionOrder, onmCache):
@@ -502,11 +503,11 @@ def M2L_Lossy_kernel(Ln, interMn, Ln2, interMn2, wnm, maxExpansionOrder, expansi
                     for k in range(offset + kStart, n + n1 + 1 + offset, 2):
                         add = wnm[n1][n][m1 + maxExpansionOrder][m + maxExpansionOrder][k] * onmCache[k, maxExpansionOrder * 2 + m + m1, 0] * factor
 
-                        ctmp += interMn[n1][m1 + expansionOrder] * add
-                        ctmp2 += interMn2[n1][m1 + expansionOrder] * add
+                        ctmp += interMn[m1 + n1 * (n1+1)] * add
+                        ctmp2 += interMn2[m1 + n1 * (n1+1)] * add
 
-            Ln[n][m + expansionOrder] += ctmp
-            Ln2[n][m + expansionOrder] += ctmp2
+            Ln[m + n * (n+1)] += ctmp
+            Ln2[m + n * (n+1)] += ctmp2
 
 
 class OctreeParams:
