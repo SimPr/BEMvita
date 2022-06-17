@@ -83,6 +83,7 @@ class OctreeNode:
         self.tree: Octree = tree
         self.parent: Optional[OctreeNode] = None
         self.children: [OctreeNode] = []
+        self.childIndices: [int] = []
         self.nodeKey: int = nodeKey
         self.elementIds: np.ndarray = np.array([])
         self.level = level
@@ -128,8 +129,11 @@ class OctreeNode:
             self.yVec2 = None
         else:
             for i in range(8):
-                self.children.append(OctreeNode(tree, (nodeKey << 3) + i, level + 1, minLevel, maxLevel))
-                self.children[i].parent = self
+                childNode = OctreeNode(tree, (nodeKey << 3) + i, level + 1, minLevel, maxLevel)
+                if childNode.npnodes >= 1:
+                    self.children.append(childNode)
+                    self.childIndices.append(i)
+                childNode.parent = self
         self.tree.hierarchy[level][(self.x, self.y, self.z)] = self
 
         self.reset()
@@ -286,7 +290,7 @@ class OctreeNode:
             if np.max(child.Mn) == 0 and np.min(child.Mn) == 0:
                 continue
 
-            inmCache = self.tree.cache["tree"]["Inm"][self.level][i].cache
+            inmCache = self.tree.cache["tree"]["Inm"][self.level][self.childIndices[i]].cache
 
             M2M_kernel(self.Mn, child.Mn, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], self.tree.expansionOrders[self.level + 1],
                        inmCache)
@@ -307,14 +311,14 @@ class OctreeNode:
             rvecSphKey = (rvecSphKey[0], rvecSphKey[1], rvecSphKey[2])
 
             if rvecSphKey not in self.tree.cache["M2L"]:
-                globalIndex = self.tree.cache["M2L"]["N"]
+                globalM2LCacheIndex = self.tree.cache["M2L"]["N"]
                 onmCache = FastOnm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, rvecSph).cache
-                self.tree.cache["M2L"][rvecSphKey] = globalIndex
+                self.tree.cache["M2L"][rvecSphKey] = globalM2LCacheIndex
                 self.tree.cache["M2L"]["ONM"].append(onmCache)
                 self.tree.cache["M2L"]["N"] += 1
             else:
-                globalIndex = self.tree.cache["M2L"][rvecSphKey]
-            self.M2L_index[i] = globalIndex
+                globalM2LCacheIndex = self.tree.cache["M2L"][rvecSphKey]
+            self.M2L_index[i] = globalM2LCacheIndex
             i += 1
 
 
@@ -344,7 +348,7 @@ class OctreeNode:
 
         for i in range(len(self.children)):
             child: OctreeNode = self.children[i]
-            inmCache = self.tree.cache["tree"]["Inm"][self.level][i].cache
+            inmCache = self.tree.cache["tree"]["Inm"][self.level][self.childIndices[i]].cache
 
             L2L_kernel(self.Ln, child.Ln, self.tree.wigner.wnm, self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], self.tree.expansionOrders[self.level + 1],
                        inmCache)
@@ -535,7 +539,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             params = OctreeParams()
 
         self.lossy = lossy
-        self.mode = MultiplicationMode.REGULAR
+        self.mode = MultiplicationMode.LOSSY if lossy else MultiplicationMode.REGULAR
 
         self.maxElementsPerCell = params.maxElementsPerCell
         self.minLevel = params.minLevel
@@ -571,7 +575,6 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         # initialise hierarchy before creating the nodes
         self.hierarchy = [{} for _ in range(self.maxLevel + 1)]
         self.clusters = [[] for _ in range(self.maxLevel + 1)]
-        self.nonEmptyClusters = [[] for _ in range(self.maxLevel + 1)]
         self.expansionOrders = np.ones(self.maxLevel + 1, dtype=int)
         if params.expansionOrder is None:
             for i in range(self.maxLevel + 1):
@@ -606,7 +609,6 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.root = OctreeNode(self, 0, 0, self.minLevel, self.maxLevel)
         self.nearField = {}
         self.clusters[0] = [self.root]
-        self.nonEmptyClusters[0] = [self.root]
 
         tmpMaxLevel = 0
         self.solverIterations = 0
@@ -615,14 +617,11 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                 for child in cluster.getChildren():
                     self.clusters[i].append(child)
                     tmpMaxLevel = max(tmpMaxLevel, i)
-                    if child.npnodes > 0:
-                        self.nonEmptyClusters[i].append(child)
 
         # resize to max level
         self.maxLevel = tmpMaxLevel
         self.hierarchy = [self.hierarchy[i] for i in range(self.maxLevel + 1)]
         self.clusters = [self.clusters[i] for i in range(self.maxLevel + 1)]
-        self.nonEmptyClusters = [self.nonEmptyClusters[i] for i in range(self.maxLevel + 1)]
         self.expansionOrders = self.expansionOrders[0:self.maxLevel + 1]
         self.maxExpansionOrder = np.max(self.expansionOrders)
         print("The following expansion orders will be used:")
@@ -685,11 +684,10 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             m2mCache.append(levelCache)
         self.cache["tree"]["Inm"] = m2mCache
 
-    def iterate(self, func, minLevel=0, downward=True, skipEmpty=True, parallel=False):
+    def iterate(self, func, minLevel=0, downward=True, parallel=False):
         if parallel:
             def iterateNode(node: OctreeNode):
-                if node.npnodes > 0 or not skipEmpty:
-                    func(node)
+                func(node)
 
             def iterateLevel(level):
                 joblib.Parallel(n_jobs=8, prefer="threads")(joblib.delayed(iterateNode)(node) for node in self.clusters[level])
@@ -697,8 +695,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             def iterateLevel(level):
                 node: OctreeNode
                 for node in self.clusters[level]:
-                    if node.npnodes > 0 or not skipEmpty:
-                        func(node)
+                    func(node)
 
         if downward:
             for i in range(minLevel, len(self.hierarchy)):
@@ -766,7 +763,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                         localPNodeId += 1
 
         if not self.lossy:
-            self.iterate(func_getRhs, skipEmpty=True)
+            self.iterate(func_getRhs)
         else:
             self.b = self.mulG(self.rhsFactor)
 
@@ -849,7 +846,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             else:
                 node.M2M()
 
-        self.iterate(func_upwardRhs, minLevel=2, downward=False, skipEmpty=True)
+        self.iterate(func_upwardRhs, minLevel=2, downward=False)
 
     def upward(self):
         def func_upward(node: OctreeNode):
@@ -858,14 +855,14 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             else:
                 node.M2M()
 
-        self.iterate(func_upward, minLevel=2, downward=False, skipEmpty=True)
+        self.iterate(func_upward, minLevel=2, downward=False)
 
     def sideward(self):
         def func_sideward(node: OctreeNode):
             if node.level >= 2:
                 node.M2L()
 
-        self.iterate(func_sideward, minLevel=2, downward=True, skipEmpty=True)
+        self.iterate(func_sideward, minLevel=2, downward=True)
 
     def downward(self):
         def func_downward(node: OctreeNode):
@@ -875,7 +872,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                 else:
                     node.L2L()
 
-        self.iterate(func_downward, minLevel=2, downward=True, skipEmpty=True)
+        self.iterate(func_downward, minLevel=2, downward=True)
 
     def saveIntoRhs(self):
         def func_saveIntoRhs(node: OctreeNode):
@@ -883,7 +880,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                 node.rhs += node.yVec
                 node.yVec = np.zeros_like(node.yVec, dtype=complex)
 
-        self.iterate(func_saveIntoRhs, minLevel=2, downward=True, skipEmpty=True)
+        self.iterate(func_saveIntoRhs, minLevel=2, downward=True)
 
     def mulVector(self, x):
         """
@@ -964,7 +961,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                 y2[idx] += node.yVec2
 
         self.mode = MultiplicationMode.LOSSY
-        self.iterate(func_copyX, minLevel=2, skipEmpty=False)
+        self.iterate(func_copyX, minLevel=2)
         self.upward()
         self.sideward()
         self.downward()
