@@ -76,6 +76,7 @@ class OctreeNode:
         self.tree: Octree = tree
 
         self.levelIndex = 0
+        self.globalIndex = -1
 
         self.parent: Optional[OctreeNode] = None
         self.children: [OctreeNode] = []
@@ -227,13 +228,13 @@ class OctreeNode:
                 self.tree.cache["M2L"]["N"] += 1
             else:
                 globalM2LCacheIndex = self.tree.cache["M2L"][rvecSphKey]
-            self.tree.interactionCacheIndices[self.level][self.levelIndex, i] = globalM2LCacheIndex
+            self.tree.interactionCacheIndices[self.globalIndex, i] = globalM2LCacheIndex
             i += 1
         self.tree.onmCache = np.asarray(self.tree.cache["M2L"]["ONM"])
 
     @staticmethod
     @njit(cache=True, nogil=True)
-    def M2L_Lossy_numba(Ln, Mn, Ln2, Mn2, wnm, maxExpansionOrder, expansionOrder, onmCache, levelIndex, interactionLength, interactionIndices, skipM2L, M2L_index):
+    def M2L_Lossy_numba(globalIndex, Ln, Mn, Ln2, Mn2, wnm, maxExpansionOrder, expansionOrder, onmCache, interactionLength, interactionIndices, skipM2L, M2L_index):
         for i in prange(interactionLength):
             interIndex = interactionIndices[i]
             if skipM2L[interIndex][0] == 0:
@@ -253,12 +254,12 @@ class OctreeNode:
                                     ctmp += Mn[interIndex, m1 + n1 * (n1 + 1)] * add
                                     ctmp2 += Mn2[interIndex, m1 + n1 * (n1 + 1)] * add
 
-                        Ln[levelIndex, m + n * (n + 1)] += ctmp
-                        Ln2[levelIndex, m + n * (n + 1)] += ctmp2
+                        Ln[globalIndex, m + n * (n + 1)] += ctmp
+                        Ln2[globalIndex, m + n * (n + 1)] += ctmp2
 
     @staticmethod
     @njit(cache=True, nogil=True)
-    def M2L_numba(Ln, Mn, wnm, maxExpansionOrder, expansionOrder, onmCache, levelIndex, interactionLength, interactionIndices, skipM2L, M2L_index):
+    def M2L_numba(globalIndex, Ln, Mn, wnm, maxExpansionOrder, expansionOrder, onmCache, interactionLength, interactionIndices, skipM2L, M2L_index):
         for i in prange(interactionLength):
             interIndex = interactionIndices[i]
             if skipM2L[interIndex][0] == 0:
@@ -276,24 +277,24 @@ class OctreeNode:
 
                                     ctmp += Mn[interIndex, m1 + n1 * (n1 + 1)] * add
 
-                        Ln[levelIndex, m + n * (n + 1)] += ctmp
+                        Ln[globalIndex, m + n * (n + 1)] += ctmp
 
     def M2L(self):
         if self.tree.mode == MultiplicationMode.LOSSY:
-            OctreeNode.M2L_Lossy_numba(self.tree.Ln[self.level], self.tree.Mn[self.level], self.tree.Ln2[self.level], self.tree.Mn2[self.level], self.tree.wigner.wnm,
-                                       self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], self.tree.onmCache, self.levelIndex,
-                                       self.tree.interactionLengths[self.level][self.levelIndex], self.tree.interactionIndices[self.level][self.levelIndex],
-                                       self.tree.skipM2L[self.level], self.tree.interactionCacheIndices[self.level][self.levelIndex])
+            OctreeNode.M2L_Lossy_numba(self.globalIndex, self.tree.Ln, self.tree.Mn, self.tree.Ln2, self.tree.Mn2, self.tree.wigner.wnm,
+                                       self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], self.tree.onmCache,
+                                       self.tree.interactionLengths[self.globalIndex], self.tree.interactionIndices[self.globalIndex],
+                                       self.tree.skipM2L, self.tree.interactionCacheIndices[self.globalIndex])
         else:
-            OctreeNode.M2L_numba(self.tree.Ln[self.level], self.tree.Mn[self.level], self.tree.wigner.wnm,
-                                 self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], self.tree.onmCache, self.levelIndex,
-                                 self.tree.interactionLengths[self.level][self.levelIndex], self.tree.interactionIndices[self.level][self.levelIndex],
-                                 self.tree.skipM2L[self.level], self.tree.interactionCacheIndices[self.level][self.levelIndex])
+            OctreeNode.M2L_numba(self.globalIndex, self.tree.Ln, self.tree.Mn, self.tree.wigner.wnm,
+                                 self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], self.tree.onmCache,
+                                 self.tree.interactionLengths[self.globalIndex], self.tree.interactionIndices[self.globalIndex],
+                                 self.tree.skipM2L, self.tree.interactionCacheIndices[self.globalIndex])
 
     def L2L(self):
-        if np.max(self.tree.Ln[self.level][self.levelIndex]) == 0 and np.min(self.tree.Ln[self.level][self.levelIndex]) == 0:
+        if np.max(self.tree.Ln[self.globalIndex]) == 0 and np.min(self.tree.Ln[self.globalIndex]) == 0:
             if self.tree.mode == MultiplicationMode.LOSSY:
-                if np.max(self.tree.Ln2[self.level][self.levelIndex]) == 0 and np.min(self.tree.Ln2[self.level][self.levelIndex]) == 0:
+                if np.max(self.tree.Ln2[self.globalIndex]) == 0 and np.min(self.tree.Ln2[self.globalIndex]) == 0:
                     return
             else:
                 return
@@ -302,18 +303,18 @@ class OctreeNode:
             child: OctreeNode = self.children[i]
             inmCache = self.tree.inmCache[self.level][self.childDirections[i]]
 
-            L2L_kernel(self.tree.Ln[self.level][self.levelIndex], self.tree.Ln[child.level][child.levelIndex], self.tree.wigner.wnm, self.tree.maxExpansionOrder,
+            L2L_kernel(self.tree.Ln[self.globalIndex], self.tree.Ln[child.globalIndex], self.tree.wigner.wnm, self.tree.maxExpansionOrder,
                        self.tree.expansionOrders[self.level], self.tree.expansionOrders[self.level + 1],
                        inmCache)
             if self.tree.mode == MultiplicationMode.LOSSY:
-                L2L_kernel(self.tree.Ln2[self.level][self.levelIndex], self.tree.Ln2[child.level][child.levelIndex], self.tree.wigner.wnm, self.tree.maxExpansionOrder,
+                L2L_kernel(self.tree.Ln2[self.globalIndex], self.tree.Ln2[child.globalIndex], self.tree.wigner.wnm, self.tree.maxExpansionOrder,
                            self.tree.expansionOrders[self.level], self.tree.expansionOrders[self.level + 1],
                            inmCache)
 
     def L2P(self):
-        if np.max(self.tree.Ln[self.level][self.levelIndex]) == 0 and np.min(self.tree.Ln[self.level][self.levelIndex]) == 0:
+        if np.max(self.tree.Ln[self.globalIndex]) == 0 and np.min(self.tree.Ln[self.globalIndex]) == 0:
             if self.tree.mode == MultiplicationMode.LOSSY:
-                if np.max(self.tree.Ln2[self.level][self.levelIndex]) == 0 and np.min(self.tree.Ln2[self.level][self.levelIndex]) == 0:
+                if np.max(self.tree.Ln2[self.globalIndex]) == 0 and np.min(self.tree.Ln2[self.globalIndex]) == 0:
                     return
             else:
                 return
@@ -324,10 +325,10 @@ class OctreeNode:
                 z = toSphericalVec(self.tree.discMesh.nodes[pNodeId] - self.center)
                 inmCache = FastInm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, z)
 
-                L2P_kernel(self.tree.yVec, pNodeId, self.tree.Ln[self.level][self.levelIndex], self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], self.tree.conf.k,
+                L2P_kernel(self.tree.yVec, pNodeId, self.tree.Ln[self.globalIndex], self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level], self.tree.conf.k,
                            inmCache)
                 if self.tree.mode == MultiplicationMode.LOSSY:
-                    L2P_kernel(self.tree.yVec2, pNodeId, self.tree.Ln2[self.level][self.levelIndex], self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level],
+                    L2P_kernel(self.tree.yVec2, pNodeId, self.tree.Ln2[self.globalIndex], self.tree.maxExpansionOrder, self.tree.expansionOrders[self.level],
                                self.tree.conf.k, inmCache)
 
                 localPNodeId += 1
@@ -591,10 +592,10 @@ class Octree(scipy.sparse.linalg.LinearOperator):
 
         # resize to max level
         self.maxLevel = tmpMaxLevel
-        self.hierarchy = [self.hierarchy[i] for i in range(self.maxLevel + 1)]
-        self.clusters = [self.clusters[i] for i in range(self.maxLevel + 1)]
-        self.numLevelNodes = [self.numLevelNodes[i] for i in range(self.maxLevel + 1)]
-        self.expansionOrders = self.expansionOrders[0:self.maxLevel + 1]
+        self.hierarchy = self.hierarchy[0:self.maxLevel + 1]
+        self.clusters = self.clusters[0:self.maxLevel + 1]
+        self.numLevelNodes = np.asarray(self.numLevelNodes[0:self.maxLevel + 1])
+        self.expansionOrders = np.asarray(self.expansionOrders[0:self.maxLevel + 1])
         self.maxExpansionOrder = np.max(self.expansionOrders)
         print("The following expansion orders will be used:")
         for i in range(2, len(self.expansionOrders)):
@@ -606,91 +607,84 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.rhsFactor = None
         self.phi_a = None
 
-        self.elementStarts = []
-        self.elementEnds = []
-        self.interactionIndices = []
-        self.interactionLengths = []
-        self.interactionCacheIndices = []
-        self.onmCache: np.ndarray = np.zeros(1)
-        self.inmCache: np.ndarray = np.zeros(1)
-        self.neighborIndices = []
-        self.neighborLengths = []
-        self.childIndices = []
-        self.childDirections = []
-        self.childLengths = []
-        self.parentIndices = []
-        self.nodeCenters = []
-        self.skipM2L: [np.ndarray] = [np.zeros(1) for _ in range(self.maxLevel + 1)]
-        self.Mn: [np.ndarray] = [np.zeros(1) for _ in range(self.maxLevel + 1)]
-        self.Ln: [np.ndarray] = [np.zeros(1) for _ in range(self.maxLevel + 1)]
-        self.Mn2: [np.ndarray] = [np.zeros(1) for _ in range(self.maxLevel + 1)]
-        self.Ln2: [np.ndarray] = [np.zeros(1) for _ in range(self.maxLevel + 1)]
+
+        self.levelStartIndex = [0]
         for i in range(0, self.maxLevel + 1):
             nodesOnLevel = self.numLevelNodes[i]
-            self.interactionIndices.append(np.zeros((nodesOnLevel, 189), dtype=int))
-            self.interactionCacheIndices.append(np.zeros((nodesOnLevel, 189), dtype=int))
-            self.interactionLengths.append(np.zeros(nodesOnLevel, dtype=int))
+            self.levelStartIndex.append(self.levelStartIndex[-1] + nodesOnLevel)
+        self.numNodes = self.levelStartIndex[-1]
+        self.levelStartIndex = np.asarray(self.levelStartIndex[0:-1], dtype=int)
 
-            self.neighborIndices.append(np.zeros((nodesOnLevel, 27), dtype=int))
-            self.neighborLengths.append(np.zeros(nodesOnLevel, dtype=int))
+        self.elementStarts = np.zeros(self.numNodes, dtype=int)
+        self.elementEnds = np.zeros(self.numNodes, dtype=int)
+        self.interactionIndices = np.zeros((self.numNodes, 189), dtype=int)
+        self.interactionLengths = np.zeros(self.numNodes, dtype=int)
+        self.interactionCacheIndices = np.zeros((self.numNodes, 189), dtype=int)
+        self.onmCache: np.ndarray = np.zeros(1)
+        self.inmCache: np.ndarray = np.zeros(1)
+        self.neighborIndices = np.zeros((self.numNodes, 27), dtype=int)
+        self.neighborLengths = np.zeros(self.numNodes, dtype=int)
+        self.childIndices = np.zeros((self.numNodes, 8), dtype=int)
+        self.childDirections = np.zeros((self.numNodes, 8), dtype=int)
+        self.childLengths = np.zeros(self.numNodes, dtype=int)
+        self.parentIndices = np.zeros(self.numNodes, dtype=int)
+        self.nodeCenters = np.zeros((self.numNodes, 3), dtype=float)
+        self.skipM2L = np.zeros((self.numNodes, 1), dtype=int)
 
-            self.childIndices.append(np.zeros((nodesOnLevel, 8), dtype=int))
-            self.childDirections.append(np.zeros((nodesOnLevel, 8), dtype=int))
-            self.childLengths.append(np.zeros(nodesOnLevel, dtype=int))
-
-            self.parentIndices.append(np.zeros(nodesOnLevel, dtype=int))
-
-            self.elementStarts.append(np.zeros(nodesOnLevel, dtype=int))
-            self.elementEnds.append(np.zeros(nodesOnLevel, dtype=int))
-
-            self.nodeCenters.append(np.zeros((nodesOnLevel, 3), dtype=float))
+        self.Mn = np.zeros(1, dtype=complex)
+        self.Ln = np.zeros(1, dtype=complex)
+        self.Mn2 = np.zeros(1, dtype=complex)
+        self.Ln2 = np.zeros(1, dtype=complex)
 
         self.resetCoefficientMatrices()
 
-        def initDataArrays(node: OctreeNode):
+        def initGlobalIndex(node: OctreeNode):
             level = node.level
             levelIndex = node.levelIndex
+            node.globalIndex = self.levelStartIndex[level] + levelIndex
+        self.iterate(initGlobalIndex)
+
+        def initDataArrays(node: OctreeNode):
+            globalIndex = node.globalIndex
+            
             other: OctreeNode
             j = 0
             for other in node.getInteractionList():
-                self.interactionIndices[level][levelIndex, j] = other.levelIndex
+                self.interactionIndices[globalIndex, j] = other.globalIndex
                 j += 1
-            self.interactionLengths[level][levelIndex] = j
+            self.interactionLengths[globalIndex] = j
 
             j = 0
             for other in node.getNeighbourList():
-                self.neighborIndices[level][levelIndex, j] = other.levelIndex
+                self.neighborIndices[globalIndex, j] = other.globalIndex
                 j += 1
-            self.neighborLengths[level][levelIndex] = j
+            self.neighborLengths[globalIndex] = j
 
             j = 0
             for other in node.getChildren():
-                self.childIndices[level][levelIndex, j] = other.levelIndex
-                self.childDirections[level][levelIndex, j] = node.childDirections[j]
+                self.childIndices[globalIndex, j] = other.globalIndex
+                self.childDirections[globalIndex, j] = node.childDirections[j]
                 j += 1
-            self.childLengths[level][levelIndex] = j
+            self.childLengths[globalIndex] = j
 
-            self.parentIndices[level][levelIndex] = node.parent.levelIndex if node.parent is not None else -1
+            self.parentIndices[globalIndex] = node.parent.globalIndex if node.parent is not None else -1
 
-            self.elementStarts[level][levelIndex] = node.start
-            self.elementEnds[level][levelIndex] = node.end
+            self.elementStarts[globalIndex] = node.start
+            self.elementEnds[globalIndex] = node.end
 
-            self.nodeCenters[level][levelIndex] = node.center
+            self.nodeCenters[globalIndex] = node.center
 
         self.iterate(initDataArrays)
 
     def resetCoefficientMatrices(self):
-        i: int
-        for i in range(0, self.maxLevel + 1):
-            if i >= 2:
-                coeffMatrixSize = (self.numLevelNodes[i], (self.expansionOrders[i] + 1) ** 2)
-                self.Mn[i] = np.zeros(coeffMatrixSize, dtype=complex)
-                self.Ln[i] = np.zeros(coeffMatrixSize, dtype=complex)
-                if self.lossy:
-                    self.Mn2[i] = np.zeros(coeffMatrixSize, dtype=complex)
-                    self.Ln2[i] = np.zeros(coeffMatrixSize, dtype=complex)
+        coeffMatrixSize = (self.numNodes, (self.maxExpansionOrder + 1) ** 2)
+        self.Mn = np.zeros(coeffMatrixSize, dtype=complex)
+        self.Ln = np.zeros(coeffMatrixSize, dtype=complex)
+        if self.lossy:
+            self.Mn2 = np.zeros(coeffMatrixSize, dtype=complex)
+            self.Ln2 = np.zeros(coeffMatrixSize, dtype=complex)
 
-                self.skipM2L[i] = np.zeros((self.numLevelNodes[i], 1), dtype=int)
+        self.skipM2L = np.zeros((self.numNodes, 1), dtype=int)
 
     def resetAllNodes(self):
         self.resetCoefficientMatrices()
@@ -893,13 +887,13 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             self.iterate(saveRhsInLeaves, downward=True)
 
     def upwardRhs(self):
-        fmm.octreeKernel.upward(self.maxLevel, self.numLevelNodes, self.childLengths, self.childIndices, self.elementStarts, self.elementEnds, MultiplicationMode.RHS,
+        fmm.octreeKernel.upward(self.maxLevel, self.numLevelNodes, self.levelStartIndex, self.childLengths, self.childIndices, self.elementStarts, self.elementEnds, MultiplicationMode.RHS,
                                 self.indexArray, self.shapeFunc, self.intFunc, self.shapeFuncDeriv, self.contMesh.nodes, self.contMesh.elements, self.discMesh.elements,
                                 self.conf.intExt, self.nodeCenters, Octree.GP[Octree.NUM_GP]['weight'], self.conf.k, self.conf.sk, self.admittance, self.flux, self.expansionOrders,
                                 self.maxExpansionOrder, self.Mn, self.Mn2, self.xVec, self.xVec2, self.skipM2L, self.wigner.wnm, self.inmCache, self.childDirections)
 
     def upward(self):
-        fmm.octreeKernel.upward(self.maxLevel, self.numLevelNodes, self.childLengths, self.childIndices, self.elementStarts, self.elementEnds, self.mode,
+        fmm.octreeKernel.upward(self.maxLevel, self.numLevelNodes, self.levelStartIndex, self.childLengths, self.childIndices, self.elementStarts, self.elementEnds, self.mode,
                                 self.indexArray, self.shapeFunc, self.intFunc, self.shapeFuncDeriv, self.contMesh.nodes, self.contMesh.elements, self.discMesh.elements,
                                 self.conf.intExt, self.nodeCenters, Octree.GP[Octree.NUM_GP]['weight'], self.conf.k, self.conf.sk, self.admittance, self.flux, self.expansionOrders,
                                 self.maxExpansionOrder, self.Mn, self.Mn2, self.xVec, self.xVec2, self.skipM2L, self.wigner.wnm, self.inmCache, self.childDirections)
