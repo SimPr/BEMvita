@@ -1,7 +1,7 @@
 from fmm.fmmMath import *
+from fmm.const import *
 from numba import njit, prange
 import numpy as np
-from fmm.const import MultiplicationMode
 
 
 @njit(nogil=True)
@@ -17,10 +17,10 @@ def calcNvecJdet(shapeFuncDeriv, elCoord, intExt):
 
 
 @njit(nogil=True)
-def P2M_RHS(indexArray: np.ndarray, elementStarts: int, elementEnds: int, shapeFunc, intFunc: np.ndarray, shapeFuncDeriv: np.ndarray, contNodes: np.ndarray,
-            contElements: np.ndarray, discElements: np.ndarray, intExt: int, center: np.ndarray, GPweight: np.ndarray, k: complex, sk: complex, flux: np.ndarray,
-            expansionOrder: int, maxExpansionOrder: int, Mn: np.ndarray, skipM2L: np.ndarray):
-    for elId in range(elementStarts, elementEnds):
+def P2M_RHS(nodeIntData, nodeCoeffData, vectorData, globalIndex, indexArray, expansionOrder, maxExpansionOrder, contNodes, contElements, discElements, nodeCenter, GPweight,
+            shapeFunc,
+            intFunc, shapeFuncDeriv, k, intExt, sk):
+    for elId in range(nodeIntData[globalIndex, NodeData_ELEMENT_START()], nodeIntData[globalIndex, NodeData_ELEMENT_END()]):
         elId = indexArray[elId]
         elCoord = contNodes[contElements[elId]]
         GPcoord = shapeFunc @ elCoord
@@ -28,24 +28,24 @@ def P2M_RHS(indexArray: np.ndarray, elementStarts: int, elementEnds: int, shapeF
 
         localPNodeId = 0
         for pNodeId in discElements[elId]:
-            z = toSphericalVec((GPcoord - center).reshape((-1, 3)))
-            a = GPweight * Jdet * intFunc[:, localPNodeId] * sk * flux[pNodeId]
+            z = toSphericalVec((GPcoord - nodeCenter).reshape((-1, 3)))
+            a = GPweight * Jdet * intFunc[:, localPNodeId] * sk * vectorData[VectorData_FLUX(), pNodeId]
             inmCache = FastInm(2 * maxExpansionOrder, k, z)
             for n in range(0, expansionOrder + 1):
                 for m in range(-n, n + 1):
                     tmp = a * np.conj(inmCache[n, maxExpansionOrder * 2 + m, :])
-                    Mn[m + n * (n + 1)] -= np.sum(tmp, axis=0)
+                    nodeCoeffData[globalIndex, CoeffData_MN(), m + n * (n + 1)] -= np.sum(tmp, axis=0)
 
             localPNodeId += 1
 
-    skipM2L[0] = np.all(Mn == 0)
+    nodeIntData[globalIndex, NodeData_SKIP_M2L()] = np.all(nodeCoeffData[globalIndex, CoeffData_MN()] == 0)
 
 
 @njit(nogil=True)
-def P2M_H(indexArray: np.ndarray, elementStarts: int, elementEnds: int, shapeFunc, intFunc: np.ndarray, shapeFuncDeriv: np.ndarray, contNodes: np.ndarray, contElements: np.ndarray,
-          discElements: np.ndarray, intExt: int, center: np.ndarray, GPweight: np.ndarray, k: complex, expansionOrder: int, maxExpansionOrder: int, Mn: np.ndarray,
-          xVec: np.ndarray, skipM2L: np.ndarray):
-    for elId in range(elementStarts, elementEnds):
+def P2M_H(nodeIntData, nodeCoeffData, vectorData, globalIndex, indexArray, expansionOrder, maxExpansionOrder, contNodes, contElements, discElements, nodeCenter, GPweight,
+          shapeFunc,
+          intFunc, shapeFuncDeriv, k, intExt):
+    for elId in range(nodeIntData[globalIndex, NodeData_ELEMENT_START()], nodeIntData[globalIndex, NodeData_ELEMENT_END()]):
         elId = indexArray[elId]
         elCoord = contNodes[contElements[elId]]
         GPcoord = shapeFunc @ elCoord
@@ -53,25 +53,25 @@ def P2M_H(indexArray: np.ndarray, elementStarts: int, elementEnds: int, shapeFun
 
         localPNodeId = 0
         for pNodeId in discElements[elId]:
-            z = toSphericalVec((GPcoord - center).reshape((-1, 3)))
+            z = toSphericalVec((GPcoord - nodeCenter).reshape((-1, 3)))
             a = GPweight * Jdet * intFunc[:, localPNodeId]
             inmDCache = FastDerivInm(2 * maxExpansionOrder, k, z, nxVec_unit)
             for n in range(0, expansionOrder + 1):
                 for m in range(-n, n + 1):
                     inmD = inmDCache[n, maxExpansionOrder * 2 + m]
-                    tmp = inmD * a * xVec[pNodeId]
-                    Mn[m + n * (n + 1)] += np.sum(tmp, axis=0)
+                    tmp = inmD * a * vectorData[VectorData_X(), pNodeId]
+                    nodeCoeffData[globalIndex, CoeffData_MN(), m + n * (n + 1)] += np.sum(tmp, axis=0)
 
             localPNodeId += 1
 
-    skipM2L[0] = np.all(Mn == 0)
+    nodeIntData[globalIndex, NodeData_SKIP_M2L()] = np.all(nodeCoeffData[globalIndex, CoeffData_MN()] == 0)
 
 
 @njit(nogil=True)
-def P2M_G(indexArray: np.ndarray, elementStarts: int, elementEnds: int, shapeFunc, intFunc: np.ndarray, shapeFuncDeriv: np.ndarray, contNodes: np.ndarray, contElements: np.ndarray,
-          discElements: np.ndarray, intExt: int, center: np.ndarray, GPweight: np.ndarray, k: complex, expansionOrder: int, maxExpansionOrder: int, Mn: np.ndarray,
-          xVec: np.ndarray, skipM2L: np.ndarray):
-    for elId in range(elementStarts, elementEnds):
+def P2M_G(nodeIntData, nodeCoeffData, vectorData, globalIndex, indexArray, expansionOrder, maxExpansionOrder, contNodes, contElements, discElements, nodeCenter, GPweight,
+          shapeFunc,
+          intFunc, shapeFuncDeriv, k, intExt):
+    for elId in range(nodeIntData[globalIndex, NodeData_ELEMENT_START()], nodeIntData[globalIndex, NodeData_ELEMENT_END()]):
         elId = indexArray[elId]
         elCoord = contNodes[contElements[elId]]
         GPcoord = shapeFunc @ elCoord
@@ -79,25 +79,24 @@ def P2M_G(indexArray: np.ndarray, elementStarts: int, elementEnds: int, shapeFun
 
         localPNodeId = 0
         for pNodeId in discElements[elId]:
-            z = toSphericalVec((GPcoord - center).reshape((-1, 3)))
+            z = toSphericalVec((GPcoord - nodeCenter).reshape((-1, 3)))
             a = GPweight * Jdet * intFunc[:, localPNodeId]
             inmCache = FastInm(2 * maxExpansionOrder, k, z)
             for n in range(0, expansionOrder + 1):
                 for m in range(-n, n + 1):
                     inm = inmCache[n, maxExpansionOrder * 2 + m]
-                    tmp = a * (np.conj(inm) * xVec[pNodeId])
-                    Mn[m + n * (n + 1)] -= np.sum(tmp, axis=0)
+                    tmp = a * (np.conj(inm) * vectorData[VectorData_X(), pNodeId])
+                    nodeCoeffData[globalIndex, CoeffData_MN(), m + n * (n + 1)] -= np.sum(tmp, axis=0)
 
             localPNodeId += 1
 
-    skipM2L[0] = np.all(Mn == 0)
+    nodeIntData[globalIndex, NodeData_SKIP_M2L()] = np.all(nodeCoeffData[globalIndex, CoeffData_MN()] == 0)
 
 
 @njit(nogil=True)
-def P2M_Regular(indexArray: np.ndarray, elementStarts: int, elementEnds: int, shapeFunc, intFunc: np.ndarray, shapeFuncDeriv: np.ndarray, contNodes: np.ndarray,
-                contElements: np.ndarray, discElements: np.ndarray, intExt: int, center: np.ndarray, GPweight: np.ndarray, k: complex, sk: complex, admittance: np.ndarray,
-                expansionOrder: int, maxExpansionOrder: int, Mn: np.ndarray, xVec: np.ndarray, skipM2L: np.ndarray):
-    for elId in range(elementStarts, elementEnds):
+def P2M_Regular(nodeIntData, nodeCoeffData, vectorData, globalIndex, indexArray, expansionOrder, maxExpansionOrder, contNodes, contElements, discElements, nodeCenter, GPweight,
+                shapeFunc, intFunc, shapeFuncDeriv, k, intExt, sk):
+    for elId in range(nodeIntData[globalIndex, NodeData_ELEMENT_START()], nodeIntData[globalIndex, NodeData_ELEMENT_END()]):
         elId = indexArray[elId]
         elCoord = contNodes[contElements[elId]]
         GPcoord = shapeFunc @ elCoord
@@ -105,28 +104,27 @@ def P2M_Regular(indexArray: np.ndarray, elementStarts: int, elementEnds: int, sh
 
         localPNodeId = 0
         for pNodeId in discElements[elId]:
-            z = toSphericalVec((GPcoord - center).reshape((-1, 3)))
+            z = toSphericalVec((GPcoord - nodeCenter).reshape((-1, 3)))
             a = GPweight * Jdet * intFunc[:, localPNodeId]
-            b = sk * admittance[pNodeId]
+            b = sk * vectorData[VectorData_ADM(), pNodeId]
             inmDCache = FastDerivInm(2 * maxExpansionOrder, k, z, nxVec_unit)
             inmCache = FastInm(2 * maxExpansionOrder, k, z)
             for n in range(0, expansionOrder + 1):
                 for m in range(-n, n + 1):
                     inmD = inmDCache[n, maxExpansionOrder * 2 + m]
                     inm = inmCache[n, maxExpansionOrder * 2 + m]
-                    tmp = a * (b * np.conj(inm) * xVec[pNodeId] - inmD * xVec[0])
-                    Mn[m + n * (n + 1)] -= np.sum(tmp, axis=0)
+                    tmp = a * (b * np.conj(inm) * vectorData[VectorData_X(), pNodeId] - inmD * vectorData[VectorData_X(), pNodeId])
+                    nodeCoeffData[globalIndex, CoeffData_MN(), m + n * (n + 1)] -= np.sum(tmp, axis=0)
 
             localPNodeId += 1
 
-    skipM2L[0] = np.all(Mn == 0)
+    nodeIntData[globalIndex, NodeData_SKIP_M2L()] = np.all(nodeCoeffData[globalIndex, CoeffData_MN()] == 0)
 
 
 @njit(nogil=True)
-def P2M_Lossy(indexArray: np.ndarray, elementStarts: int, elementEnds: int, shapeFunc, intFunc: np.ndarray, shapeFuncDeriv: np.ndarray, contNodes: np.ndarray,
-              contElements: np.ndarray, discElements: np.ndarray, intExt: int, center: np.ndarray, GPweight: np.ndarray, k: complex, expansionOrder: int, maxExpansionOrder: int,
-              Mn: np.ndarray, Mn2: np.ndarray, xVec: np.ndarray, xVec2: np.ndarray, skipM2L: np.ndarray):
-    for elId in range(elementStarts, elementEnds):
+def P2M_Lossy(nodeIntData, nodeCoeffData, vectorData, globalIndex, indexArray, expansionOrder, maxExpansionOrder, contNodes, contElements, discElements, nodeCenter, GPweight,
+              shapeFunc, intFunc, shapeFuncDeriv, k, intExt):
+    for elId in range(nodeIntData[globalIndex, NodeData_ELEMENT_START()], nodeIntData[globalIndex, NodeData_ELEMENT_END()]):
         elId = indexArray[elId]
         elCoord = contNodes[contElements[elId]]
         GPcoord = shapeFunc @ elCoord
@@ -134,28 +132,28 @@ def P2M_Lossy(indexArray: np.ndarray, elementStarts: int, elementEnds: int, shap
 
         localPNodeId = 0
         for pNodeId in discElements[elId]:
-            z = toSphericalVec((GPcoord - center).reshape((-1, 3)))
+            z = toSphericalVec((GPcoord - nodeCenter).reshape((-1, 3)))
             a = GPweight * Jdet * intFunc[:, localPNodeId]
             inmDCache = FastDerivInm(2 * maxExpansionOrder, k, z, nxVec_unit)
             inmCache = FastInm(2 * maxExpansionOrder, k, z)
             for n in range(0, expansionOrder + 1):
                 for m in range(-n, n + 1):
                     inmD = inmDCache[n, maxExpansionOrder * 2 + m]
-                    tmp = inmD * a * xVec[pNodeId]
-                    Mn[m + n * (n + 1)] += np.sum(tmp, axis=0)
+                    tmp = inmD * a * vectorData[VectorData_X(), pNodeId]
+                    nodeCoeffData[globalIndex, CoeffData_MN(), m + n * (n + 1)] += np.sum(tmp, axis=0)
 
                     inm = inmCache[n, maxExpansionOrder * 2 + m]
-                    tmp = a * (np.conj(inm) * xVec2[pNodeId])
-                    Mn2[m + n * (n + 1)] -= np.sum(tmp, axis=0)
+                    tmp = a * (np.conj(inm) * vectorData[VectorData_X_LOSSY(), pNodeId])
+                    nodeCoeffData[globalIndex, CoeffData_MN_LOSSY(), m + n * (n + 1)] -= np.sum(tmp, axis=0)
 
             localPNodeId += 1
 
-    skipM2L[0] = np.all(Mn == 0) and np.all(Mn2 == 0)
+    nodeIntData[globalIndex, NodeData_SKIP_M2L()] = np.all(nodeCoeffData[globalIndex, CoeffData_MN()] == 0) and np.all(nodeCoeffData[globalIndex, CoeffData_MN_LOSSY()] == 0)
 
 
 @njit(cache=False, nogil=True)
-def M2M(parentIndex, Mn, wnm, maxExpansionOrder, expansionOrder, childExpansionOrder, inmCache, childLengths, childIndices, childDirections):
-    for i in range(childLengths):
+def M2M(nodeIntData, nodeCoeffData, parentIndex, expansionOrder, childExpansionOrder, maxExpansionOrder, wnm, inmCache):
+    for i in range(nodeIntData[parentIndex, NodeData_CHILD_LENGTH()]):
         for n in range(0, expansionOrder + 1):
             for m in range(-n, n + 1):
                 ctmp = 0 + 0j
@@ -164,16 +162,17 @@ def M2M(parentIndex, Mn, wnm, maxExpansionOrder, expansionOrder, childExpansionO
                         pn1 = (-1) ** (m1 % 2)
                         kStart = max(abs(m + m1), abs(n - n1))
                         offset = (n1 + n - kStart) % 2
-                        factor = (2.0 * n1 + 1.0) * pn1 * Mn[childIndices[i], -m1 + n1 * (n1 + 1)]
+                        factor = (2.0 * n1 + 1.0) * pn1
                         for k in range(offset + kStart, n + n1 + 1 + offset, 2):
-                            ctmp += wnm[n][n1][m + maxExpansionOrder][
-                                        m1 + maxExpansionOrder][k] * inmCache[childDirections[i], k, maxExpansionOrder * 2 - m - m1, 0] * factor
-                Mn[parentIndex, m + n * (n + 1)] += ctmp
+                            add = wnm[n][n1][m + maxExpansionOrder][m1 + maxExpansionOrder][k] * inmCache[
+                                nodeIntData[parentIndex, NodeData_CHILD_DIRECTIONS() + i], k, maxExpansionOrder * 2 - m - m1, 0] * factor
+                            ctmp += add * nodeCoeffData[nodeIntData[parentIndex, NodeData_CHILD_INDICES() + i], CoeffData_MN(), -m1 + n1 * (n1 + 1)]
+                nodeCoeffData[parentIndex, CoeffData_MN(), m + n * (n + 1)] += ctmp
 
 
 @njit(cache=False, nogil=True)
-def M2M_Lossy(parentIndex, Mn, Mn2, wnm, maxExpansionOrder, expansionOrder, childExpansionOrder, inmCache, childLengths, childIndices, childDirections):
-    for i in range(childLengths):
+def M2M_Lossy(nodeIntData, nodeCoeffData, parentIndex, expansionOrder, childExpansionOrder, maxExpansionOrder, wnm, inmCache):
+    for i in range(nodeIntData[parentIndex, NodeData_CHILD_LENGTH()]):
         for n in range(0, expansionOrder + 1):
             for m in range(-n, n + 1):
                 ctmp = 0 + 0j
@@ -185,58 +184,73 @@ def M2M_Lossy(parentIndex, Mn, Mn2, wnm, maxExpansionOrder, expansionOrder, chil
                         offset = (n1 + n - kStart) % 2
                         factor = (2.0 * n1 + 1.0) * pn1
                         for k in range(offset + kStart, n + n1 + 1 + offset, 2):
-                            add = wnm[n][n1][m + maxExpansionOrder][m1 + maxExpansionOrder][k] * inmCache[childDirections[i], k, maxExpansionOrder * 2 - m - m1, 0] * factor
-                            ctmp += add * Mn[childIndices[i], -m1 + n1 * (n1 + 1)]
-                            ctmp2 += add * Mn2[childIndices[i], -m1 + n1 * (n1 + 1)]
-                Mn[parentIndex, m + n * (n + 1)] += ctmp
-                Mn2[parentIndex, m + n * (n + 1)] += ctmp2
+                            add = wnm[n][n1][m + maxExpansionOrder][m1 + maxExpansionOrder][k] * inmCache[
+                                nodeIntData[parentIndex, NodeData_CHILD_DIRECTIONS() + i], k, maxExpansionOrder * 2 - m - m1, 0] * factor
+                            ctmp += add * nodeCoeffData[nodeIntData[parentIndex, NodeData_CHILD_INDICES() + i], CoeffData_MN(), -m1 + n1 * (n1 + 1)]
+                            ctmp2 += add * nodeCoeffData[nodeIntData[parentIndex, NodeData_CHILD_INDICES() + i], CoeffData_MN_LOSSY(), -m1 + n1 * (n1 + 1)]
+                nodeCoeffData[parentIndex, CoeffData_MN(), m + n * (n + 1)] += ctmp
+                nodeCoeffData[parentIndex, CoeffData_MN_LOSSY(), m + n * (n + 1)] += ctmp2
 
 
-@njit(cache=False, nogil=True)
-def upward(maxLevel: int, numLevelNodes: np.ndarray, levelStartIndex: np.ndarray, childLengths, childIndices, elementStarts, elementEnds, mode, indexArray, shapeFunc, intFunc,
-           shapeFuncDeriv, contNodes, contElements,
-           discElements, intExt, center, GPweight, k, sk, admittance, flux, expansionOrders, maxExpansionOrder, Mn, Mn2, xVec, xVec2, skipM2L, wnm, inmCache, childDirections):
+@njit(cache=False, nogil=True, parallel=True)
+def upward(mode, nodeIntData, nodeCoeffData, vectorData, maxLevel, numLevelNodes, levelStartIndex, indexArray, expansionOrders, maxExpansionOrder, contNodes, contElements,
+           discElements, nodeCenters, GPweight, shapeFunc, intFunc, shapeFuncDeriv, wnm, inmCache, k, intExt, sk):
     for level in range(maxLevel, 1, -1):
         for levelIndex in prange(numLevelNodes[level]):
             globalIndex = levelStartIndex[level] + levelIndex
-            if childLengths[globalIndex] > 0:
+            if nodeIntData[globalIndex, NodeData_CHILD_LENGTH()] > 0:
                 # M2M
                 if mode == MultiplicationMode.LOSSY:
-                    M2M_Lossy(globalIndex, Mn, Mn2, wnm, maxExpansionOrder, expansionOrders[level],
-                              expansionOrders[level + 1], inmCache[level], childLengths[globalIndex], childIndices[globalIndex], childDirections[globalIndex])
+                    M2M_Lossy(nodeIntData, nodeCoeffData, globalIndex, expansionOrders[level], expansionOrders[level + 1], maxExpansionOrder, wnm, inmCache[level])
                 else:
-                    M2M(globalIndex, Mn, wnm, maxExpansionOrder, expansionOrders[level], expansionOrders[level + 1], inmCache[level],
-                        childLengths[globalIndex], childIndices[globalIndex], childDirections[globalIndex])
-
+                    M2M(nodeIntData, nodeCoeffData, globalIndex, expansionOrders[level], expansionOrders[level + 1], maxExpansionOrder, wnm, inmCache[level])
             else:
                 # P2M
                 if mode == MultiplicationMode.REGULAR:
-                    P2M_Regular(indexArray, elementStarts[globalIndex], elementEnds[globalIndex], shapeFunc, intFunc, shapeFuncDeriv, contNodes, contElements,
-                                discElements, intExt, center[globalIndex], GPweight, k, sk, admittance, expansionOrders[level], maxExpansionOrder, Mn[globalIndex],
-                                xVec,
-                                skipM2L[globalIndex])
+                    P2M_Regular(nodeIntData, nodeCoeffData, vectorData, globalIndex, indexArray, expansionOrders[level], maxExpansionOrder, contNodes, contElements, discElements,
+                                nodeCenters[globalIndex], GPweight, shapeFunc, intFunc, shapeFuncDeriv, k, intExt, sk)
                 elif mode == MultiplicationMode.G_ONLY:
-                    P2M_G(indexArray, elementStarts[globalIndex], elementEnds[globalIndex], shapeFunc, intFunc, shapeFuncDeriv, contNodes, contElements, discElements,
-                          intExt, center[globalIndex], GPweight, k, expansionOrders[level], maxExpansionOrder, Mn[globalIndex], xVec, skipM2L[globalIndex])
+                    P2M_G(nodeIntData, nodeCoeffData, vectorData, globalIndex, indexArray, expansionOrders[level], maxExpansionOrder, contNodes, contElements, discElements,
+                          nodeCenters[globalIndex], GPweight, shapeFunc, intFunc, shapeFuncDeriv, k, intExt)
                 elif mode == MultiplicationMode.H_ONLY:
-                    P2M_H(indexArray, elementStarts[globalIndex], elementEnds[globalIndex], shapeFunc, intFunc, shapeFuncDeriv, contNodes, contElements, discElements,
-                          intExt, center[globalIndex], GPweight, k, expansionOrders[level], maxExpansionOrder, Mn[globalIndex], xVec, skipM2L[globalIndex])
+                    P2M_H(nodeIntData, nodeCoeffData, vectorData, globalIndex, indexArray, expansionOrders[level], maxExpansionOrder, contNodes, contElements, discElements,
+                          nodeCenters[globalIndex], GPweight, shapeFunc, intFunc, shapeFuncDeriv, k, intExt)
                 elif mode == MultiplicationMode.LOSSY:
-                    P2M_Lossy(indexArray, elementStarts[globalIndex], elementEnds[globalIndex], shapeFunc, intFunc, shapeFuncDeriv, contNodes, contElements,
-                              discElements, intExt, center[globalIndex], GPweight, k, expansionOrders[level], maxExpansionOrder, Mn[globalIndex],
-                              Mn2[globalIndex], xVec, xVec2,
-                              skipM2L[globalIndex])
+                    P2M_Lossy(nodeIntData, nodeCoeffData, vectorData, globalIndex, indexArray, expansionOrders[level], maxExpansionOrder, contNodes, contElements, discElements,
+                              nodeCenters[globalIndex], GPweight, shapeFunc, intFunc, shapeFuncDeriv, k, intExt)
                 elif mode == MultiplicationMode.RHS:
-                    P2M_RHS(indexArray, elementStarts[globalIndex], elementEnds[globalIndex], shapeFunc, intFunc, shapeFuncDeriv, contNodes, contElements,
-                            discElements, intExt, center[globalIndex], GPweight, k, sk, flux, expansionOrders[level], maxExpansionOrder, Mn[globalIndex],
-                            skipM2L[globalIndex])
+                    P2M_RHS(nodeIntData, nodeCoeffData, vectorData, globalIndex, indexArray, expansionOrders[level], maxExpansionOrder, contNodes, contElements, discElements,
+                            nodeCenters[globalIndex], GPweight, shapeFunc, intFunc, shapeFuncDeriv, k, intExt, sk)
 
 
 @njit(cache=False, nogil=True)
-def M2L_Lossy(globalIndex, Ln, Mn, Ln2, Mn2, wnm, maxExpansionOrder, expansionOrder, onmCache, interactionLength, interactionIndices, skipM2L, M2L_index):
-    for i in prange(interactionLength):
-        interIndex = interactionIndices[i]
-        if skipM2L[interIndex][0] == 0:
+def M2L(nodeIntData, nodeCoeffData, globalIndex, expansionOrder, maxExpansionOrder, wnm, onmCache):
+    for i in range(nodeIntData[globalIndex, NodeData_INTERACTION_LENGTH()]):
+        interIndex = nodeIntData[globalIndex, NodeData_INTERACTION_INDICES() + i]
+        if nodeIntData[globalIndex, NodeData_SKIP_M2L()] == 0:
+            for n in range(0, expansionOrder + 1):
+                for m in range(-n, n + 1):
+                    ctmp = 0 + 0j
+                    for n1 in range(0, expansionOrder + 1):
+                        for m1 in range(-n1, n1 + 1):
+                            pn1 = (-1) ** ((m1 + m) % 2)
+                            kStart = max(abs(m + m1), abs(n - n1))
+                            offset = (n1 + n - kStart) % 2
+                            factor = (2 * n1 + 1) * pn1
+                            for k in range(offset + kStart, n + n1 + 1 + offset, 2):
+                                add = wnm[n1][n][m1 + maxExpansionOrder][m + maxExpansionOrder][k] * onmCache[
+                                    nodeIntData[globalIndex, NodeData_INTERACTION_CACHE_INDICES() + i], k, maxExpansionOrder * 2 + m + m1, 0] * factor
+
+                                ctmp += nodeCoeffData[interIndex, CoeffData_MN(), m1 + n1 * (n1 + 1)] * add
+
+                    nodeCoeffData[globalIndex, CoeffData_LN(), m + n * (n + 1)] += ctmp
+
+
+@njit(cache=False, nogil=True)
+def M2L_Lossy(nodeIntData, nodeCoeffData, globalIndex, expansionOrder, maxExpansionOrder, wnm, onmCache):
+    for i in range(nodeIntData[globalIndex, NodeData_INTERACTION_LENGTH()]):
+        interIndex = nodeIntData[globalIndex, NodeData_INTERACTION_INDICES() + i]
+        if nodeIntData[globalIndex, NodeData_SKIP_M2L()] == 0:
             for n in range(0, expansionOrder + 1):
                 for m in range(-n, n + 1):
                     ctmp = 0 + 0j
@@ -248,58 +262,30 @@ def M2L_Lossy(globalIndex, Ln, Mn, Ln2, Mn2, wnm, maxExpansionOrder, expansionOr
                             offset = (n1 + n - kStart) % 2
                             factor = (2 * n1 + 1) * pn1
                             for k in range(offset + kStart, n + n1 + 1 + offset, 2):
-                                add = wnm[n1][n][m1 + maxExpansionOrder][m + maxExpansionOrder][k] * onmCache[M2L_index[i], k, maxExpansionOrder * 2 + m + m1, 0] * factor
+                                add = wnm[n1][n][m1 + maxExpansionOrder][m + maxExpansionOrder][k] * onmCache[
+                                    nodeIntData[globalIndex, NodeData_INTERACTION_CACHE_INDICES() + i], k, maxExpansionOrder * 2 + m + m1, 0] * factor
 
-                                ctmp += Mn[interIndex, m1 + n1 * (n1 + 1)] * add
-                                ctmp2 += Mn2[interIndex, m1 + n1 * (n1 + 1)] * add
+                                ctmp += nodeCoeffData[interIndex, CoeffData_MN(), m1 + n1 * (n1 + 1)] * add
+                                ctmp2 += nodeCoeffData[interIndex, CoeffData_MN_LOSSY(), m1 + n1 * (n1 + 1)] * add
 
-                    Ln[globalIndex, m + n * (n + 1)] += ctmp
-                    Ln2[globalIndex, m + n * (n + 1)] += ctmp2
-
-
-@njit(cache=False, nogil=True)
-def M2L(globalIndex, Ln, Mn, wnm, maxExpansionOrder, expansionOrder, onmCache, interactionLength, interactionIndices, skipM2L, M2L_index):
-    for i in prange(interactionLength):
-        interIndex = interactionIndices[i]
-        if skipM2L[interIndex][0] == 0:
-            for n in range(0, expansionOrder + 1):
-                for m in range(-n, n + 1):
-                    ctmp = 0 + 0j
-                    for n1 in range(0, expansionOrder + 1):
-                        for m1 in range(-n1, n1 + 1):
-                            pn1 = (-1) ** ((m1 + m) % 2)
-                            kStart = max(abs(m + m1), abs(n - n1))
-                            offset = (n1 + n - kStart) % 2
-                            factor = (2 * n1 + 1) * pn1
-                            for k in range(offset + kStart, n + n1 + 1 + offset, 2):
-                                add = wnm[n1][n][m1 + maxExpansionOrder][m + maxExpansionOrder][k] * onmCache[M2L_index[i], k, maxExpansionOrder * 2 + m + m1, 0] * factor
-
-                                ctmp += Mn[interIndex, m1 + n1 * (n1 + 1)] * add
-
-                    Ln[globalIndex, m + n * (n + 1)] += ctmp
+                    nodeCoeffData[globalIndex, CoeffData_LN(), m + n * (n + 1)] += ctmp
+                    nodeCoeffData[globalIndex, CoeffData_LN_LOSSY(), + n * (n + 1)] += ctmp2
 
 
-@njit(cache=False, nogil=True)
-def sideward(maxLevel: int, numLevelNodes: np.ndarray, levelStartIndex: np.ndarray, mode, expansionOrders, maxExpansionOrder, Mn, Mn2, Ln, Ln2, skipM2L, wnm, onmCache,
-             interactionLengths, interactionIndices, interactionCacheIndices):
+@njit(cache=False, nogil=True, parallel=True)
+def sideward(mode, nodeIntData, nodeCoeffData, maxLevel, numLevelNodes, levelStartIndex, expansionOrders, maxExpansionOrder, wnm, onmCache):
     for level in range(2, maxLevel + 1, 1):
         for levelIndex in prange(numLevelNodes[level]):
             globalIndex = levelStartIndex[level] + levelIndex
             if mode == MultiplicationMode.LOSSY:
-                M2L_Lossy(globalIndex, Ln, Mn, Ln2, Mn2, wnm,
-                          maxExpansionOrder, expansionOrders[level], onmCache,
-                          interactionLengths[globalIndex], interactionIndices[globalIndex],
-                          skipM2L, interactionCacheIndices[globalIndex])
+                M2L_Lossy(nodeIntData, nodeCoeffData, globalIndex, expansionOrders[level], maxExpansionOrder, wnm, onmCache)
             else:
-                M2L(globalIndex, Ln, Mn, wnm,
-                    maxExpansionOrder, expansionOrders[level], onmCache,
-                    interactionLengths[globalIndex], interactionIndices[globalIndex],
-                    skipM2L, interactionCacheIndices[globalIndex])
+                M2L(nodeIntData, nodeCoeffData, globalIndex, expansionOrders[level], maxExpansionOrder, wnm, onmCache)
 
 
 @njit(cache=False, nogil=True)
-def L2L(parentIndex, Ln, wnm, maxExpansionOrder, expansionOrder, childExpansionOrder, inmCache, childLengths, childIndices, childDirections):
-    for i in range(childLengths):
+def L2L(nodeIntData, nodeCoeffData, parentIndex, expansionOrder, childExpansionOrder, maxExpansionOrder, wnm, inmCache):
+    for i in range(nodeIntData[parentIndex, NodeData_CHILD_LENGTH()]):
         for n in range(0, childExpansionOrder + 1):
             for m in range(-n, n + 1):
                 ctmp = 0 + 0j
@@ -310,14 +296,15 @@ def L2L(parentIndex, Ln, wnm, maxExpansionOrder, expansionOrder, childExpansionO
                         offset = (n1 + n - kStart) % 2
                         factor = (2.0 * n1 + 1.0) * pn1
                         for k in range(offset + kStart, n + n1 + 1 + offset, 2):
-                            add = wnm[n1][n][m1 + maxExpansionOrder][-m + maxExpansionOrder][k] * inmCache[childDirections[i], k, maxExpansionOrder * 2 + m - m1, 0] * factor
-                            ctmp += add * Ln[parentIndex, m1 + n1 * (n1 + 1)]
-                Ln[childIndices[i], m + n * (n + 1)] += ctmp
+                            add = wnm[n1][n][m1 + maxExpansionOrder][-m + maxExpansionOrder][k] * inmCache[
+                                nodeIntData[parentIndex, NodeData_CHILD_DIRECTIONS() + i], k, maxExpansionOrder * 2 + m - m1, 0] * factor
+                            ctmp += add * nodeCoeffData[parentIndex, CoeffData_LN(), m1 + n1 * (n1 + 1)]
+                nodeCoeffData[nodeIntData[parentIndex, NodeData_CHILD_INDICES() + i], CoeffData_LN(), m + n * (n + 1)] += ctmp
 
 
 @njit(cache=False, nogil=True)
-def L2L_Lossy(parentIndex, Ln, Ln2, wnm, maxExpansionOrder, expansionOrder, childExpansionOrder, inmCache, childLengths, childIndices, childDirections):
-    for i in range(childLengths):
+def L2L_Lossy(nodeIntData, nodeCoeffData, parentIndex, expansionOrder, childExpansionOrder, maxExpansionOrder, wnm, inmCache):
+    for i in range(nodeIntData[parentIndex, NodeData_CHILD_LENGTH()]):
         for n in range(0, childExpansionOrder + 1):
             for m in range(-n, n + 1):
                 ctmp = 0 + 0j
@@ -329,21 +316,21 @@ def L2L_Lossy(parentIndex, Ln, Ln2, wnm, maxExpansionOrder, expansionOrder, chil
                         offset = (n1 + n - kStart) % 2
                         factor = (2.0 * n1 + 1.0) * pn1
                         for k in range(offset + kStart, n + n1 + 1 + offset, 2):
-                            add = wnm[n1][n][m1 + maxExpansionOrder][-m + maxExpansionOrder][k] * inmCache[childDirections[i], k, maxExpansionOrder * 2 + m - m1, 0] * factor
-                            ctmp += add * Ln[parentIndex, m1 + n1 * (n1 + 1)]
-                            ctmp2 += add * Ln2[parentIndex, m1 + n1 * (n1 + 1)]
-                Ln[childIndices[i], m + n * (n + 1)] += ctmp
-                Ln2[childIndices[i], m + n * (n + 1)] += ctmp2
+                            add = wnm[n1][n][m1 + maxExpansionOrder][-m + maxExpansionOrder][k] * inmCache[
+                                nodeIntData[parentIndex, NodeData_CHILD_DIRECTIONS() + i], k, maxExpansionOrder * 2 + m - m1, 0] * factor
+                            ctmp += add * nodeCoeffData[parentIndex, CoeffData_LN(), m1 + n1 * (n1 + 1)]
+                            ctmp2 += add * nodeCoeffData[parentIndex, CoeffData_LN_LOSSY(), m1 + n1 * (n1 + 1)]
+                nodeCoeffData[nodeIntData[parentIndex, NodeData_CHILD_INDICES() + i], CoeffData_LN(), m + n * (n + 1)] += ctmp
+                nodeCoeffData[nodeIntData[parentIndex, NodeData_CHILD_INDICES() + i], CoeffData_LN_LOSSY(), m + n * (n + 1)] += ctmp2
+
 
 @njit(cache=False, nogil=True)
-def L2P(indexArray: np.ndarray, elementStarts: int, elementEnds: int, discElements: np.ndarray, discNodes: np.ndarray, center: np.ndarray, k: complex, expansionOrder: int,
-        maxExpansionOrder: int,
-        Ln: np.ndarray, yVec: np.ndarray):
-    for elId in range(elementStarts, elementEnds):
+def L2P(nodeIntData, nodeCoeffData, vectorData, globalIndex, indexArray, expansionOrder, maxExpansionOrder, discNodes, discElements, nodeCenter, k):
+    for elId in range(nodeIntData[globalIndex, NodeData_ELEMENT_START()], nodeIntData[globalIndex, NodeData_ELEMENT_END()]):
         elId = indexArray[elId]
 
         for pNodeId in discElements[elId]:
-            z = toSphericalVec((discNodes[pNodeId] - center).reshape((-1, 3)))
+            z = toSphericalVec((discNodes[pNodeId] - nodeCenter).reshape((-1, 3)))
 
             inmCache = FastInm(2 * maxExpansionOrder, k, z)
             ctmp = 0 + 0j
@@ -351,19 +338,18 @@ def L2P(indexArray: np.ndarray, elementStarts: int, elementEnds: int, discElemen
                 for m in range(-n, n + 1):
                     inm = np.conj(inmCache[n, maxExpansionOrder * 2 + m]).flatten()[0]
                     factor = (2.0 * n + 1.0) * inm
-                    ctmp += factor * Ln[m + n * (n + 1)]
+                    ctmp += factor * nodeCoeffData[globalIndex, CoeffData_LN(), m + n * (n + 1)]
             factor = 1j * k * 1.0 / (4.0 * np.pi)
-            yVec[pNodeId] += ctmp * factor
+            vectorData[VectorData_Y(), pNodeId] += ctmp * factor
+
 
 @njit(cache=False, nogil=True)
-def L2P_Lossy(indexArray: np.ndarray, elementStarts: int, elementEnds: int, discElements: np.ndarray, discNodes: np.ndarray, center: np.ndarray, k: complex, expansionOrder: int,
-              maxExpansionOrder: int,
-              Ln: np.ndarray, Ln2: np.ndarray, yVec: np.ndarray, yVec2: np.ndarray):
-    for elId in range(elementStarts, elementEnds):
+def L2P_Lossy(nodeIntData, nodeCoeffData, vectorData, globalIndex, indexArray, expansionOrder, maxExpansionOrder, discNodes, discElements, nodeCenter, k):
+    for elId in range(nodeIntData[globalIndex, NodeData_ELEMENT_START()], nodeIntData[globalIndex, NodeData_ELEMENT_END()]):
         elId = indexArray[elId]
 
         for pNodeId in discElements[elId]:
-            z = toSphericalVec((discNodes[pNodeId] - center).reshape((-1, 3)))
+            z = toSphericalVec((discNodes[pNodeId] - nodeCenter).reshape((-1, 3)))
 
             inmCache = FastInm(2 * maxExpansionOrder, k, z)
             ctmp = 0 + 0j
@@ -372,33 +358,53 @@ def L2P_Lossy(indexArray: np.ndarray, elementStarts: int, elementEnds: int, disc
                 for m in range(-n, n + 1):
                     inm = np.conj(inmCache[n, maxExpansionOrder * 2 + m]).flatten()[0]
                     factor = (2.0 * n + 1.0) * inm
-                    ctmp += factor * Ln[m + n * (n + 1)]
-                    ctmp2 += factor * Ln2[m + n * (n + 1)]
+                    ctmp += factor * nodeCoeffData[globalIndex, CoeffData_LN(), m + n * (n + 1)]
+                    ctmp2 += factor * nodeCoeffData[globalIndex, CoeffData_LN_LOSSY(), m + n * (n + 1)]
             factor = 1j * k * 1.0 / (4.0 * np.pi)
-            yVec[pNodeId] += ctmp * factor
-            yVec2[pNodeId] += ctmp2 * factor
+            vectorData[VectorData_Y(), pNodeId] += ctmp * factor
+            vectorData[VectorData_Y_LOSSY(), pNodeId] += ctmp2 * factor
 
 
-@njit(cache=False, nogil=True)
-def downward(maxLevel: int, numLevelNodes: np.ndarray, levelStartIndex: np.ndarray, childLengths, childIndices, elementStarts, elementEnds, mode, indexArray, discElements,
-             discNodes, center, k, expansionOrders, maxExpansionOrder, Ln, Ln2, wnm, inmCache, childDirections, yVec, yVec2):
+@njit(cache=False, nogil=True, parallel=True)
+def downward(mode, nodeIntData, nodeCoeffData, vectorData, maxLevel, numLevelNodes, levelStartIndex, indexArray, expansionOrders, maxExpansionOrder, discNodes, discElements,
+             nodeCenters, wnm, inmCache, k):
     for level in range(2, maxLevel + 1, 1):
         for levelIndex in prange(numLevelNodes[level]):
             globalIndex = levelStartIndex[level] + levelIndex
-            if childLengths[globalIndex] > 0:
+            if nodeIntData[globalIndex, NodeData_CHILD_LENGTH()] > 0:
                 # L2L
                 if mode == MultiplicationMode.LOSSY:
-                    L2L_Lossy(globalIndex, Ln, Ln2, wnm, maxExpansionOrder, expansionOrders[level],
-                              expansionOrders[level + 1], inmCache[level], childLengths[globalIndex], childIndices[globalIndex], childDirections[globalIndex])
+                    L2L_Lossy(nodeIntData, nodeCoeffData, globalIndex, expansionOrders[level], expansionOrders[level + 1], maxExpansionOrder, wnm, inmCache[level])
                 else:
-                    L2L(globalIndex, Ln, wnm, maxExpansionOrder, expansionOrders[level], expansionOrders[level + 1], inmCache[level],
-                        childLengths[globalIndex], childIndices[globalIndex], childDirections[globalIndex])
+                    L2L(nodeIntData, nodeCoeffData, globalIndex, expansionOrders[level], expansionOrders[level + 1], maxExpansionOrder, wnm, inmCache[level])
 
             else:
                 # L2P
                 if mode == MultiplicationMode.LOSSY:
-                    L2P_Lossy(indexArray, elementStarts[globalIndex], elementEnds[globalIndex], discElements, discNodes, center[globalIndex], k, expansionOrders[level],
-                              maxExpansionOrder, Ln[globalIndex], Ln2[globalIndex], yVec, yVec2)
+                    L2P_Lossy(nodeIntData, nodeCoeffData, vectorData, globalIndex, indexArray, expansionOrders[level], maxExpansionOrder, discNodes, discElements,
+                              nodeCenters[globalIndex], k)
                 else:
-                    L2P(indexArray, elementStarts[globalIndex], elementEnds[globalIndex], discElements, discNodes, center[globalIndex], k, expansionOrders[level],
-                        maxExpansionOrder, Ln[globalIndex], yVec)
+                    L2P(nodeIntData, nodeCoeffData, vectorData, globalIndex, indexArray, expansionOrders[level], maxExpansionOrder, discNodes, discElements,
+                        nodeCenters[globalIndex], k)
+
+# parameter order:
+
+# mode:
+#   mode
+# data arrays:
+#   nodeIntData, nodeCoeffData, vectorData, globalIndex, parentIndex
+# level information:
+#   maxLevel, numLevelNodes, levelStartIndex, indexArray
+# expansion order:
+#   expansionOrder, childExpansionOrder, expansionOrders, maxExpansionOrder,
+# element/node specific:
+#   contNodes, contElements, discNodes, discElements, nodeCenter, nodeCenters, GPweight, shapeFunc, intFunc, shapeFuncDeriv
+# caches:
+#   wnm, inmCache, onmCache
+# physical parameters:
+#   k, intExt, sk
+
+# all:
+# mode, nodeIntData, nodeCoeffData, vectorData, globalIndex, parentIndex, maxLevel, numLevelNodes, levelStartIndex, indexArray,
+# expansionOrder, childExpansionOrder, expansionOrders, maxExpansionOrder,
+# contNodes, contElements, discNodes, discElements, nodeCenter, nodeCenters, GPweight, shapeFunc, intFunc, shapeFuncDeriv, wnm, inmCache, onmCache, k, intExt, sk
