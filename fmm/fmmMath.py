@@ -3,7 +3,7 @@ import math
 import scipy.special
 from py3nj import wigner3j
 import numpy as np
-from numba import njit, float64, complex128
+from numba import njit
 from fmm.profiler import Profiler
 
 """from jax import jit
@@ -60,7 +60,7 @@ def sphericalBesselSecond(n, z):
 
 @njit(cache=False, nogil=True)
 def sphericalBesselFirst_vec(n, z):
-    tmp = np.zeros(len(z), dtype=complex128)
+    tmp = np.zeros(len(z), dtype=np.complex_)
     for i in range(len(z)):
         tmp[i] = sphericalBesselFirst(n, z[i])
     return tmp
@@ -68,7 +68,7 @@ def sphericalBesselFirst_vec(n, z):
 
 @njit(cache=False, nogil=True)
 def sphericalBesselSecond_vec(n, z):
-    tmp = np.zeros(len(z), dtype=complex128)
+    tmp = np.zeros(len(z), dtype=np.complex_)
     for i in range(len(z)):
         tmp[i] = sphericalBesselSecond(n, z[i])
     return tmp
@@ -192,7 +192,7 @@ def FastOnm(maxOrder, k: complex, spherical):
     r = spherical[:, 0]
     theta = spherical[:, 1]
     phi = spherical[:, 2]
-    cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=complex128)
+    cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=np.complex_)
     for n in range(maxOrder + 1):
         factor = sphericalHankelFirstKind_vec(n, k.real * r)
         for m in range(-n, n + 1):
@@ -203,7 +203,7 @@ def FastOnm(maxOrder, k: complex, spherical):
 
 @njit(nogil=True)
 def sphericalHarmonics(m, n, theta, phi):
-    tmp = np.zeros(len(theta), dtype=complex128)
+    tmp = np.zeros(len(theta), dtype=np.complex_)
     cosTheta = np.cos(theta)
     for i in range(len(tmp)):
         tmp[i] = scipy.special.lpmv(1.0 * np.abs(m), 1.0 * n, cosTheta[i])
@@ -217,7 +217,7 @@ def FastInm(maxOrder, k: complex, spherical):
     Formula (6.57) in Liu2009
     """
     spherical = spherical.reshape((-1, 3))
-    cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=complex128)
+    cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=np.complex_)
     r = spherical[:, 0]
     theta = spherical[:, 1]
     phi = spherical[:, 2]
@@ -264,7 +264,7 @@ def associatedLegendrePolynomialRec(m, n, x):
 
 @njit(cache=True, nogil=True)
 def associatedLegendreCache(m, n, x):
-    legendreCache = np.zeros((n - m + 1, len(x)), dtype=float64)
+    legendreCache = np.zeros((n - m + 1, len(x)), dtype=np.float_)
     if abs(m) > n:
         return legendreCache
 
@@ -291,7 +291,7 @@ def associatedLegendre(m, n, x):
     # pip install numba-scipy
     # numba-scipy only supports simple float parameters for scipy.special.lpmv
     # the array like parameter is calculated sequentially, order and degree are converted to float
-    y = np.zeros((len(x)), dtype=float64)
+    y = np.zeros((len(x)), dtype=np.float_)
     for i in range(len(x)):
         y[i] = scipy.special.lpmv(1.0 * m, 1.0 * n, x[i]) * (-1) ** m
     return y
@@ -338,7 +338,7 @@ def FastDerivInm(maxOrder, k: complex, spherical, nvec):
     Derivative of inner function Inm
     """
     spherical = spherical.reshape((-1, 3))
-    cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=complex128)
+    cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=np.complex_)
     # values independent from n and m:
     r = spherical[:, 0]
     theta = spherical[:, 1]
@@ -351,7 +351,7 @@ def FastDerivInm(maxOrder, k: complex, spherical, nvec):
     cosphi = np.cos(phi)
     expo1 = cosphi + 1j * sinphi
 
-    associated = np.zeros((maxOrder + 1, maxOrder * 2 + 1, len(costheta)), dtype=float64)
+    associated = np.zeros((maxOrder + 1, maxOrder * 2 + 1, len(costheta)), dtype=np.float_)
     derivLegendreCache(associated, maxOrder, costheta)
 
     besselArg = (r * k.real)
