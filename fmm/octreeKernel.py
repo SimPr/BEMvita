@@ -169,6 +169,8 @@ def M2M(nodeIntData, nodeCoeffData, parentIndex, expansionOrder, childExpansionO
                             ctmp += add * nodeCoeffData[nodeIntData[parentIndex, NodeData_CHILD_INDICES() + i], CoeffData_MN(), -m1 + n1 * (n1 + 1)]
                 nodeCoeffData[parentIndex, CoeffData_MN(), m + n * (n + 1)] += ctmp
 
+    nodeIntData[parentIndex, NodeData_SKIP_M2L()] = np.all(nodeCoeffData[parentIndex, CoeffData_MN()] == 0)
+
 
 @njit(cache=False, nogil=True)
 def M2M_Lossy(nodeIntData, nodeCoeffData, parentIndex, expansionOrder, childExpansionOrder, maxExpansionOrder, wnm, inmCache):
@@ -190,6 +192,8 @@ def M2M_Lossy(nodeIntData, nodeCoeffData, parentIndex, expansionOrder, childExpa
                             ctmp2 += add * nodeCoeffData[nodeIntData[parentIndex, NodeData_CHILD_INDICES() + i], CoeffData_MN_LOSSY(), -m1 + n1 * (n1 + 1)]
                 nodeCoeffData[parentIndex, CoeffData_MN(), m + n * (n + 1)] += ctmp
                 nodeCoeffData[parentIndex, CoeffData_MN_LOSSY(), m + n * (n + 1)] += ctmp2
+
+    nodeIntData[parentIndex, NodeData_SKIP_M2L()] = np.all(nodeCoeffData[parentIndex, CoeffData_MN()] == 0) and np.all(nodeCoeffData[parentIndex, CoeffData_MN_LOSSY()] == 0)
 
 
 @njit(cache=False, nogil=True, parallel=True)
