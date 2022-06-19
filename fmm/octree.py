@@ -1,9 +1,9 @@
 from __future__ import annotations
-import fmm.octreeKernel
 from fmm.fmmMath import *
+import numpy as np
+import fmm.octreeKernel
 from typing import Optional
-from kernel import getAllGaussPoints, getAllShapeIntFunctions, singularIntegration, regularIntegration, \
-    singularityCheck
+from kernel import getAllGaussPoints, getAllShapeIntFunctions, singularIntegration, regularIntegration, singularityCheck
 from fmm.conf import Conf
 from fmm.contMesh import ContMesh
 from fmm.discMesh import DiscMesh
@@ -401,9 +401,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             j = 0
             for other in node.getChildren():
                 self.nodeIntData[globalIndex, NodeData_CHILD_INDICES() + j] = other.globalIndex
-                tmp = node.childDirections[j]
-                print(tmp)
-                self.nodeIntData[globalIndex, NodeData_CHILD_DIRECTIONS() + j] = tmp
+                self.nodeIntData[globalIndex, NodeData_CHILD_DIRECTIONS() + j] = node.childDirections[j]
                 j += 1
             self.nodeIntData[globalIndex, NodeData_CHILD_LENGTH()] = j
 
