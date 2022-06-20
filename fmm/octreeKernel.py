@@ -1,6 +1,7 @@
 from fmm.fmmMath import *
 from fmm.const import *
-from numba import njit, prange
+from numba import prange
+from fmm.numbaHelper import njit
 import numpy as np
 
 

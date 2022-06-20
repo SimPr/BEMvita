@@ -177,6 +177,9 @@ def BEM3D():
         from fmm.profiler import Profiler
         Profiler.init(fullConf)
 
+        from fmm.numbaHelper import compileNonFmmSpecificFunctions
+        compileNonFmmSpecificFunctions()
+
         from fmm.octree import Octree, OctreeParams
         from fmm.kernel import assembleViscothermalMatricesFMM, assembleViscothermalSystem1VarPaFMM
 

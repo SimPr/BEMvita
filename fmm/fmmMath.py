@@ -3,7 +3,7 @@ import math
 import scipy.special
 from py3nj import wigner3j
 import numpy as np
-from numba import njit
+from fmm.numbaHelper import njit
 from fmm.profiler import Profiler
 
 """from jax import jit
