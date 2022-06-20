@@ -1,150 +1,63 @@
-from enum import Enum
-from numba import njit
+MultiplicationMode_REGULAR = 1
 
+MultiplicationMode_G_ONLY = 2
 
-class MultiplicationMode(Enum):
-    # Calculates (H - GY) @ x with one FMM pass
-    REGULAR = 1
-    # Calculates G @ x
-    G_ONLY = 2
-    # Calculates H @ x
-    H_ONLY = 3
-    # Calculates phi_a * H + G @ x with one FMM pass
-    LOSSY = 4
-    #
-    RHS = 5
+MultiplicationMode_H_ONLY = 3
 
+MultiplicationMode_LOSSY = 4
 
-@njit(cache=True, nogil=True)
-def NodeData_ELEMENT_START():
-    return 0
+MultiplicationMode_RHS = 5
 
+NodeData_ELEMENT_START = 0
 
-@njit(cache=True, nogil=True)
-def NodeData_ELEMENT_END():
-    return 1
+NodeData_ELEMENT_END = 1
 
+NodeData_CHILD_LENGTH = 2
 
-@njit(cache=True, nogil=True)
-def NodeData_CHILD_LENGTH():
-    return 2
+NodeData_CHILD_INDICES = 3
 
+NodeData_CHILD_DIRECTIONS = 11
 
-@njit(cache=True, nogil=True)
-def NodeData_CHILD_INDICES():
-    return 3
+NodeData_PARENT_INDEX = 19
 
+NodeData_NEIGHBOR_LENGTH = 20
 
-@njit(cache=True, nogil=True)
-def NodeData_CHILD_DIRECTIONS():
-    return 11
+NodeData_NEIGHBOR_INDICES = 21
 
+NodeData_INTERACTION_LENGTH = 48
 
-@njit(cache=True, nogil=True)
-def NodeData_PARENT_INDEX():
-    return 19
+NodeData_INTERACTION_INDICES = 49
 
+NodeData_INTERACTION_CACHE_INDICES = 238
 
-@njit(cache=True, nogil=True)
-def NodeData_NEIGHBOR_LENGTH():
-    return 20
+NodeData_SKIP_M2L = 427
 
+NodeData_TOTAL_LENGTH = 428
 
-@njit(cache=True, nogil=True)
-def NodeData_NEIGHBOR_INDICES():
-    return 21
+CoeffData_MN = 0
 
+CoeffData_LN = 1
 
-@njit(cache=True, nogil=True)
-def NodeData_INTERACTION_LENGTH():
-    return 48
+CoeffData_MN_LOSSY = 2
 
+CoeffData_LN_LOSSY = 3
 
-@njit(cache=True, nogil=True)
-def NodeData_INTERACTION_INDICES():
-    return 49
+CoeffData_TOTAL_LENGTH = 2
 
+CoeffData_TOTAL_LENGTH_LOSSY = 4
 
-@njit(cache=True, nogil=True)
-def NodeData_INTERACTION_CACHE_INDICES():
-    return 238
+VectorData_X = 0
 
+VectorData_Y = 1
 
-@njit(cache=True, nogil=True)
-def NodeData_SKIP_M2L():
-    return 427
+VectorData_X_LOSSY = 2
 
+VectorData_Y_LOSSY = 3
 
-@njit(cache=True, nogil=True)
-def NodeData_TOTAL_LENGTH():
-    return 428
+VectorData_FLUX = 2
 
+VectorData_ADM = 3
 
-@njit(cache=True, nogil=True)
-def CoeffData_MN():
-    return 0
+VectorData_TOTAL_LENGTH = 4
 
-
-@njit(cache=True, nogil=True)
-def CoeffData_LN():
-    return 1
-
-
-@njit(cache=True, nogil=True)
-def CoeffData_MN_LOSSY():
-    return 2
-
-
-@njit(cache=True, nogil=True)
-def CoeffData_LN_LOSSY():
-    return 3
-
-
-@njit(cache=True, nogil=True)
-def CoeffData_TOTAL_LENGTH():
-    return 2
-
-
-@njit(cache=True, nogil=True)
-def CoeffData_TOTAL_LENGTH_LOSSY():
-    return 4
-
-
-@njit(cache=True, nogil=True)
-def VectorData_X():
-    return 0
-
-
-@njit(cache=True, nogil=True)
-def VectorData_Y():
-    return 1
-
-
-@njit(cache=True, nogil=True)
-def VectorData_X_LOSSY():
-    return 2
-
-
-@njit(cache=True, nogil=True)
-def VectorData_Y_LOSSY():
-    return 3
-
-
-@njit(cache=True, nogil=True)
-def VectorData_FLUX():
-    return 2
-
-
-@njit(cache=True, nogil=True)
-def VectorData_ADM():
-    return 3
-
-
-@njit(cache=True, nogil=True)
-def VectorData_TOTAL_LENGTH():
-    return 4
-
-
-@njit(cache=True, nogil=True)
-def VectorData_TOTAL_LENGTH_LOSSY():
-    return 4
+VectorData_TOTAL_LENGTH_LOSSY = 4

@@ -1,7 +1,10 @@
+import numpy as np
+
+
 class ContMesh:
     def __init__(self, contMesh):
         self.contMesh = contMesh
-        self.nodes = contMesh['nodes']
+        self.nodes = np.ascontiguousarray(contMesh['nodes'])
         self.elements = contMesh['elements'].astype(int)
         self.elementTags = contMesh['elementTags']
         self.numNodes = contMesh['numNodes']

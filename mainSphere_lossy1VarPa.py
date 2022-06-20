@@ -167,12 +167,6 @@ def BEM3D():
                 print("Calculation of lossless acoustic pressure at physical nodes for "+ str(conf["freqList"][f])+" Hz successful!")
 
     if fmm in [1, 2]:
-        from fmm.octree import Octree, OctreeParams
-        from fmm.profiler import Profiler
-        from fmm.kernel import assembleViscothermalMatricesFMM, assembleViscothermalSystem1VarPaFMM
-
-        from fmm.numbaHelper import numbaCompile
-
         confFMM = configFMM()
 
         fullConf = {
@@ -180,15 +174,19 @@ def BEM3D():
             "confFMM": confFMM,
         }
 
+        from fmm.profiler import Profiler
         Profiler.init(fullConf)
 
-        numbaCompile()
+        from fmm.octree import Octree, OctreeParams
+        from fmm.kernel import assembleViscothermalMatricesFMM, assembleViscothermalSystem1VarPaFMM
 
         freqDependConfig(conf, 0)
         viscothermalFreqDependConfig(conf, 0)
 
-        octree = Octree(conf, contMesh, discMesh, veloIdx, admIdx, lossy=True, params=OctreeParams(
-            minLevel=confFMM["minLevel"], maxLevel=confFMM["maxLevel"], expansionOrder=confFMM["expansionOrder"], maxElementsPerCell=confFMM["maxElementsPerCell"], c0 = confFMM["c0"]))
+        octree = Profiler.run(lambda: Octree(conf, contMesh, discMesh, veloIdx, admIdx, lossy=True,
+                                             params=OctreeParams(minLevel=confFMM["minLevel"], maxLevel=confFMM["maxLevel"], expansionOrder=confFMM["expansionOrder"],
+                                                                 maxElementsPerCell=confFMM["maxElementsPerCell"], c0=confFMM["c0"]))
+                              , sort='tottime', filename='octree.prof')
         for f in range(len(conf['freqList'])):  # frequency loop
             print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz started!")
             freqDependConfig(conf, f)

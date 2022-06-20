@@ -36,7 +36,7 @@ def initConstants():
 initConstants()
 
 
-@njit(cache=False, nogil=True)
+@njit("(i8,f8)", cache=False, nogil=True)
 def sphericalBesselFirst(n, z):
     """
     Calculates the spherical Bessel function of the first kind.
@@ -47,7 +47,7 @@ def sphericalBesselFirst(n, z):
     return np.sqrt(0.5 * np.pi / z) * scipy.special.jv(n + 0.5, z)
 
 
-@njit(cache=False, nogil=True)
+@njit("(i8,f8)", cache=False, nogil=True)
 def sphericalBesselSecond(n, z):
     """
     Calculates the spherical Bessel function of the second kind.
@@ -58,7 +58,7 @@ def sphericalBesselSecond(n, z):
     return np.sqrt(0.5 * np.pi / z) * scipy.special.yv(n + 0.5, z)
 
 
-@njit(cache=False, nogil=True)
+@njit("(i8,f8[::1])", cache=False, nogil=True)
 def sphericalBesselFirst_vec(n, z):
     tmp = np.zeros(len(z), dtype=np.complex_)
     for i in range(len(z)):
@@ -66,7 +66,7 @@ def sphericalBesselFirst_vec(n, z):
     return tmp
 
 
-@njit(cache=False, nogil=True)
+@njit("(i8,f8[::1])", cache=False, nogil=True)
 def sphericalBesselSecond_vec(n, z):
     tmp = np.zeros(len(z), dtype=np.complex_)
     for i in range(len(z)):
@@ -85,7 +85,7 @@ def sphericalHankelFirstKind(n, z):
     return sphericalBesselFirst(n, z) + 1j * sphericalBesselSecond(n, z)
 
 
-@njit(cache=False, nogil=True)
+@njit("(i8,f8[::1])", cache=False, nogil=True)
 def sphericalHankelFirstKind_vec(n, z):
     """
     Calculates the spherical Hankel function of the first kind.
@@ -133,7 +133,7 @@ def toCartesian(r, theta, phi):
     return x, y, z
 
 
-@njit(cache=True, nogil=True)
+@njit(["(f8[:, ::1],)", "(f8[::1],)"], cache=True, nogil=True)
 def toSphericalVec(cartesian):
     """
     Translates a vector of cartesian coordinates into a spherical coordinates (physical convention).
@@ -152,7 +152,7 @@ def toSphericalVec(cartesian):
     return spherical
 
 
-@njit(cache=True, nogil=True)
+@njit(["(f8[:, ::1],)", "(f8[::1],)"], cache=True, nogil=True)
 def toCartesianVec(spherical):
     """
     Translates a vector of spherical coordinates (physical convention) into a cartesian coordinates.
@@ -170,19 +170,82 @@ def toCartesianVec(spherical):
     return cartesian
 
 
-@njit(cache=True, nogil=True)
-def SphericalHarmonicsFactor(n):
-    """
-    Calculates a factor used in the spherical harmonics of degree n.
-    :param n: degree (integer)
-    :return: scalar
-    """
-    # The book uses spherical harmonics without this factor, so this function can be used to remove it.
-    # See Formula (6.58) in Liu2009
-    return math.sqrt((2 * n + 1) / (4 * math.pi))
+@njit("(i8,i8,f8[:],f8[:])", nogil=True)
+def sphericalHarmonics(m, n, theta, phi):
+    tmp = np.zeros(len(theta), dtype=np.complex_)
+    cosTheta = np.cos(theta)
+    for i in range(len(tmp)):
+        tmp[i] = scipy.special.lpmv(1.0 * np.abs(m), 1.0 * n, cosTheta[i])
+    return np.exp(1j * m * phi) * np.sqrt(factorials[n - np.abs(m)] / factorials[n + np.abs(m)]) * tmp
 
 
-@njit(nogil=True)
+@njit("(i8,i8,f8[::1])", cache=True, nogil=True)
+def associatedLegendrePolynomialRec(m, n, x):
+    if n == m:
+        if n == 0:
+            return np.ones_like(x)
+
+        if n % 2 == 1:
+            return -(1.0 - x * x) ** (0.5 * m) * doubleFactorials[2 * m - 1]
+
+        return (1.0 - x * x) ** (0.5 * m) * doubleFactorials[2 * m - 1]
+
+    if n == m + 1:
+        return x * (2 * m + 1) * associatedLegendrePolynomialRec(m, m, x)
+
+    return (x * (2 * n - 1) * associatedLegendrePolynomialRec(m, n - 1, x) - (n + m - 1) * associatedLegendrePolynomialRec(m, n - 2, x)) / (n - m)
+
+
+@njit("(i8,i8,f8[::1])", cache=True, nogil=True)
+def associatedLegendreCache(m, n, x):
+    legendreCache = np.zeros((n - m + 1, len(x)), dtype=np.float_)
+    if abs(m) > n:
+        return legendreCache
+
+    if m < 0:
+        length = n + m + 1
+        nRange = np.arange(length) - length + 1 + n
+        factor = (-1) ** m / factorials[np.clip(nRange + m, a_min=0, a_max=None)] * factorials[nRange - m]
+        assoc = associatedLegendreCache(-m, n, x)
+        return assoc / factor.reshape(-1, 1)
+
+    legendreCache[0] = associatedLegendrePolynomialRec(m, m, x)
+    if len(legendreCache) > 1:
+        legendreCache[1] = associatedLegendrePolynomialRec(m, m + 1, x)
+
+    for i in range(2, n - m + 1):
+        cacheN = m + i
+        legendreCache[i] = (x * (2 * cacheN - 1) * legendreCache[i - 1] - (cacheN + m - 1) * legendreCache[i - 2]) / (cacheN - m)
+
+    return legendreCache
+
+
+
+@njit(["(i8,c16,f8[::1])", "(i8,c16,f8[:, ::1])"], nogil=True)
+def FastInm(maxOrder, k: complex, spherical):
+    """
+    Inner function Inm
+    Formula (6.57) in Liu2009
+    """
+    spherical = spherical.reshape((-1, 3))
+    cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=np.complex_)
+    r = spherical[:, 0]
+    theta = spherical[:, 1]
+    phi = spherical[:, 2]
+    if len(theta) == 1:
+        for n in range(maxOrder + 1):
+            bessel = sphericalBesselFirst(n, k.real * r[0])
+            for m in range(-n, n + 1):
+                cache[n, maxOrder + m, 0] = (bessel * sphericalHarmonics(m, n, theta, phi) * (-1) ** max(0, m)).flatten()[0]
+    else:
+        for n in range(maxOrder + 1):
+            bessel = sphericalBesselFirst_vec(n, k.real * r)
+            for m in range(-n, n + 1):
+                cache[n, maxOrder + m, :] = (bessel * sphericalHarmonics(m, n, theta, phi) * (-1) ** max(0, m)).flatten()
+    return cache
+
+
+@njit("(i4,c16,f8[::1])", nogil=True)
 def FastOnm(maxOrder, k: complex, spherical):
     """
     Outer function Onm
@@ -201,138 +264,7 @@ def FastOnm(maxOrder, k: complex, spherical):
     return cache
 
 
-@njit(nogil=True)
-def sphericalHarmonics(m, n, theta, phi):
-    tmp = np.zeros(len(theta), dtype=np.complex_)
-    cosTheta = np.cos(theta)
-    for i in range(len(tmp)):
-        tmp[i] = scipy.special.lpmv(1.0 * np.abs(m), 1.0 * n, cosTheta[i])
-    return np.exp(1j * m * phi) * np.sqrt(factorials[n - np.abs(m)] / factorials[n + np.abs(m)]) * tmp
-
-
-@njit
-def FastInm(maxOrder, k: complex, spherical):
-    """
-    Inner function Inm
-    Formula (6.57) in Liu2009
-    """
-    spherical = spherical.reshape((-1, 3))
-    cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=np.complex_)
-    r = spherical[:, 0]
-    theta = spherical[:, 1]
-    phi = spherical[:, 2]
-    if len(theta) == 1:
-        for n in range(maxOrder + 1):
-            bessel = sphericalBesselFirst(n, k.real * r[0])
-            FastInm_calc(cache, maxOrder, bessel, n, phi, theta)
-    else:
-        for n in range(maxOrder + 1):
-            bessel = sphericalBesselFirst_vec(n, k.real * r)
-            FastInm_calcVector(cache, maxOrder, bessel, n, phi, theta)
-    return cache
-
-
-@njit
-def FastInm_calc(cache, maxOrder, bessel, n, phi, theta):
-    for m in range(-n, n + 1):
-        cache[n, maxOrder + m, 0] = (bessel * sphericalHarmonics(m, n, theta, phi) * (-1) ** max(0, m)).flatten()[0]
-
-
-@njit
-def FastInm_calcVector(cache, maxOrder, bessel, n, phi, theta):
-    for m in range(-n, n + 1):
-        cache[n, maxOrder + m, :] = (bessel * sphericalHarmonics(m, n, theta, phi) * (-1) ** max(0, m)).flatten()
-
-
-@njit(cache=True, nogil=True)
-def associatedLegendrePolynomialRec(m, n, x):
-    if n == m:
-        if n == 0:
-            return np.ones_like(x)
-
-        if n % 2 == 1:
-            return -(1.0 - x * x) ** (0.5 * m) * doubleFactorials[2 * m - 1]
-
-        return (1.0 - x * x) ** (0.5 * m) * doubleFactorials[2 * m - 1]
-
-    if n == m + 1:
-        return x * (2 * m + 1) * associatedLegendrePolynomialRec(m, m, x)
-
-    return (x * (2 * n - 1) * associatedLegendrePolynomialRec(m, n - 1, x) - (n + m - 1) * associatedLegendrePolynomialRec(m, n - 2, x)) / (
-            n - m)
-
-
-@njit(cache=True, nogil=True)
-def associatedLegendreCache(m, n, x):
-    legendreCache = np.zeros((n - m + 1, len(x)), dtype=np.float_)
-    if abs(m) > n:
-        return legendreCache
-
-    if m < 0:
-        length = n + m + 1
-        nRange = np.arange(length) - length + 1 + n
-        factor = (-1) ** m / factorials[np.clip(nRange + m, a_min=0, a_max=None)] * factorials[nRange - m]
-        assoc = associatedLegendreCache(-m, n, x)
-        return assoc / factor.reshape(-1, 1)
-
-    legendreCache[0] = associatedLegendrePolynomialRec(m, m, x, )
-    if len(legendreCache) > 1:
-        legendreCache[1] = associatedLegendrePolynomialRec(m, m + 1, x)
-
-    for i in range(2, n - m + 1):
-        cacheN = m + i
-        legendreCache[i] = (x * (2 * cacheN - 1) * legendreCache[i - 1] - (cacheN + m - 1) * legendreCache[i - 2]) / (cacheN - m)
-
-    return legendreCache
-
-
-@njit(cache=True, nogil=True)
-def associatedLegendre(m, n, x):
-    # pip install numba-scipy
-    # numba-scipy only supports simple float parameters for scipy.special.lpmv
-    # the array like parameter is calculated sequentially, order and degree are converted to float
-    y = np.zeros((len(x)), dtype=np.float_)
-    for i in range(len(x)):
-        y[i] = scipy.special.lpmv(1.0 * m, 1.0 * n, x[i]) * (-1) ** m
-    return y
-
-
-@njit(cache=True, nogil=True)
-def derivInmLoop(cache: np.ndarray, n: int, maxOrder: int, r, phi, costheta, sintheta, cosphi, sinphi, nvec, bessel1, bessel2, k, expo1, associated):
-    for m in range(-n, n + 1):
-        if n - 1 >= abs(m + 1):
-            lege1 = associated[n - 1, maxOrder + m + 1, :]
-        else:
-            lege1 = np.zeros_like(costheta)
-
-        lege2 = associated[n, maxOrder + m, :]
-
-        if n >= abs(m + 1):
-            lege3 = associated[n, maxOrder + m + 1, :]
-        else:
-            lege3 = np.zeros_like(costheta)
-
-        tmpExpo = np.exp(-m * phi * 1j)
-        Cnm = np.sqrt(factorials[n - m] / factorials[n + m])
-
-        temp2 = bessel1 * lege2
-        temp3 = bessel2 * lege2
-        temp4 = -bessel1 * lege1 / r - k * sintheta * temp3
-        temp5 = m * temp2 / (r * sintheta) * expo1
-        x = temp4 * cosphi + temp5
-        y = temp4 * sinphi - temp5 * 1j
-        z = ((n - m) * temp2 / r - k * temp3) * costheta + sintheta * bessel1 * lege3 / r
-
-        cache[n, maxOrder + m, :] = ((x * nvec[:, 0] + y * nvec[:, 1] + z * nvec[:, 2]) * Cnm * tmpExpo).flatten()
-
-
-@njit(cache=False, nogil=True)
-def derivLegendreCache(associated, maxOrder, costheta):
-    for m in range(-maxOrder, maxOrder + 1):
-        associated[abs(m):maxOrder + 1, m + maxOrder] = associatedLegendreCache(m, maxOrder, costheta)[:] * (-1) ** m
-
-
-@njit(cache=False, nogil=True)
+@njit("(i8,c16,f8[:, ::1],f8[:, ::1])", cache=False, nogil=True)
 def FastDerivInm(maxOrder, k: complex, spherical, nvec):
     """
     Derivative of inner function Inm
@@ -352,7 +284,8 @@ def FastDerivInm(maxOrder, k: complex, spherical, nvec):
     expo1 = cosphi + 1j * sinphi
 
     associated = np.zeros((maxOrder + 1, maxOrder * 2 + 1, len(costheta)), dtype=np.float_)
-    derivLegendreCache(associated, maxOrder, costheta)
+    for m in range(-maxOrder, maxOrder + 1):
+        associated[abs(m):maxOrder + 1, m + maxOrder] = associatedLegendreCache(m, maxOrder, costheta)[:] * (-1) ** m
 
     besselArg = (r * k.real)
     bessel2 = sphericalBesselFirst_vec(0, besselArg)
@@ -360,7 +293,31 @@ def FastDerivInm(maxOrder, k: complex, spherical, nvec):
         # values independent from m:
         bessel1 = bessel2
         bessel2 = sphericalBesselFirst_vec(n + 1, besselArg)
-        derivInmLoop(cache, n, maxOrder, r, phi, costheta, sintheta, cosphi, sinphi, nvec, bessel1, bessel2, k, expo1, associated)
+        for m in range(-n, n + 1):
+            if n - 1 >= abs(m + 1):
+                lege1 = associated[n - 1, maxOrder + m + 1, :]
+            else:
+                lege1 = np.zeros_like(costheta)
+
+            lege2 = associated[n, maxOrder + m, :]
+
+            if n >= abs(m + 1):
+                lege3 = associated[n, maxOrder + m + 1, :]
+            else:
+                lege3 = np.zeros_like(costheta)
+
+            tmpExpo = np.exp(-m * phi * 1j)
+            Cnm = np.sqrt(factorials[n - m] / factorials[n + m])
+
+            temp2 = bessel1 * lege2
+            temp3 = bessel2 * lege2
+            temp4 = -bessel1 * lege1 / r - k * sintheta * temp3
+            temp5 = m * temp2 / (r * sintheta) * expo1
+            x = temp4 * cosphi + temp5
+            y = temp4 * sinphi - temp5 * 1j
+            z = ((n - m) * temp2 / r - k * temp3) * costheta + sintheta * bessel1 * lege3 / r
+
+            cache[n, maxOrder + m, :] = ((x * nvec[:, 0] + y * nvec[:, 1] + z * nvec[:, 2]) * Cnm * tmpExpo).flatten()
 
     return cache
 

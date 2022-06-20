@@ -1,7 +1,10 @@
+import numpy as np
+
+
 class DiscMesh:
     def __init__(self, discMesh):
         self.discMesh = discMesh
-        self.nodes = discMesh['nodes']
+        self.nodes = np.ascontiguousarray(discMesh['nodes'])
         self.nodeTags = discMesh['nodeTags']
         self.groupTags = discMesh['groupTags']
         self.elements = discMesh['elements'].astype(int)
