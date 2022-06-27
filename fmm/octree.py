@@ -265,7 +265,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.shapeFunc: np.ndarray = np.ascontiguousarray(shapeInt_dict[0])
         self.intFunc: np.ndarray = np.ascontiguousarray(shapeInt_dict[1])
         tmp: np.ndarray = shapeInt_dict[2]
-        self.shapeFuncDeriv = np.zeros((2, tmp.shape[0], tmp.shape[2]), dtype=float)
+        self.shapeFuncDeriv = np.zeros((2, tmp.shape[0], tmp.shape[2]), dtype=np.float64)
         self.shapeFuncDeriv[0, :, :] = tmp[:, 0, :]
         self.shapeFuncDeriv[1, :, :] = tmp[:, 1, :]
 
@@ -278,23 +278,23 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.meshCenter: np.ndarray = np.zeros(3)
 
         self.interleaved = self.createBitInterleaved()
-        self.indexArray = np.argsort(self.interleaved).astype(dtype=int)  # np.argsort always creates int64 array
+        self.indexArray = np.argsort(self.interleaved).astype(dtype=np.int32)  # np.argsort always creates int64 array
         self.interleaved = self.interleaved[self.indexArray]
         self.veloIdx = veloIdx
         self.admIdx = admIdx
 
-        self.b = np.zeros(self.discMesh.numNodes, dtype=complex)
-        self.x = np.zeros(self.discMesh.numNodes, dtype=complex)
+        self.b = np.zeros(self.discMesh.numNodes, dtype=np.complex128)
+        self.x = np.zeros(self.discMesh.numNodes, dtype=np.complex128)
 
         self.wigner: Wigner = Wigner(0)
 
-        self.flux = np.zeros(self.discMesh.numNodes, dtype=float)
-        self.admittance = np.zeros(self.discMesh.numNodes, dtype=complex)
+        self.flux = np.zeros(self.discMesh.numNodes, dtype=np.float64)
+        self.admittance = np.zeros(self.discMesh.numNodes, dtype=np.complex128)
 
         # initialise hierarchy before creating the nodes
         self.hierarchy = [{} for _ in range(self.maxLevel + 1)]
         self.clusters = [[] for _ in range(self.maxLevel + 1)]
-        self.expansionOrders = np.ones(self.maxLevel + 1, dtype=int)
+        self.expansionOrders = np.ones(self.maxLevel + 1, dtype=np.int32)
         self.numLevelNodes = [0 for _ in range(self.maxLevel + 1)]
         if params.expansionOrder is None:
             for i in range(self.maxLevel + 1):
@@ -361,16 +361,16 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             nodesOnLevel = self.numLevelNodes[i]
             self.levelStartIndex.append(self.levelStartIndex[-1] + nodesOnLevel)
         self.numNodes = self.levelStartIndex[-1]
-        self.levelStartIndex = np.asarray(self.levelStartIndex[0:-1], dtype=int)
+        self.levelStartIndex = np.asarray(self.levelStartIndex[0:-1], dtype=np.int32)
 
         self.onmCache: np.ndarray = np.zeros(1)
         self.inmCache: np.ndarray = np.zeros(1)
 
-        self.nodeCenters = np.zeros((self.numNodes, 3), dtype=float)
-        self.nodeIntData = np.zeros((self.numNodes, NodeData_TOTAL_LENGTH), dtype=int)
+        self.nodeCenters = np.zeros((self.numNodes, 3), dtype=np.float64)
+        self.nodeIntData = np.zeros((self.numNodes, NodeData_TOTAL_LENGTH), dtype=np.int32)
 
-        self.nodeCoeffData = np.zeros(1, dtype=complex)
-        self.vectorData = np.zeros(1, dtype=complex)
+        self.nodeCoeffData = np.zeros(1, dtype=np.complex128)
+        self.vectorData = np.zeros(1, dtype=np.complex128)
 
         self.resetAllNodes()
 
@@ -416,11 +416,11 @@ class Octree(scipy.sparse.linalg.LinearOperator):
     def resetAllNodes(self):
         numCoeffMatrices = CoeffData_TOTAL_LENGTH_LOSSY if self.lossy else CoeffData_TOTAL_LENGTH
         coeffMatrixSize = (self.numNodes, numCoeffMatrices, (self.maxExpansionOrder + 1) ** 2)
-        self.nodeCoeffData = np.zeros(coeffMatrixSize, dtype=complex)
+        self.nodeCoeffData = np.zeros(coeffMatrixSize, dtype=np.complex128)
 
         numVectors = VectorData_TOTAL_LENGTH_LOSSY if self.lossy else VectorData_TOTAL_LENGTH
         vectorMatrixSize = (numVectors, self.discMesh.numNodes)
-        self.vectorData = np.zeros(vectorMatrixSize, dtype=complex)
+        self.vectorData = np.zeros(vectorMatrixSize, dtype=np.complex128)
 
     def initCaches(self):
         self.cache = {
@@ -527,14 +527,14 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.initCaches()
         self.iterate(OctreeNode.M2L_BuildCache)
 
-        self.flux = np.zeros(self.discMesh.numNodes, dtype=float)
-        self.admittance = np.zeros(self.discMesh.numNodes, dtype=complex)
+        self.flux = np.zeros(self.discMesh.numNodes, dtype=np.float64)
+        self.admittance = np.zeros(self.discMesh.numNodes, dtype=np.complex128)
         self.flux[self.veloIdx] = self.conf.vBC
         self.admittance[self.admIdx] = self.conf.YBC
 
         # init b and x
-        self.b = np.zeros(self.discMesh.numNodes, dtype=complex)
-        self.x = np.zeros(self.discMesh.numNodes, dtype=complex)
+        self.b = np.zeros(self.discMesh.numNodes, dtype=np.complex128)
+        self.x = np.zeros(self.discMesh.numNodes, dtype=np.complex128)
 
         self.buildOperators()
 
@@ -556,7 +556,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         shapeInt_dict = getAllShapeIntFunctions(self.conf.conf, self.contMesh.elementType, Octree.GP)
 
         data, i, j = [], [], []
-        rhs = np.zeros(self.discMesh.numNodes, dtype=complex)
+        rhs = np.zeros(self.discMesh.numNodes, dtype=np.complex128)
 
         def func_buildNearField(node: OctreeNode):
             neighbor: OctreeNode
@@ -595,7 +595,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
 
         self.iterate(func_buildNearField, downward=True)
         # TODO: sparse matrix type (compressed)
-        self.nearField[self.mode] = sparse.coo_matrix((data, (i, j)), shape=(self.discMesh.numNodes, self.discMesh.numNodes), dtype=complex)
+        self.nearField[self.mode] = sparse.coo_matrix((data, (i, j)), shape=(self.discMesh.numNodes, self.discMesh.numNodes), dtype=np.complex128)
 
         def saveRhsInLeaves(leaf: OctreeNode):
             if leaf.leaf:
@@ -721,6 +721,6 @@ class Octree(scipy.sparse.linalg.LinearOperator):
 
     def solve(self):
         self.solverIterations = 0
-        self.x = np.zeros(self.discMesh.numNodes, dtype=complex)
+        self.x = np.zeros(self.discMesh.numNodes, dtype=np.complex128)
         solved = scipy.sparse.linalg.gmres(self, self.b, maxiter=500, restart=500, tol=10 ** -8, atol=10 ** -8)
         self.x = solved[0]

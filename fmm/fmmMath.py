@@ -19,8 +19,8 @@ phi = azimuthal angle
 This convention is commonly used in physics.
 """
 
-factorials = np.zeros(128, dtype=float)
-doubleFactorials = np.zeros(128, dtype=float)
+factorials = np.zeros(128, dtype=np.float64)
+doubleFactorials = np.zeros(128, dtype=np.float64)
 
 
 def initConstants():
@@ -350,7 +350,7 @@ class Wigner:
                 c = -1j
             return c * wigner1 * wigner2 * (2.0 * _l + 1.0)
 
-        self.wnm = np.zeros((size + 1, size + 1, 2 * size + 1, 2 * size + 1, 2 * size + 1), dtype=complex)
+        self.wnm = np.zeros((size + 1, size + 1, 2 * size + 1, 2 * size + 1, 2 * size + 1), dtype=np.complex128)
         for n1 in range(size + 1):
             for n2 in range(size + 1):
                 for m1 in range(-n1, n1 + 1):
@@ -371,7 +371,7 @@ def main():
     expansionOrder = 15
     np.random.seed(17)
     z = np.random.random((n, 3)) * np.pi / 2
-    nxVec_unit = np.asarray([[0, 0, 1]] * n, dtype=float)
+    nxVec_unit = np.asarray([[0, 0, 1]] * n, dtype=np.float64)
 
     def tmp():
         for i in range(100):
