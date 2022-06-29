@@ -18,14 +18,17 @@ def printMatrix(matrix):
     if isinstance(matrix, scipy.sparse.coo_matrix):
         printMatrix(matrix.todense())
     if isinstance(matrix, np.ndarray):
-        rows, columns = matrix.shape
-        print("Matrix >>>>")
-        for i in range(rows):
-            s = ""
-            for j in range(columns):
-                s += str(matrix[i, j]) + ", "
-            print(s)
-        print("<<<< Matrix")
+        if len(matrix.shape) == 2:
+            rows, columns = matrix.shape
+            print("Matrix >>>>")
+            for i in range(rows):
+                s = ""
+                for j in range(columns):
+                    s += str(matrix[i, j]) + ", "
+                print(s)
+            print("<<<< Matrix")
+        else:
+            printMatrix(matrix[None, :])
 
 
 class Morton:
@@ -343,7 +346,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.maxLevel = tmpMaxLevel
         self.hierarchy = self.hierarchy[0:self.maxLevel + 1]
         self.clusters = self.clusters[0:self.maxLevel + 1]
-        self.numLevelNodes = np.asarray(self.numLevelNodes[0:self.maxLevel + 1])
+        self.numLevelNodes = np.asarray(self.numLevelNodes[0:self.maxLevel + 1]).astype(dtype=np.int32)
         self.expansionOrders = np.asarray(self.expansionOrders[0:self.maxLevel + 1])
         self.maxExpansionOrder = np.max(self.expansionOrders)
         print("The following expansion orders will be used:")

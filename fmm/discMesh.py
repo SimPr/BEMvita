@@ -7,7 +7,7 @@ class DiscMesh:
         self.nodes = np.ascontiguousarray(discMesh['nodes'])
         self.nodeTags = discMesh['nodeTags']
         self.groupTags = discMesh['groupTags']
-        self.elements = discMesh['elements'].astype(int)
+        self.elements = discMesh['elements'].astype(np.int32)
         self.numNodes = discMesh['numNodes']
         self.numElements = discMesh['numElements']
         self.numNodPerEl = discMesh['numNodPerEl']
