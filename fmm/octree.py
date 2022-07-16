@@ -9,7 +9,6 @@ from fmm.contMesh import ContMesh
 from fmm.discMesh import DiscMesh
 from scipy import sparse
 import scipy.sparse.linalg
-from localCoordinates import calcNvecJdet, calcJacobian
 from fmm.const import *
 import joblib
 
@@ -120,10 +119,12 @@ class OctreeNode:
                     childNode.levelIndex = self.tree.numLevelNodes[childNode.level]
                     self.tree.numLevelNodes[childNode.level] += 1
                 childNode.parent = self
-        self.tree.hierarchy[level][(self.x, self.y, self.z)] = self
+        if self.npnodes > 0:
+            self.tree.hierarchy[level][(self.x, self.y, self.z)] = self
 
     def __str__(self):
-        return "[" + str(self.level) + "][" + str(self.x) + "," + str(self.y) + "," + str(self.z) + "]" + str(self.npnodes)
+        return "{" + str(self.globalIndex) + "}" + "[" + str(self.level) + "][" + str(self.x) + "," + str(self.y) + ","\
+               + str(self.z) + "]" + str(self.npnodes)
 
     def getChild(self, i) -> OctreeNode:
         return None if self.leaf else self.children[i]
@@ -167,43 +168,12 @@ class OctreeNode:
             self.interactions = list(self.interactions.difference(self.getNeighbourList()))
         return self.interactions
 
-    def P2MHelper(self, ngp, fun):
-        """
-        Iterate over all nodes in the elements of the cell and apply Gauss integration.
-        :param ngp: Number of Gauss points per dimension (integer)
-        :param fun: Function to apply on every node
-            fun(pNodeId, localDofId, localPNodeId, GPcoord, nxVec_unit, Jdet, shapeFunc, intFunc, shapeFuncDeriv)
-            pNodeId = global node index
-            localDofId = local degree of freedom index (index of node in cell)
-            localPNodeId = local node index (index of node in element)
-            GPcoord = coordinates of the Gauss points
-            nxVec_unit = normal vector
-            shapeFunc = shape function
-            intFunc = interpolation function
-            shapeFuncDeriv = derivative of shape function
-        """
-        if self.npnodes > 0:
-            shapeInt_dict = getAllShapeIntFunctions(self.tree.conf.conf, self.tree.contMesh.elementType, Octree.GP)
-            shapeFunc, intFunc, shapeFuncDeriv = shapeInt_dict[ngp].values()
-
-            localDofId = 0
-            for elId in self.elementIds:
-                elCoord = self.tree.contMesh.nodes[self.tree.contMesh.elements[elId]]
-                GPcoord = np.matmul(shapeFunc, elCoord)
-                nxVec_unit, Jdet = calcNvecJdet(calcJacobian(shapeFuncDeriv, elCoord), self.tree.conf.intExt)
-
-                localPNodeId = 0
-                for pNodeId in self.tree.discMesh.elements[elId]:
-                    fun(pNodeId, localDofId, localPNodeId, GPcoord, nxVec_unit, Jdet, shapeFunc, intFunc, shapeFuncDeriv)
-                    localPNodeId += 1
-                    localDofId += 1
-
     def M2L_BuildCache(self):
         i = 0
         for inter in self.getInteractionList():
             rvec = self.center - inter.center
-            rvecSph = toSphericalVec(rvec).flatten()
-            rvecSphKey = (rvecSph * 1000000).astype(int)
+            rvecSph = toSphericalVec(rvec)
+            rvecSphKey = (rvecSph.flatten() * 1000000).astype(int)
             rvecSphKey = (rvecSphKey[0], rvecSphKey[1], rvecSphKey[2])
 
             if rvecSphKey not in self.tree.cache["M2L"]:
@@ -248,6 +218,9 @@ class Octree(scipy.sparse.linalg.LinearOperator):
 
     def __init__(self, conf, contMesh, discMesh, veloIdx, admIdx, lossy: bool = False, params: OctreeParams = None):
         self.A = None
+        self.G_a = None
+        self.H_a = None
+        self.S = None
         if params is None:
             params = OctreeParams()
 
@@ -332,6 +305,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.root = OctreeNode(self, 0, 0, self.minLevel, self.maxLevel)
         self.numLevelNodes[0] = 1  # root node
         self.nearField = {}
+        self.nearFieldRhs = np.zeros(self.discMesh.numNodes, dtype=np.complex128)
         self.clusters[0] = [self.root]
 
         tmpMaxLevel = 0
@@ -348,7 +322,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.clusters = self.clusters[0:self.maxLevel + 1]
         self.numLevelNodes = np.asarray(self.numLevelNodes[0:self.maxLevel + 1]).astype(dtype=np.int32)
         self.expansionOrders = np.asarray(self.expansionOrders[0:self.maxLevel + 1])
-        self.maxExpansionOrder = np.max(self.expansionOrders)
+        self.maxExpansionOrder = int(np.max(self.expansionOrders))
         print("The following expansion orders will be used:")
         for i in range(2, len(self.expansionOrders)):
             print("Level " + str(i) + ": " + str(self.expansionOrders[i]))
@@ -375,7 +349,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.nodeCoeffData = np.zeros(1, dtype=np.complex128)
         self.vectorData = np.zeros(1, dtype=np.complex128)
 
-        self.resetAllNodes()
+        self.resetAllNodes(fullReset=True)
 
         def initGlobalIndex(node: OctreeNode):
             level = node.level
@@ -407,7 +381,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                 j += 1
             self.nodeIntData[globalIndex, NodeData_CHILD_LENGTH] = j
 
-            self.nodeIntData[globalIndex, NodeData_PARENT_INDEX] = node.parent.globalIndex if node.parent is not None else -1
+            self.nodeIntData[globalIndex, NodeData_PARENT_INDEX] = node.parent.globalIndex if node.parent is not None else -1777
 
             self.nodeIntData[globalIndex, NodeData_ELEMENT_START] = node.start
             self.nodeIntData[globalIndex, NodeData_ELEMENT_END] = node.end
@@ -416,14 +390,21 @@ class Octree(scipy.sparse.linalg.LinearOperator):
 
         self.iterate(initDataArrays)
 
-    def resetAllNodes(self):
+    def resetAllNodes(self, fullReset=False):
         numCoeffMatrices = CoeffData_TOTAL_LENGTH_LOSSY if self.lossy else CoeffData_TOTAL_LENGTH
         coeffMatrixSize = (self.numNodes, numCoeffMatrices, (self.maxExpansionOrder + 1) ** 2)
         self.nodeCoeffData = np.zeros(coeffMatrixSize, dtype=np.complex128)
 
         numVectors = VectorData_TOTAL_LENGTH_LOSSY if self.lossy else VectorData_TOTAL_LENGTH
         vectorMatrixSize = (numVectors, self.discMesh.numNodes)
-        self.vectorData = np.zeros(vectorMatrixSize, dtype=np.complex128)
+        if fullReset:
+            self.vectorData = np.zeros(vectorMatrixSize, dtype=np.complex128)
+        else:
+            if self.lossy:
+                self.vectorData = np.zeros(vectorMatrixSize, dtype=np.complex128)
+            else:
+                self.vectorData[VectorData_X] *= 0
+                self.vectorData[VectorData_Y] *= 0
 
     def initCaches(self):
         self.cache = {
@@ -486,11 +467,11 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                     func(node)
 
         if downward:
-            for i in range(minLevel, len(self.hierarchy)):
+            for i in range(minLevel, len(self.clusters)):
                 iterateLevel(i)
 
         else:
-            for i in range(len(self.hierarchy) - 1, minLevel - 1, -1):
+            for i in range(len(self.clusters) - 1, minLevel - 1, -1):
                 iterateLevel(i)
 
     def createBitInterleaved(self) -> np.ndarray:
@@ -534,6 +515,9 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.admittance = np.zeros(self.discMesh.numNodes, dtype=np.complex128)
         self.flux[self.veloIdx] = self.conf.vBC
         self.admittance[self.admIdx] = self.conf.YBC
+        if not self.lossy:
+            self.vectorData[VectorData_FLUX] = self.flux
+            self.vectorData[VectorData_ADM] = self.admittance
 
         # init b and x
         self.b = np.zeros(self.discMesh.numNodes, dtype=np.complex128)
@@ -552,7 +536,8 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             self.upwardRhs()
             self.sideward()
             self.downward()
-            self.b = self.vectorData[VectorData_Y]
+            self.b = self.vectorData[VectorData_Y] + self.nearFieldRhs
+            self.vectorData[VectorData_Y] *= 0
 
     def buildNearField(self):
         singNumGP_1D = 36
@@ -596,16 +581,16 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                                 k += 1
                         m += 1
 
+        if self.lossy:
+            self.conf.conf['k'] = self.conf.conf['k_a']
         self.iterate(func_buildNearField, downward=True)
+        if self.lossy:
+            del self.conf.conf['k']
+
         # TODO: sparse matrix type (compressed)
         self.nearField[self.mode] = sparse.coo_matrix((data, (i, j)), shape=(self.discMesh.numNodes, self.discMesh.numNodes), dtype=np.complex128)
-
-        def saveRhsInLeaves(leaf: OctreeNode):
-            if leaf.leaf:
-                leaf.rhs = leaf.rhs + rhs[leaf.tree.discMesh.elements[leaf.elementIds].flatten()]
-
         if not self.lossy:
-            self.iterate(saveRhsInLeaves, downward=True)
+            self.nearFieldRhs += rhs
 
     def upwardRhs(self):
         fmm.octreeKernel.upward(MultiplicationMode_RHS, self.nodeIntData, self.nodeCoeffData, self.vectorData, self.maxLevel, self.numLevelNodes,
@@ -655,7 +640,9 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         :return: resulting vector
         """
         self.mode = MultiplicationMode_H_ONLY
-        return self.mulVector(x)
+        _r = self.H_a @ x
+        r = self.mulVector(x)
+        return r
 
     def mulG(self, x):
         """
@@ -664,17 +651,21 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         :return: resulting vector
         """
         self.mode = MultiplicationMode_G_ONLY
-        return -self.mulVector(x)
+        _r = self.G_a @ x
+        r = -self.mulVector(x)
+        return r
 
     def mulRegular(self, x):
         """
-        Uses the FMM to calculate H - (G @ Y) @ x.
+        Uses the FMM to calculate (H - (G @ Y)) @ x.
         This multiplication is used by the iterative solver to calculate p.
         :param x: vector
         :return: resulting vector
         """
         self.mode = MultiplicationMode_REGULAR
-        return self.mulVector(x)
+        _r = self.A @ x
+        r = self.mulVector(x)
+        return r
 
     def mulLossy(self, x):
         """
@@ -705,7 +696,12 @@ class Octree(scipy.sparse.linalg.LinearOperator):
 
         y += self.vectorData[VectorData_Y]
         y2 += self.vectorData[VectorData_Y_LOSSY]
-        return self.phi_a * y - y2
+
+        _y = self.H_a @ x
+        _y2 = -self.G_a @ x2
+        r = self.phi_a * y - y2
+        _r = self.S @ x
+        return r
 
     def _matvec(self, x):
         """
@@ -725,5 +721,5 @@ class Octree(scipy.sparse.linalg.LinearOperator):
     def solve(self):
         self.solverIterations = 0
         self.x = np.zeros(self.discMesh.numNodes, dtype=np.complex128)
-        solved = scipy.sparse.linalg.gmres(self, self.b, maxiter=500, restart=500, tol=10 ** -8, atol=10 ** -8)
+        solved = scipy.sparse.linalg.gmres(self, self.b, maxiter=500, restart=500, tol=10 ** -12, atol=None)
         self.x = solved[0]
