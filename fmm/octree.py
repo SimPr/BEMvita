@@ -172,8 +172,8 @@ class OctreeNode:
         i = 0
         for inter in self.getInteractionList():
             rvec = self.center - inter.center
-            rvecSph = toSphericalVec(rvec)
-            rvecSphKey = (rvecSph.flatten() * 1000000).astype(int)
+            rvecSph = toSphericalVec(rvec).flatten()
+            rvecSphKey = (rvecSph * 1000000).astype(int)
             rvecSphKey = (rvecSphKey[0], rvecSphKey[1], rvecSphKey[2])
 
             if rvecSphKey not in self.tree.cache["M2L"]:

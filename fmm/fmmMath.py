@@ -4,7 +4,6 @@ import scipy.special
 from py3nj import wigner3j
 import numpy as np
 from fmm.numbaHelper import njit
-from fmm.profiler import Profiler
 
 """
 Spherical coordinates are given as (r,theta,phi), where:
@@ -31,35 +30,51 @@ def initConstants():
 initConstants()
 
 
-#@njit("(i8,c16[::1])", cache=True, nogil=True)
+
+
+@njit()
+def custom_jv(n, z):
+    """
+    Based on:
+    Hongxue Cai (2022). Bessel Function of Complex Order and Argument
+    (https://www.mathworks.com/matlabcentral/fileexchange/9515-bessel-function-of-complex-order-and-argument),
+    MATLAB Central File Exchange. Retrieved July 16, 2022.
+    """
+    kMax = 100
+    tol = 1e-8
+    Np = len(z)
+    result = z * 0
+    for m in range(Np):
+        result[m] = 0
+        for k in range(kMax):
+            last = result[m]
+            result[m] += (-0.25 * z[m] * z[m]) ** k / (scipy.special.gamma(k + 1.0) * scipy.special.gamma(n + k + 1.0))
+            rerr = 0
+            ierr = 0
+            if np.real(result[m]) != 0:
+                rerr = np.abs((np.real(result[m]) - np.real(last)) / np.real(result[m]))
+            if np.imag(result[m]) != 0:
+                ierr = np.abs((np.imag(result[m]) - np.imag(last)) / np.imag(result[m]))
+            if rerr <= tol and ierr <= tol:
+                break
+        result[m] = result[m] * (0.5 * z[m]) ** n
+    return result
+
+@njit()
 def besselFirstHalfIntegralMatrix(maxN, z):
     if maxN > 0:
         result = np.zeros((maxN, z.size), dtype=np.complex128)
         for i in range(0, maxN):
-            result[i] = scipy.special.jv(i+0.5, z)
-        """
-        This recurrence relation works with numba, but is numerically unstable
-        result[0] = (2 / (np.pi * z)) ** 0.5 * np.sin(z)
-        if maxN >= 1:
-            result[1] = (2 / (np.pi * z)) ** 0.5 * (np.sin(z) / z - np.cos(z))
-        for i in range(2, maxN):
-            result[i] = 2 * (i - 0.5) / z * result[i - 1] - result[i - 2]"""
+            result[i] = custom_jv(i + 0.5, z)
         return result
     else:
         result = np.zeros((-maxN, z.size), dtype=np.complex128)
         for i in range(0, -maxN):
-            result[i] = scipy.special.jv(-i-0.5, z)
-        """
-        This recurrence relation works with numba, but is numerically unstable
-        result[0] = (2 / (np.pi * z)) ** 0.5 * np.cos(z)
-        if maxN <= -1:
-            result[1] = 2 * (-2 + 1.5) / z * result[0] - (2 / (np.pi * z)) ** 0.5 * np.sin(z)
-        for i in range(2, -maxN):
-            result[i] = 2 * (-1-i + 1.5) / z * result[i - 1] - result[i - 2]"""
+            result[i] = custom_jv(-i - 0.5, z)
         return result
 
 
-#@njit("(i8,c16[::1])", cache=True, nogil=True)
+@njit()
 def besselSecondHalfIntegralMatrix(maxN, z):
     jv = besselFirstHalfIntegralMatrix(-maxN, z)
     for i in range(maxN):
@@ -67,80 +82,20 @@ def besselSecondHalfIntegralMatrix(maxN, z):
     return jv
 
 
-#@njit("(i8,c16[::1])", cache=True, nogil=True)
+@njit()
 def sphericalBesselFirst(maxN, z):
     return besselFirstHalfIntegralMatrix(maxN, z) * np.sqrt(0.5 * np.pi / z)
 
 
-#@njit("(i8,c16[::1])", cache=True, nogil=True)
+
+@njit()
 def sphericalBesselSecond(maxN, z):
     return besselSecondHalfIntegralMatrix(maxN, z) * np.sqrt(0.5 * np.pi / z)
 
 
-#@njit("(i8,c16[::1])", cache=True, nogil=True)
+@njit()
 def sphericalHankelFirst(maxN, z):
     return sphericalBesselFirst(maxN, z) + 1j * sphericalBesselSecond(maxN, z)
-
-
-"""@njit("(i8,f8)", cache=False, nogil=True)
-def sphericalBesselFirst(n, z):
-"""
-"""Calculates the spherical Bessel function of the first kind.
-:param n: order
-:param z: spherical coordinate or vector of spherical coordinates
-:return: complex scalar  or vector"""
-"""
-return np.sqrt(0.5 * np.pi / z) * scipy.special.jv(n + 0.5, z)
-
-
-
-# @njit("(i8,f8)", cache=False, nogil=True)
-def sphericalBesselSecond(n, z):
-"""
-"""Calculates the spherical Bessel function of the second kind.
-:param n: order
-:param z: spherical coordinate or vector of spherical coordinates
-:return: complex scalar  or vector"""
-"""
-return np.sqrt(0.5 * np.pi / z) * scipy.special.yv(n + 0.5, z)
-
-
-# @njit("(i8,f8[::1])", cache=False, nogil=True)
-def sphericalBesselFirst_vec(n, z):
-    tmp = np.zeros(len(z), dtype=np.complex_)
-    for i in range(len(z)):
-        tmp[i] = sphericalBesselFirst(n, z[i])
-    return tmp
-
-
-# @njit("(i8,f8[::1])", cache=False, nogil=True)
-def sphericalBesselSecond_vec(n, z):
-    tmp = np.zeros(len(z), dtype=np.complex_)
-    for i in range(len(z)):
-        tmp[i] = sphericalBesselSecond(n, z[i])
-    return tmp
-"""
-
-# @njit(cache=False, nogil=True)
-#def sphericalHankelFirstKind(n, z):
-"""
-Calculates the spherical Hankel function of the first kind.
-:param n: order
-:param z: spherical coordinate or vector of spherical coordinates
-:return: complex scalar or vector
-"""
-#    return sphericalBesselFirst(n, z) + 1j * sphericalBesselSecond(n, z)
-
-
-# @njit("(i8,f8[::1])", cache=False, nogil=True)
-#def sphericalHankelFirstKind_vec(n, z):
-"""
-Calculates the spherical Hankel function of the first kind.
-:param n: order
-:param z: spherical coordinate or vector of spherical coordinates
-:return: complex scalar or vector
-"""
-#    return sphericalBesselFirst_vec(n, z) + 1j * sphericalBesselSecond_vec(n, z)
 
 
 @njit(nogil=True, cache=True)
@@ -241,7 +196,7 @@ def associatedLegendrePolynomialRec(m, n, x):
         return x * (2 * m + 1) * associatedLegendrePolynomialRec(m, m, x)
 
     return (x * (2 * n - 1) * associatedLegendrePolynomialRec(m, n - 1, x) - (
-                n + m - 1) * associatedLegendrePolynomialRec(m, n - 2, x)) / (n - m)
+            n + m - 1) * associatedLegendrePolynomialRec(m, n - 2, x)) / (n - m)
 
 
 @njit("(i8,i8,f8[::1])", nogil=True, cache=True)
@@ -264,46 +219,29 @@ def associatedLegendreCache(m, n, x):
     for i in range(2, n - m + 1):
         cacheN = m + i
         legendreCache[i] = (x * (2 * cacheN - 1) * legendreCache[i - 1] - (cacheN + m - 1) * legendreCache[i - 2]) / (
-                    cacheN - m)
+                cacheN - m)
 
     return legendreCache
 
 
-@njit(["(i8,f8[:, ::1],c16[:, ::1])"], nogil=True)
-def FastInm_kernel(maxOrder, spherical, bessel):
-    theta = spherical[:, 1]
-    phi = spherical[:, 2]
-    cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=np.complex_)
-    for n in range(maxOrder + 1):
-        for m in range(-n, n + 1):
-            cache[n, maxOrder + m, :] = (bessel[n] * sphericalHarmonics(m, n, theta, phi) * (-1) ** max(0, m)).flatten()
-    return cache
-
-
-#@njit(["(i8,c16,f8[::1])", "(i8,c16,f8[:, ::1])"], nogil=True, cache=True)
+@njit(["(i8,c16,f8[::1])", "(i8,c16,f8[:, ::1])"], nogil=True)
 def FastInm(maxOrder, k: complex, spherical):
     """
     Inner function Inm
     Formula (6.57) in Liu2009
     """
     spherical = spherical.reshape((-1, 3))
+    cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=np.complex_)
     r = spherical[:, 0]
-    bessel = sphericalBesselFirst(maxOrder + 1, k * r)
-    return FastInm_kernel(maxOrder, spherical, bessel)
-
-
-@njit(["(i8,f8[:, ::1],c16[:, ::1])"], nogil=True)
-def FastOnm_kernel(maxOrder, spherical, hankel):
     theta = spherical[:, 1]
     phi = spherical[:, 2]
-    cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=np.complex_)
+    bessel = sphericalBesselFirst(maxOrder+1, k.real * r)
     for n in range(maxOrder + 1):
         for m in range(-n, n + 1):
-            cache[n, maxOrder + m, :] = hankel[n] * sphericalHarmonics(m, n, theta, phi) * (-1) ** max(0, m)
-
+            cache[n, maxOrder + m, :] = (bessel[n] * sphericalHarmonics(m, n, theta, phi) * (-1) ** max(0, m)).flatten()
     return cache
 
-#@njit("(i8,c16,f8[:, ::1])", nogil=True, cache=True)
+@njit("(i8,c16,f8[::1])", nogil=True)
 def FastOnm(maxOrder, k: complex, spherical):
     """
     Outer function Onm
@@ -311,13 +249,22 @@ def FastOnm(maxOrder, k: complex, spherical):
     """
     spherical = spherical.reshape((-1, 3))
     r = spherical[:, 0]
+    theta = spherical[:, 1]
+    phi = spherical[:, 2]
+    cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=np.complex_)
+    hankel = sphericalHankelFirst(maxOrder + 1, k.real * r)
+    for n in range(maxOrder + 1):
+        for m in range(-n, n + 1):
+            cache[n, maxOrder + m, :] = hankel[n] * sphericalHarmonics(m, n, theta, phi) * (-1) ** max(0, m)
 
-    hankel = sphericalHankelFirst(maxOrder + 1, k * r)
-    return FastOnm_kernel(maxOrder, spherical, hankel)
+    return cache
 
-
-@njit(["(i8,c16,f8[:, ::1],f8[:, ::1],c16[:, ::1])"], nogil=True)
-def FastDerivInm_kernel(maxOrder, k, spherical, nvec, bessel):
+@njit("(i8,c16,f8[:, ::1],f8[:, ::1])", cache=False, nogil=True)
+def FastDerivInm(maxOrder, k: complex, spherical, nvec):
+    """
+    Derivative of inner function Inm
+    """
+    spherical = spherical.reshape((-1, 3))
     cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=np.complex_)
     # values independent from n and m:
     r = spherical[:, 0]
@@ -335,10 +282,12 @@ def FastDerivInm_kernel(maxOrder, k, spherical, nvec, bessel):
     for m in range(-maxOrder, maxOrder + 1):
         associated[abs(m):maxOrder + 1, m + maxOrder] = associatedLegendreCache(m, maxOrder, costheta)[:] * (-1) ** m
 
+    besselArg = (r * k.real)
+    bessel = sphericalBesselFirst(maxOrder + 2, besselArg)
     for n in range(maxOrder + 1):
         # values independent from m:
         bessel1 = bessel[n]
-        bessel2 = bessel[n + 1]
+        bessel2 = bessel[n+1]
         for m in range(-n, n + 1):
             if n - 1 >= abs(m + 1):
                 lege1 = associated[n - 1, maxOrder + m + 1, :]
@@ -366,17 +315,6 @@ def FastDerivInm_kernel(maxOrder, k, spherical, nvec, bessel):
             cache[n, maxOrder + m, :] = ((x * nvec[:, 0] + y * nvec[:, 1] + z * nvec[:, 2]) * Cnm * tmpExpo).flatten()
 
     return cache
-
-#@njit("(i8,c16,f8[:, ::1],f8[:, ::1])", nogil=True, cache=True)
-def FastDerivInm(maxOrder, k: complex, spherical, nvec):
-    """
-    Derivative of inner function Inm
-    """
-    spherical = spherical.reshape((-1, 3))
-    r = spherical[:, 0]
-    besselArg = (r * k)
-    bessel = sphericalBesselFirst(maxOrder + 2, besselArg)
-    return FastDerivInm_kernel(maxOrder, k, spherical, nvec, bessel)
 
 
 class Wigner:
@@ -434,63 +372,8 @@ class Wigner:
             loopBody(n1)
 
 
-#@njit()
-def myjv(n, z):
-    if n == 0:
-        return (2 / (np.pi * z)) ** 0.5 * np.sin(z)
-    if n == 1:
-        return (2 / (np.pi * z)) ** 0.5 * (np.sin(z) / z - np.cos(z))
-    if n >= 2:
-        return 2 * (n - 0.5) / z * myjv(n - 1, z) - myjv(n - 2, z)
-    if n == -1:
-        return (2 / (np.pi * z)) ** 0.5 * np.cos(z)
-    if n <= -2:
-        return 2 * (n + 1.5) / z * myjv(n + 1, z) - myjv(n + 2, z)
-
-@njit()
-def myyv(n, z):
-    jv = myjv(-n - 1, z)
-    return - jv * (-1) ** n
-
-
 def main():
-    """n = 4
-    z = np.asarray([1.3464 + 1.2534j, 523.53 - 24.7j])
-    #_j = scipy.special.jv(n+0.5, z)
-    #j = myjv(n, z)
-    #_y = scipy.special.yv(n+0.5, z)
-    #y = myyv(n, z)
-
-    result1 = np.ndarray((n, np.shape(z)[0]), dtype=np.complex128)
-    for i in range(n):
-        result1[i] = scipy.special.jv(i + 0.5, z)
-    result2 = besselFirstHalfIntegralMatrix(n, z)
-    diff1 = result1 - result2
-
-    result3 = np.ndarray((n, np.shape(z)[0]), dtype=np.complex128)
-    for i in range(n):
-        result3[i] = scipy.special.yv(i + 0.5, z)
-    result4 = besselSecondHalfIntegralMatrix(n, z)
-    diff2 = result3 - result4
-    print("")"""
-
-    k = 1.0 + 0j
-
-    n = 4
-    expansionOrder = 15
-    np.random.seed(17)
-    z = np.random.random((n, 3)) * np.pi / 2
-    nxVec_unit = np.asarray([[0, 0, 1]] * n, dtype=np.float64)
-
-    def tmp():
-        a = FastInm(2 * expansionOrder, k, z[0])
-        b = FastInm(2 * expansionOrder, k, z)
-        c = FastDerivInm(2 * expansionOrder, k, z, nxVec_unit)
-        d = FastOnm(2 * expansionOrder, k, z)
-        return a, b, c, d
-
-    a, b, c, d = tmp()
-    print("")
+    pass
 
 
 if __name__ == '__main__':
