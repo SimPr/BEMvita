@@ -1,6 +1,6 @@
 from __future__ import annotations
-from fmm.fmmMath import *
 import numpy as np
+import fmm.fmmMath
 import fmm.octreeKernel
 from typing import Optional
 from kernel import getAllGaussPoints, getAllShapeIntFunctions, singularIntegration, regularIntegration, singularityCheck
@@ -172,13 +172,13 @@ class OctreeNode:
         i = 0
         for inter in self.getInteractionList():
             rvec = self.center - inter.center
-            rvecSph = toSphericalVec(rvec).flatten()
+            rvecSph = fmm.octreeKernel.toSphericalVec(rvec).flatten()
             rvecSphKey = (rvecSph * 1000000).astype(int)
             rvecSphKey = (rvecSphKey[0], rvecSphKey[1], rvecSphKey[2])
 
             if rvecSphKey not in self.tree.cache["M2L"]:
                 globalM2LCacheIndex = self.tree.cache["M2L"]["N"]
-                onmCache = FastOnm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, rvecSph)
+                onmCache = fmm.octreeKernel.FastOnm(2 * self.tree.maxExpansionOrder, self.tree.conf.k, rvecSph)
                 self.tree.cache["M2L"][rvecSphKey] = globalM2LCacheIndex
                 self.tree.cache["M2L"]["ONM"].append(onmCache)
                 self.tree.cache["M2L"]["N"] += 1
@@ -267,7 +267,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.b = np.zeros(self.discMesh.numNodes, dtype=np.complex128)
         self.x = np.zeros(self.discMesh.numNodes, dtype=np.complex128)
 
-        self.wigner: Wigner = Wigner(0)
+        self.wigner = fmm.fmmMath.Wigner(0)
 
         self.flux = np.zeros(self.discMesh.numNodes, dtype=np.float64)
         self.admittance = np.zeros(self.discMesh.numNodes, dtype=np.complex128)
@@ -332,7 +332,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         for i in range(2, len(self.expansionOrders)):
             print("Level " + str(i) + ": " + str(self.expansionOrders[i]))
 
-        self.wigner = Wigner(self.maxExpansionOrder)
+        self.wigner = fmm.fmmMath.Wigner(self.maxExpansionOrder)
 
         self.lhsFactor = None
         self.rhsFactor = None
@@ -454,7 +454,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             levelCache = []
             for j in range(8):
                 rvecSph = np.asarray((rho[i], theta[j], phi[j]))
-                levelCache.append(FastInm(2 * self.maxExpansionOrder, self.conf.k, rvecSph))
+                levelCache.append(fmm.octreeKernel.FastInm(2 * self.maxExpansionOrder, self.conf.k, rvecSph))
             m2mCache.append(levelCache)
         self.inmCache = np.asarray(m2mCache)
 
@@ -601,22 +601,22 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         fmm.octreeKernel.upward(MultiplicationMode_RHS, self.nodeIntData, self.nodeCoeffData, self.vectorData, self.maxLevel, self.numLevelNodes,
                                 self.levelStartIndex, self.indexArray, self.expansionOrders, self.maxExpansionOrder, self.contMesh.nodes,
                                 self.contMesh.elements, self.discMesh.elements, self.nodeCenters, Octree.GP[Octree.NUM_GP]['weight'], self.shapeFunc,
-                                self.intFunc, self.shapeFuncDeriv, self.wigner.wnm, self.inmCache, self.conf.k, self.conf.intExt, self.conf.sk)
+                                self.intFunc, self.shapeFuncDeriv, self.wigner, self.inmCache, self.conf.k, self.conf.intExt, self.conf.sk)
 
     def upward(self):
         fmm.octreeKernel.upward(self.mode, self.nodeIntData, self.nodeCoeffData, self.vectorData, self.maxLevel, self.numLevelNodes, self.levelStartIndex,
                                 self.indexArray, self.expansionOrders, self.maxExpansionOrder, self.contMesh.nodes, self.contMesh.elements,
                                 self.discMesh.elements, self.nodeCenters, Octree.GP[Octree.NUM_GP]['weight'], self.shapeFunc, self.intFunc, self.shapeFuncDeriv,
-                                self.wigner.wnm, self.inmCache, self.conf.k, self.conf.intExt, self.conf.sk)
+                                self.wigner, self.inmCache, self.conf.k, self.conf.intExt, self.conf.sk)
 
     def sideward(self):
         fmm.octreeKernel.sideward(self.mode, self.nodeIntData, self.nodeCoeffData, self.maxLevel, self.numLevelNodes, self.levelStartIndex,
-                                  self.expansionOrders, self.maxExpansionOrder, self.wigner.wnm, self.onmCache)
+                                  self.expansionOrders, self.maxExpansionOrder, self.wigner, self.onmCache)
 
     def downward(self):
         fmm.octreeKernel.downward(self.mode, self.nodeIntData, self.nodeCoeffData, self.vectorData, self.maxLevel, self.numLevelNodes, self.levelStartIndex,
                                   self.indexArray, self.expansionOrders, self.maxExpansionOrder, self.discMesh.nodes, self.discMesh.elements, self.nodeCenters,
-                                  self.wigner.wnm, self.inmCache, self.conf.k)
+                                  self.wigner, self.inmCache, self.conf.k)
 
     def mulVector(self, x):
         """
