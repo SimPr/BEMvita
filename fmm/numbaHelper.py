@@ -9,6 +9,8 @@ from typing import Union, Callable
 from numba import njit as _njit
 from time import time
 
+cache = True
+
 """
 Numba is used to speed up computation of the FMM.
 By default, numba uses lazy compilation, which means the function is compiled once it is used for the first time with a certain set of parameter types.

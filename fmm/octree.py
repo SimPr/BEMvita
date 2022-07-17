@@ -217,11 +217,16 @@ class Octree(scipy.sparse.linalg.LinearOperator):
     NUM_GP = 6
 
     def __init__(self, conf, contMesh, discMesh, veloIdx, admIdx, lossy: bool = False, params: OctreeParams = None):
-        self.A = None
-        self.G_a = None
-        self.H_a = None
-        self.S = None
+        # These values are for debugging and can be set to the values from the conventional BEM
+        # In the matrix vector multiplication functions, they can be used to compare the FMM results to the BEM results.
+        self._A = None
+        self._G_a = None
+        self._H_a = None
+        self._S = None
+        self._rhs = None
+
         if params is None:
+            # default parameters
             params = OctreeParams()
 
         self.lossy = lossy
@@ -232,7 +237,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.maxLevel = params.maxLevel
         self.cache = None
 
-        self.conf: Conf = Conf(conf)
+        self.conf: Conf = Conf(conf, self.lossy)
         self.contMesh = ContMesh(contMesh)
         self.discMesh = DiscMesh(discMesh)
 
@@ -506,7 +511,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         # update Conf wrapper
         # the conf dictionary inside the Conf wrapper is changed,
         # but the Conf wrapper must be updated to contain these changes
-        self.conf = Conf(self.conf.conf)
+        self.conf = Conf(self.conf.conf, self.lossy)
 
         self.initCaches()
         self.iterate(OctreeNode.M2L_BuildCache)
@@ -640,7 +645,8 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         :return: resulting vector
         """
         self.mode = MultiplicationMode_H_ONLY
-        _r = self.H_a @ x
+        # Exact result:
+        # _r = self._H_a @ x
         r = self.mulVector(x)
         return r
 
@@ -651,7 +657,8 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         :return: resulting vector
         """
         self.mode = MultiplicationMode_G_ONLY
-        _r = self.G_a @ x
+        # Exact result:
+        # _r = self._G_a @ x
         r = -self.mulVector(x)
         return r
 
@@ -663,7 +670,8 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         :return: resulting vector
         """
         self.mode = MultiplicationMode_REGULAR
-        _r = self.A @ x
+        # Exact result:
+        # _r = self._A @ x
         r = self.mulVector(x)
         return r
 
@@ -697,10 +705,11 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         y += self.vectorData[VectorData_Y]
         y2 += self.vectorData[VectorData_Y_LOSSY]
 
-        _y = self.H_a @ x
-        _y2 = -self.G_a @ x2
+        # Exact results:
+        # _y = self._H_a @ x
+        # _y2 = -self._G_a @ x2
+        # _r = self._S @ x
         r = self.phi_a * y - y2
-        _r = self.S @ x
         return r
 
     def _matvec(self, x):

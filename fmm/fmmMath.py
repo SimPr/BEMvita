@@ -3,7 +3,7 @@ import math
 import scipy.special
 from py3nj import wigner3j
 import numpy as np
-from fmm.numbaHelper import njit
+from fmm.numbaHelper import njit, cache
 
 """
 Spherical coordinates are given as (r,theta,phi), where:
@@ -30,9 +30,38 @@ def initConstants():
 initConstants()
 
 
+@njit("(c16,)", nogil=True, cache=cache)
+def custom_gamma(z):
 
 
-@njit()
+    #print(z)
+    # return scipy.special.gamma(z)
+    p = np.asarray([676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905,
+                    -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7])
+
+    pLength = 8
+
+    EPSILON = 1e-07
+
+    if z.real < 0.5:
+        y = np.pi / (np.sin(np.pi * z) * custom_gamma(1 - z))  # Reflection formula
+    else:
+        z -= 1
+        x = 0.99999999999980993
+        for i in range(pLength):
+            pval = p[i]
+            div = (z + i + 1)
+            if np.abs(div) < 0.001:
+                div = 1
+            x += pval / div
+        t = z + pLength - 0.5
+        y = np.sqrt(2 * np.pi) * t ** (z + 0.5) * np.exp(-t) * x
+    if np.abs(y.imag) <= EPSILON:
+        y = y.real + 0j
+    return y
+
+
+@njit("(f8,c16[::1])", nogil=True, cache=cache)
 def custom_jv(n, z):
     """
     Based on:
@@ -43,12 +72,12 @@ def custom_jv(n, z):
     kMax = 100
     tol = 1e-8
     Np = len(z)
-    result = z * 0
+    result = np.zeros(Np, dtype=np.complex128)
     for m in range(Np):
         result[m] = 0
         for k in range(kMax):
             last = result[m]
-            result[m] += (-0.25 * z[m] * z[m]) ** k / (scipy.special.gamma(k + 1.0) * scipy.special.gamma(n + k + 1.0))
+            result[m] += (-0.25 * z[m] * z[m]) ** k / (custom_gamma(k + 1.0) * custom_gamma(n + k + 1.0))
             rerr = 0
             ierr = 0
             if np.real(result[m]) != 0:
@@ -60,21 +89,22 @@ def custom_jv(n, z):
         result[m] = result[m] * (0.5 * z[m]) ** n
     return result
 
-@njit()
+
+@njit("(i8,c16[::1])", nogil=True, cache=cache)
 def besselFirstHalfIntegralMatrix(maxN, z):
     if maxN > 0:
         result = np.zeros((maxN, z.size), dtype=np.complex128)
         for i in range(0, maxN):
-            result[i] = custom_jv(i + 0.5, z)
+            result[i] = custom_jv(i + 0.5, z + 0j)
         return result
     else:
         result = np.zeros((-maxN, z.size), dtype=np.complex128)
         for i in range(0, -maxN):
-            result[i] = custom_jv(-i - 0.5, z)
+            result[i] = custom_jv(-i - 0.5, z + 0j)
         return result
 
 
-@njit()
+@njit(nogil=True, cache=cache)
 def besselSecondHalfIntegralMatrix(maxN, z):
     jv = besselFirstHalfIntegralMatrix(-maxN, z)
     for i in range(maxN):
@@ -82,23 +112,22 @@ def besselSecondHalfIntegralMatrix(maxN, z):
     return jv
 
 
-@njit()
+@njit(nogil=True, cache=cache)
 def sphericalBesselFirst(maxN, z):
     return besselFirstHalfIntegralMatrix(maxN, z) * np.sqrt(0.5 * np.pi / z)
 
 
-
-@njit()
+@njit(nogil=True, cache=cache)
 def sphericalBesselSecond(maxN, z):
     return besselSecondHalfIntegralMatrix(maxN, z) * np.sqrt(0.5 * np.pi / z)
 
 
-@njit()
+@njit(nogil=True, cache=cache)
 def sphericalHankelFirst(maxN, z):
     return sphericalBesselFirst(maxN, z) + 1j * sphericalBesselSecond(maxN, z)
 
 
-@njit(nogil=True, cache=True)
+@njit(nogil=True, cache=cache)
 def toSpherical(x, y, z):
     """
     Translates a cartesian coordinate into a spherical coordinate (physical convention).
@@ -119,7 +148,7 @@ def toSpherical(x, y, z):
     return r, theta, phi
 
 
-@njit(nogil=True, cache=True)
+@njit(nogil=True, cache=cache)
 def toCartesian(r, theta, phi):
     """
     Translates a spherical coordinate (physical convention) into a cartesian coordinate.
@@ -135,7 +164,7 @@ def toCartesian(r, theta, phi):
     return x, y, z
 
 
-@njit(["(f8[:, ::1],)", "(f8[::1],)"], nogil=True, cache=True)
+@njit(["(f8[:, ::1],)", "(f8[::1],)"], nogil=True, cache=cache)
 def toSphericalVec(cartesian):
     """
     Translates a vector of cartesian coordinates into a spherical coordinates (physical convention).
@@ -154,7 +183,7 @@ def toSphericalVec(cartesian):
     return spherical
 
 
-@njit(["(f8[:, ::1],)", "(f8[::1],)"], nogil=True, cache=True)
+@njit(["(f8[:, ::1],)", "(f8[::1],)"], nogil=True, cache=cache)
 def toCartesianVec(spherical):
     """
     Translates a vector of spherical coordinates (physical convention) into a cartesian coordinates.
@@ -172,16 +201,7 @@ def toCartesianVec(spherical):
     return cartesian
 
 
-@njit("(i8,i8,f8[:],f8[:])", nogil=True, cache=True)
-def sphericalHarmonics(m, n, theta, phi):
-    tmp = np.zeros(len(theta), dtype=np.complex_)
-    cosTheta = np.cos(theta)
-    for i in range(len(tmp)):
-        tmp[i] = scipy.special.lpmv(1.0 * np.abs(m), 1.0 * n, cosTheta[i])
-    return np.exp(1j * m * phi) * np.sqrt(factorials[n - np.abs(m)] / factorials[n + np.abs(m)]) * tmp
-
-
-@njit("(i8,i8,f8[::1])", nogil=True, cache=True)
+@njit("(i8,i8,f8[::1])", nogil=True, cache=cache)
 def associatedLegendrePolynomialRec(m, n, x):
     if n == m:
         if n == 0:
@@ -199,7 +219,7 @@ def associatedLegendrePolynomialRec(m, n, x):
             n + m - 1) * associatedLegendrePolynomialRec(m, n - 2, x)) / (n - m)
 
 
-@njit("(i8,i8,f8[::1])", nogil=True, cache=True)
+@njit("(i8,i8,f8[::1])", nogil=True, cache=cache)
 def associatedLegendreCache(m, n, x):
     legendreCache = np.zeros((n - m + 1, len(x)), dtype=np.float_)
     if abs(m) > n:
@@ -224,7 +244,7 @@ def associatedLegendreCache(m, n, x):
     return legendreCache
 
 
-@njit(["(i8,c16,f8[::1])", "(i8,c16,f8[:, ::1])"], nogil=True)
+@njit(["(i8,c16,f8[::1])", "(i8,c16,f8[:, ::1])"], nogil=True, cache=cache)
 def FastInm(maxOrder, k: complex, spherical):
     """
     Inner function Inm
@@ -235,13 +255,22 @@ def FastInm(maxOrder, k: complex, spherical):
     r = spherical[:, 0]
     theta = spherical[:, 1]
     phi = spherical[:, 2]
-    bessel = sphericalBesselFirst(maxOrder+1, k.real * r)
+    bessel = sphericalBesselFirst(maxOrder + 1, k * r)
+    cosTheta = np.cos(theta)
+
+    associated = np.zeros((maxOrder + 1, maxOrder * 2 + 1, len(cosTheta)), dtype=np.float_)
+    for m in range(-maxOrder, maxOrder + 1):
+        associated[abs(m):maxOrder + 1, m + maxOrder] = associatedLegendreCache(m, maxOrder, cosTheta)[:]
+
     for n in range(maxOrder + 1):
         for m in range(-n, n + 1):
-            cache[n, maxOrder + m, :] = (bessel[n] * sphericalHarmonics(m, n, theta, phi) * (-1) ** max(0, m)).flatten()
+            tmp = np.exp(1j * m * phi) * np.sqrt(factorials[n - np.abs(m)] / factorials[n + np.abs(m)]) * associated[
+                n, np.abs(m) + maxOrder]
+            cache[n, maxOrder + m, :] = (bessel[n] * tmp * (-1) ** max(0, m)).flatten()
     return cache
 
-@njit("(i8,c16,f8[::1])", nogil=True)
+
+@njit("(i8,c16,f8[::1])", nogil=True, cache=cache)
 def FastOnm(maxOrder, k: complex, spherical):
     """
     Outer function Onm
@@ -252,14 +281,23 @@ def FastOnm(maxOrder, k: complex, spherical):
     theta = spherical[:, 1]
     phi = spherical[:, 2]
     cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=np.complex_)
-    hankel = sphericalHankelFirst(maxOrder + 1, k.real * r)
+    hankel = sphericalHankelFirst(maxOrder + 1, k * r)
+    cosTheta = np.cos(theta)
+
+    associated = np.zeros((maxOrder + 1, maxOrder * 2 + 1, len(cosTheta)), dtype=np.float_)
+    for m in range(-maxOrder, maxOrder + 1):
+        associated[abs(m):maxOrder + 1, m + maxOrder] = associatedLegendreCache(m, maxOrder, cosTheta)[:]
+
     for n in range(maxOrder + 1):
         for m in range(-n, n + 1):
-            cache[n, maxOrder + m, :] = hankel[n] * sphericalHarmonics(m, n, theta, phi) * (-1) ** max(0, m)
+            tmp = np.exp(1j * m * phi) * np.sqrt(factorials[n - np.abs(m)] / factorials[n + np.abs(m)]) * associated[
+                n, np.abs(m) + maxOrder]
+            cache[n, maxOrder + m, :] = hankel[n] * tmp * (-1) ** max(0, m)
 
     return cache
 
-@njit("(i8,c16,f8[:, ::1],f8[:, ::1])", cache=False, nogil=True)
+
+@njit("(i8,c16,f8[:, ::1],f8[:, ::1])", nogil=True, cache=cache)
 def FastDerivInm(maxOrder, k: complex, spherical, nvec):
     """
     Derivative of inner function Inm
@@ -282,12 +320,12 @@ def FastDerivInm(maxOrder, k: complex, spherical, nvec):
     for m in range(-maxOrder, maxOrder + 1):
         associated[abs(m):maxOrder + 1, m + maxOrder] = associatedLegendreCache(m, maxOrder, costheta)[:] * (-1) ** m
 
-    besselArg = (r * k.real)
+    besselArg = (r * k)
     bessel = sphericalBesselFirst(maxOrder + 2, besselArg)
     for n in range(maxOrder + 1):
         # values independent from m:
         bessel1 = bessel[n]
-        bessel2 = bessel[n+1]
+        bessel2 = bessel[n + 1]
         for m in range(-n, n + 1):
             if n - 1 >= abs(m + 1):
                 lege1 = associated[n - 1, maxOrder + m + 1, :]
@@ -373,7 +411,23 @@ class Wigner:
 
 
 def main():
-    pass
+    k = 1.0
+
+    n = 4
+    expansionOrder = 15
+    np.random.seed(17)
+    z = np.random.random((n, 3)) * np.pi / 2
+    nxVec_unit = np.asarray([[0, 0, 1]] * n, dtype=np.float64)
+
+    def tmp():
+        a = FastInm(2 * expansionOrder, k, z[0])
+        b = FastInm(2 * expansionOrder, k, z)
+        c = FastDerivInm(2 * expansionOrder, k, z, nxVec_unit)
+        d = FastOnm(2 * expansionOrder, k, z[0])
+        return a, b, c, d
+
+    a, b, c, d = tmp()
+    print("")
 
 
 if __name__ == '__main__':

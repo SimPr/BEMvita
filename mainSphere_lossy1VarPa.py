@@ -99,13 +99,13 @@ def BEM3D():
     # 0: no FMM
     # 1: FMM
     # 2: compare FMM to normal BEM
-    fmm = 1
+    # 3: compare FMM to normal BEM inside every iteration (useful for debugging)
+    fmm = 3
 
-    if fmm == 2:
+    if fmm in [2, 3]:
         p_a_array_fmm = p_a_array.copy()
     else:
-        #p_a_array_fmm = None
-        p_a_array_fmm = p_a_array.copy()
+        p_a_array_fmm = None
 
     if fmm in [0, 2]:
         for f in range(len(conf["freqList"])): # frequency loop
@@ -166,7 +166,31 @@ def BEM3D():
                 del G,H,c0
                 print("Calculation of lossless acoustic pressure at physical nodes for "+ str(conf["freqList"][f])+" Hz successful!")
 
-    if fmm in [1, 2]:
+    def reportFmmError(index):
+        if index is None:
+            index = slice(None)
+        rfmm = np.real(p_a_array_fmm[:, index])
+        rbem = np.real(p_a_array[:, index])
+        ifmm = np.imag(p_a_array_fmm[:, index])
+        ibem = np.imag(p_a_array[:, index])
+
+        ra = np.abs(rfmm - rbem)
+        rr = np.abs(ra / rbem)
+
+        ia = np.abs(ifmm - ibem)
+        ir = np.abs(ia / ibem)
+
+        print("Difference between conventional BEM and FMBEM:")
+        print("Maximum Absolute Real Error: " + str(np.max(ra)))
+        print("Average Absolute Real Error: " + str(np.average(ra)))
+        print("Maximum Relative Real Error: " + str(np.max(rr)))
+        print("Average Relative Real Error: " + str(np.average(rr)))
+        print("Maximum Absolute Imaginary Error: " + str(np.max(ia)))
+        print("Average Absolute Imaginary Error: " + str(np.average(ia)))
+        print("Maximum Relative Imaginary Error: " + str(np.max(ir)))
+        print("Average Relative Imaginary Error: " + str(np.average(ir)))
+
+    if fmm in [1, 2, 3]:
         confFMM = configFMM()
 
         fullConf = {
@@ -195,58 +219,63 @@ def BEM3D():
             freqDependConfig(conf, f)
             viscothermalFreqDependConfig(conf, f)
 
+            DT1, DT2 = Profiler.run(lambda: tangentialDerivativeMatrices(conf, contMesh, discMesh), sort='tottime', filename='tangential.prof')
+
+            if fmm == 3:
+                _G_a, _G_h, _G_v, _H_a, _H_h, _H_v, _C0 = Profiler.run(
+                    lambda: assembleViscothermalMatrices(conf, discMesh, contMesh, discMesh["numNodes"], discMesh["nodes"], integrateSingular), sort='tottime',
+                    filename='matricesOld.prof')
+
+                avoidDenseInversion = True
+                _S, _rhs = Profiler.run(
+                    lambda: assembleViscothermalSystem1VarPa(conf, discMesh, _G_a, _G_h, _G_v, _H_a, _H_h, _H_v, _C0, DT1, DT2, vb_n, vb_t1, vb_t2, p_inc,
+                                                             addIncidentPressure, avoidDenseInversion), sort='tottime', filename='systemOld.prof')
+                p_a_array[:, f] = solveSystem(_S, _rhs, 1)[:, 0]
+
+                octree._G_a = _G_a
+                octree._H_a = _H_a
+                octree._S = _S
+                octree._rhs = _rhs
+
             G_h, G_v, H_h, H_v, C0 = Profiler.run(lambda:assembleViscothermalMatricesFMM(conf, discMesh, contMesh, discMesh["numNodes"], discMesh["nodes"], integrateSingular),
                                                   sort='tottime', filename='matrices.prof')
-
-            DT1, DT2 = Profiler.run(lambda:tangentialDerivativeMatrices(conf, contMesh, discMesh),
-                                    sort='tottime', filename='tangential.prof')
 
             lhsFactor, rhsFactor, phi_a = Profiler.run(lambda:assembleViscothermalSystem1VarPaFMM(conf, discMesh, G_h, G_v, H_h, H_v, C0, DT1, DT2, vb_n, vb_t1, vb_t2),
                                                        sort='tottime', filename='system.prof')
 
             Profiler.run(lambda: octree.setupLossy(lhsFactor, rhsFactor, phi_a), sort='tottime', filename='setup.prof')
 
+            x = _rhs.flatten()
+            g = octree.mulG(x)
+            _g = _G_a @ x
+            h = octree.mulH(x)
+            _h = _H_a @ x
+            r = octree.mulLossy(x)
+            _r = _S @ x
+
             Profiler.run(octree.solve, sort='tottime', filename='solve.prof')
             print(Profiler.t)
 
-            # TODO: Remove this. Only for comparison.
-            compare = True
-            if compare:
+            if fmm == 3:
                 p_a_array_fmm[:, f] = octree.x
-
-                _G_a, _G_h, _G_v, _H_a, _H_h, _H_v, _C0 = Profiler.run(
-                    lambda: assembleViscothermalMatrices(conf, discMesh, contMesh, discMesh["numNodes"], discMesh["nodes"], integrateSingular),
-                    sort='tottime', filename='matricesOld.prof')
-
-
-                avoidDenseInversion = True
-                S, rhs = Profiler.run(
-                    lambda: assembleViscothermalSystem1VarPa(conf, discMesh, _G_a, _G_h, _G_v, _H_a, _H_h, _H_v, _C0, DT1, DT2, vb_n, vb_t1, vb_t2, p_inc, addIncidentPressure,
-                                                             avoidDenseInversion), sort='tottime', filename='systemOld.prof')
-                p_a_array[:, f] = solveSystem(S, rhs, 1)[:, 0]
-
-                print("Difference between conventional BEM and FMBEM:")
-                print("Maximum Error: " + str(abs(np.max(p_a_array - p_a_array_fmm))))
-                print("Average Error: " + str(np.average(np.abs(p_a_array - p_a_array_fmm))))
-
-
-            if fmm == 2:
+                reportFmmError(f)
+            elif fmm == 2:
                 p_a_array_fmm[:, f] = octree.x
             else:
                 p_a_array[:, f] = octree.x
-
             print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz successful!")
 
     if fmm == 2:
-        print("Difference between conventional BEM and FMBEM:")
-        print("Maximum Error: " + str(abs(np.max(p_a_array - p_a_array_fmm))))
-        print("Average Error: " + str(np.average(np.abs(p_a_array - p_a_array_fmm))))
+        reportFmmError(None)
         p_a_array = p_a_array_fmm
 
     del vb_n,vb_t1,vb_t2 # delete remaining BC variables outside of frequency loop
     
     if safeResults:
         np.save('./out/p_a_array.npy', p_a_array)
+
+    if fmm in [2, 3]:
+        exit()
     
 ##### PROCESSING: FIELD POINT EVALUATION ###################################### 
     

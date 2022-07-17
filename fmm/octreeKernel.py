@@ -1,11 +1,11 @@
 from fmm.fmmMath import *
 from fmm.const import *
 from numba import prange
-from fmm.numbaHelper import njit
+from fmm.numbaHelper import njit, cache
 import numpy as np
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=cache)
 def calcNvecJdet(shapeFuncDeriv, elCoord, intExt):
     J0 = shapeFuncDeriv[0] @ elCoord
     J1 = shapeFuncDeriv[1] @ elCoord
@@ -17,7 +17,7 @@ def calcNvecJdet(shapeFuncDeriv, elCoord, intExt):
     return nVec_unit, Jdet
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=cache)
 def P2M_RHS(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, vectorData: np.ndarray, globalIndex: np.int_, indexArray: np.ndarray, expansionOrder: np.int_,
             maxExpansionOrder: np.int_, contNodes: np.ndarray, contElements: np.ndarray, discElements: np.ndarray, nodeCenter: np.ndarray, GPweight: np.ndarray,
             shapeFunc: np.ndarray, intFunc: np.ndarray, shapeFuncDeriv: np.ndarray, k: np.complex_, intExt: np.int_, sk: np.complex_):
@@ -42,7 +42,7 @@ def P2M_RHS(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, vectorData: np.n
     nodeIntData[globalIndex, NodeData_SKIP_M2L] = np.all(nodeCoeffData[globalIndex, CoeffData_MN] == 0)
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=cache)
 def P2M_H(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, vectorData: np.ndarray, globalIndex: np.int_, indexArray: np.ndarray, expansionOrder: np.int_,
           maxExpansionOrder: np.int_, contNodes: np.ndarray, contElements: np.ndarray, discElements: np.ndarray, nodeCenter: np.ndarray, GPweight: np.ndarray,
           shapeFunc: np.ndarray, intFunc: np.ndarray, shapeFuncDeriv: np.ndarray, k: np.complex_, intExt: np.int_):
@@ -71,7 +71,7 @@ def P2M_H(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, vectorData: np.nda
     nodeIntData[globalIndex, NodeData_SKIP_M2L] = np.all(nodeCoeffData[globalIndex, CoeffData_MN] == 0)
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=cache)
 def P2M_G(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, vectorData: np.ndarray, globalIndex: np.int_, indexArray: np.ndarray, expansionOrder: np.int_,
           maxExpansionOrder: np.int_, contNodes: np.ndarray, contElements: np.ndarray, discElements: np.ndarray, nodeCenter: np.ndarray, GPweight: np.ndarray,
           shapeFunc: np.ndarray, intFunc: np.ndarray, shapeFuncDeriv: np.ndarray, k: np.complex_, intExt: np.int_):
@@ -98,7 +98,7 @@ def P2M_G(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, vectorData: np.nda
     nodeIntData[globalIndex, NodeData_SKIP_M2L] = np.all(nodeCoeffData[globalIndex, CoeffData_MN] == 0)
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=cache)
 def P2M_Regular(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, vectorData: np.ndarray, globalIndex: np.int_, indexArray: np.ndarray,
                 expansionOrder: np.int_, maxExpansionOrder: np.int_, contNodes: np.ndarray, contElements: np.ndarray, discElements: np.ndarray,
                 nodeCenter: np.ndarray, GPweight: np.ndarray, shapeFunc: np.ndarray, intFunc: np.ndarray, shapeFuncDeriv: np.ndarray, k: np.complex_,
@@ -129,7 +129,7 @@ def P2M_Regular(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, vectorData: 
     nodeIntData[globalIndex, NodeData_SKIP_M2L] = np.all(nodeCoeffData[globalIndex, CoeffData_MN] == 0)
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=cache)
 def P2M_Lossy(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, vectorData: np.ndarray, globalIndex: np.int_, indexArray: np.ndarray, expansionOrder: np.int_,
               maxExpansionOrder: np.int_, contNodes: np.ndarray, contElements: np.ndarray, discElements: np.ndarray, nodeCenter: np.ndarray,
               GPweight: np.ndarray, shapeFunc: np.ndarray, intFunc: np.ndarray, shapeFuncDeriv: np.ndarray, k: np.complex_, intExt: np.int_):
@@ -162,7 +162,7 @@ def P2M_Lossy(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, vectorData: np
         nodeCoeffData[globalIndex, CoeffData_MN_LOSSY] == 0)
 
 
-@njit(cache=False, nogil=True)
+@njit(nogil=True, cache=cache)
 def M2M(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, parentIndex: np.int_, expansionOrder: np.int_, childExpansionOrder: np.int_,
         maxExpansionOrder: np.int_, wnm: np.ndarray, inmCache: np.ndarray):
     for i in range(nodeIntData[parentIndex, NodeData_CHILD_LENGTH]):
@@ -184,7 +184,7 @@ def M2M(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, parentIndex: np.int_
     nodeIntData[parentIndex, NodeData_SKIP_M2L] = np.all(nodeCoeffData[parentIndex, CoeffData_MN] == 0)
 
 
-@njit(cache=False, nogil=True)
+@njit(nogil=True, cache=cache)
 def M2M_Lossy(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, parentIndex: np.int_, expansionOrder: np.int_, childExpansionOrder: np.int_,
               maxExpansionOrder: np.int_, wnm: np.ndarray, inmCache: np.ndarray):
     for i in range(nodeIntData[parentIndex, NodeData_CHILD_LENGTH]):
@@ -212,7 +212,7 @@ def M2M_Lossy(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, parentIndex: n
 
 @njit(
     '(i8, i4[:, ::1], c16[:, :, ::1], c16[:, ::1], i8, i4[::1], i4[::1], i4[::1], i4[::1], i4, f8[:, ::1], i4[:, ::1], i4[:, ::1], f8[:, ::1], f8[::1], f8[:, '
-    '::1], f8[:, ::1], f8[:, :, ::1], c16[:, :, :, :, ::1], c16[:, :, :, :, ::1], c16, i8, c16)', cache=False, nogil=True, parallel=True)
+    '::1], f8[:, ::1], f8[:, :, ::1], c16[:, :, :, :, ::1], c16[:, :, :, :, ::1], c16, i8, c16)', nogil=True, parallel=True, cache=cache)
 def upward(mode: np.int_, nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, vectorData: np.ndarray, maxLevel: np.int_, numLevelNodes: np.ndarray,
            levelStartIndex: np.ndarray, indexArray: np.ndarray, expansionOrders: np.ndarray, maxExpansionOrder: np.int_, contNodes: np.ndarray,
            contElements: np.ndarray, discElements: np.ndarray, nodeCenters: np.ndarray, GPweight: np.ndarray, shapeFunc: np.ndarray, intFunc: np.ndarray,
@@ -246,7 +246,7 @@ def upward(mode: np.int_, nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, ve
                             discElements, nodeCenters[globalIndex], GPweight, shapeFunc, intFunc, shapeFuncDeriv, k, intExt, sk)
 
 
-@njit(cache=False, nogil=True)
+@njit(nogil=True, cache=cache)
 def M2L(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, globalIndex: np.int_, expansionOrder: np.int_, maxExpansionOrder: np.int_, wnm: np.ndarray,
         onmCache: np.ndarray):
     for i in range(nodeIntData[globalIndex, NodeData_INTERACTION_LENGTH]):
@@ -270,7 +270,7 @@ def M2L(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, globalIndex: np.int_
                     nodeCoeffData[globalIndex, CoeffData_LN, m + n * (n + 1)] += ctmp
 
 
-@njit(cache=False, nogil=True)
+@njit(nogil=True, cache=cache)
 def M2L_Lossy(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, globalIndex: np.int_, expansionOrder: np.int_, maxExpansionOrder: np.int_, wnm: np.ndarray,
               onmCache: np.ndarray):
     for i in range(nodeIntData[globalIndex, NodeData_INTERACTION_LENGTH]):
@@ -297,7 +297,7 @@ def M2L_Lossy(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, globalIndex: n
                     nodeCoeffData[globalIndex, CoeffData_LN_LOSSY, m + n * (n + 1)] += ctmp2
 
 
-@njit('(i8, i4[:, ::1], c16[:, :, ::1], i8, i4[::1], i4[::1], i4[::1], i4, c16[:, :, :, :, ::1], c16[:, :, :, ::1])', cache=False, nogil=True, parallel=True)
+@njit('(i8, i4[:, ::1], c16[:, :, ::1], i8, i4[::1], i4[::1], i4[::1], i4, c16[:, :, :, :, ::1], c16[:, :, :, ::1])', nogil=True, parallel=True, cache=cache)
 def sideward(mode: np.int_, nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, maxLevel: np.int_, numLevelNodes: np.ndarray, levelStartIndex: np.ndarray,
              expansionOrders: np.ndarray, maxExpansionOrder: np.int_, wnm: np.ndarray, onmCache: np.ndarray):
     for level in range(2, maxLevel + 1, 1):
@@ -309,7 +309,7 @@ def sideward(mode: np.int_, nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, 
                 M2L(nodeIntData, nodeCoeffData, globalIndex, expansionOrders[level], maxExpansionOrder, wnm, onmCache)
 
 
-@njit(cache=False, nogil=True)
+@njit(nogil=True, cache=cache)
 def L2L(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, parentIndex: np.int_, expansionOrder: np.int_, childExpansionOrder: np.int_,
         maxExpansionOrder: np.int_, wnm: np.ndarray, inmCache: np.ndarray):
     for i in range(nodeIntData[parentIndex, NodeData_CHILD_LENGTH]):
@@ -329,7 +329,7 @@ def L2L(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, parentIndex: np.int_
                 nodeCoeffData[nodeIntData[parentIndex, NodeData_CHILD_INDICES + i], CoeffData_LN, m + n * (n + 1)] += ctmp
 
 
-@njit(cache=False, nogil=True)
+@njit(nogil=True, cache=cache)
 def L2L_Lossy(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, parentIndex: np.int_, expansionOrder: np.int_, childExpansionOrder: np.int_,
               maxExpansionOrder: np.int_, wnm: np.ndarray, inmCache: np.ndarray):
     for i in range(nodeIntData[parentIndex, NodeData_CHILD_LENGTH]):
@@ -352,7 +352,7 @@ def L2L_Lossy(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, parentIndex: n
                 nodeCoeffData[nodeIntData[parentIndex, NodeData_CHILD_INDICES + i], CoeffData_LN_LOSSY, m + n * (n + 1)] += ctmp2
 
 
-@njit(cache=False, nogil=True)
+@njit(nogil=True, cache=cache)
 def L2P(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, vectorData: np.ndarray, globalIndex: np.int_, indexArray: np.ndarray, expansionOrder: np.int_,
         maxExpansionOrder: np.int_, discNodes: np.ndarray, discElements: np.ndarray, nodeCenter: np.ndarray, k: np.complex_):
     for elId in range(nodeIntData[globalIndex, NodeData_ELEMENT_START], nodeIntData[globalIndex, NodeData_ELEMENT_END]):
@@ -372,7 +372,7 @@ def L2P(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, vectorData: np.ndarr
             vectorData[VectorData_Y, pNodeId] += ctmp * factor
 
 
-@njit(cache=False, nogil=True)
+@njit(nogil=True, cache=cache)
 def L2P_Lossy(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, vectorData: np.ndarray, globalIndex: np.int_, indexArray: np.ndarray, expansionOrder: np.int_,
               maxExpansionOrder: np.int_, discNodes: np.ndarray, discElements: np.ndarray, nodeCenter: np.ndarray, k: np.complex_):
     for elId in range(nodeIntData[globalIndex, NodeData_ELEMENT_START], nodeIntData[globalIndex, NodeData_ELEMENT_END]):
@@ -396,7 +396,7 @@ def L2P_Lossy(nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, vectorData: np
 
 
 @njit('(i8, i4[:, ::1], c16[:, :, ::1], c16[:, ::1], i8, i4[::1], i4[::1], i4[::1], i4[::1], i4, f8[:, ::1], i4[:, ::1], f8[:, ::1], c16[:, :, :, :, ::1], '
-      'c16[:, :, :, :, ::1], c16)', cache=False, nogil=True, parallel=True)
+      'c16[:, :, :, :, ::1], c16)', nogil=True, parallel=True, cache=cache)
 def downward(mode: np.int_, nodeIntData: np.ndarray, nodeCoeffData: np.ndarray, vectorData: np.ndarray, maxLevel: np.int_, numLevelNodes: np.ndarray,
              levelStartIndex: np.ndarray, indexArray: np.ndarray, expansionOrders: np.ndarray, maxExpansionOrder: np.int_, discNodes: np.ndarray,
              discElements: np.ndarray, nodeCenters: np.ndarray, wnm: np.ndarray, inmCache: np.ndarray, k: np.complex_):
