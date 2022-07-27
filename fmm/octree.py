@@ -528,21 +528,12 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.b = np.zeros(self.discMesh.numNodes, dtype=np.complex128)
         self.x = np.zeros(self.discMesh.numNodes, dtype=np.complex128)
 
-        self.buildOperators()
+        self.resetAllNodes()
 
         if self.lossy:
             self.b = self.mulG(self.rhsFactor)
-
-    def buildOperators(self):
-        self.resetAllNodes()
-        # With self.lossy == True, the right-hand side is directly computed in Octree.setup() with a matrix vector multiplication using the FMM.
-        if not self.lossy:
-            self.buildNearField()
-            self.upwardRhs()
-            self.sideward()
-            self.downward()
-            self.b = self.vectorData[VectorData_Y] + self.nearFieldRhs
-            self.vectorData[VectorData_Y] *= 0
+        else:
+            self.b = self.mulG(self.flux) * self.conf.sk
 
     def buildNearField(self):
         singNumGP_1D = 36
@@ -586,22 +577,18 @@ class Octree(scipy.sparse.linalg.LinearOperator):
                                 k += 1
                         m += 1
 
+        # temporarily replace wavenumber k with k_a, because the integration routine uses k
+        tmp = None
         if self.lossy:
+            tmp = self.conf.conf['k']
             self.conf.conf['k'] = self.conf.conf['k_a']
         self.iterate(func_buildNearField, downward=True)
         if self.lossy:
-            del self.conf.conf['k']
+            self.conf.conf['k'] = tmp
 
-        # TODO: sparse matrix type (compressed)
         self.nearField[self.mode] = sparse.coo_matrix((data, (i, j)), shape=(self.discMesh.numNodes, self.discMesh.numNodes), dtype=np.complex128)
         if not self.lossy:
             self.nearFieldRhs += rhs
-
-    def upwardRhs(self):
-        fmm.octreeKernel.upward(MultiplicationMode_RHS, self.nodeIntData, self.nodeCoeffData, self.vectorData, self.maxLevel, self.numLevelNodes,
-                                self.levelStartIndex, self.indexArray, self.expansionOrders, self.maxExpansionOrder, self.contMesh.nodes,
-                                self.contMesh.elements, self.discMesh.elements, self.nodeCenters, Octree.GP[Octree.NUM_GP]['weight'], self.shapeFunc,
-                                self.intFunc, self.shapeFuncDeriv, self.wigner, self.inmCache, self.conf.k, self.conf.intExt, self.conf.sk)
 
     def upward(self):
         fmm.octreeKernel.upward(self.mode, self.nodeIntData, self.nodeCoeffData, self.vectorData, self.maxLevel, self.numLevelNodes, self.levelStartIndex,

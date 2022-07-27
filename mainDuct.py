@@ -38,7 +38,7 @@ def BEM3D():
     plotResults = True
   
     # main routine package / function imports
-    from configFunctions import freqDependConfig, materialProps, configDuct
+    from configFunctions import freqDependConfig, materialProps, configDuct, configFMM
     from auxiliaryFunctions import getTaggedBoundaryIndices, getCartesianBoundaryIndices, getUnique1DIndices
     from readInput import readMesh, discMeshConversion
     from kernel import matrixAssembly
@@ -70,36 +70,22 @@ def BEM3D():
     # get 1D coords and node Ids in direction evalCoord, which are unique in plane evalLocation (required for field point/analytic/plotting/error)
     evalCoords,evalIdx,numAnPts = getUnique1DIndices (conf['evalCoord'],conf['evalLocation'],discMesh['nodes']) 
 
-    ##### PROCESSING: BOUNDARY SOLUTION ###########################################
+##### PROCESSING: BOUNDARY SOLUTION ###########################################
+
+    # initialize solution array
+    p_array = np.zeros((discMesh['numNodes'], len(conf['freqList'])), dtype=complex)
 
     # 0: no FMM
     # 1: FMM
     # 2: compare FMM to normal BEM
-    fmm = 2
+    # 3: compare FMM to normal BEM inside every iteration (useful for debugging)
+    fmm = 3
 
-    # initialize solution array
-    p_array = np.zeros((discMesh['numNodes'],len(conf['freqList'])),dtype=complex)
-    if fmm == 2:
+    if fmm in [2, 3]:
         p_array_fmm = p_array.copy()
     else:
         p_array_fmm = None
 
-    if fmm in [1, 2]:
-        from fmm.octree import Octree, OctreeParams
-        from fmm.profiler import profile
-
-        freqDependConfig(conf, 0)
-        octree = Octree(conf, contMesh, discMesh, veloIdx, admIdx, params=OctreeParams(minLevel=3, maxLevel=4, expansionOrder=7, maxElementsPerCell=8))
-        for f in range(len(conf['freqList'])):  # frequency loop
-            print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz started!")
-            freqDependConfig(conf, f)
-            profile(octree.setup, sort='tottime', filename='out/setup.prof')
-            profile(octree.solve, sort='tottime', filename='out/solve.prof')
-            if fmm == 2:
-                p_array_fmm[:,f] = -octree.x[0][:]
-            else:
-                p_array[:,f] = -octree.x[0][:]
-            print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz successful!")
     if fmm in [0, 2]:
         for f in range(len(conf['freqList'])): # frequency loop
             print("Calculation of acoustic pressure at physical nodes for "+ str(conf['freqList'][f])+" Hz started!")
@@ -133,12 +119,101 @@ def BEM3D():
             # checks
             #row_sum = np.sum(H,axis=1) # should be nearly 0 for f=0Hz
             #p_abs = np.absolute(p) # should be close to rho*c for Y=1/rho*c and 0 for standing wave at Y=0
-    if fmm == 2:
+
+    def reportFmmError(index):
+        if index is None:
+            index = slice(None)
+        rfmm = np.real(p_array_fmm[:, index])
+        rbem = np.real(p_array[:, index])
+        ifmm = np.imag(p_array_fmm[:, index])
+        ibem = np.imag(p_array[:, index])
+
+        ra = np.abs(rfmm - rbem)
+        rr = np.abs(ra / rbem)
+
+        ia = np.abs(ifmm - ibem)
+        ir = np.abs(ia / ibem)
+
         print("Difference between conventional BEM and FMBEM:")
-        print("Maximum Error: " + str(abs(np.max(p_array - p_array_fmm))))
-        print("Average Error: " + str(np.average(np.abs(p_array - p_array_fmm))))
+        print("Maximum Absolute Real Error: " + str(np.max(ra)))
+        print("Average Absolute Real Error: " + str(np.average(ra)))
+        print("Maximum Relative Real Error: " + str(np.max(rr)))
+        print("Average Relative Real Error: " + str(np.average(rr)))
+        print("Maximum Absolute Imaginary Error: " + str(np.max(ia)))
+        print("Average Absolute Imaginary Error: " + str(np.average(ia)))
+        print("Maximum Relative Imaginary Error: " + str(np.max(ir)))
+        print("Average Relative Imaginary Error: " + str(np.average(ir)))
+
+    if fmm in [1, 2, 3]:
+        confFMM = configFMM()
+
+        fullConf = {
+            "conf": conf,
+            "confFMM": confFMM,
+        }
+
+        from fmm.profiler import Profiler
+        Profiler.init(fullConf)
+
+        from fmm.numbaHelper import compileNonFmmSpecificFunctions
+        compileNonFmmSpecificFunctions()
+
+        from fmm.octree import Octree, OctreeParams
+
+        freqDependConfig(conf, 0)
+        octree = Profiler.run(lambda: Octree(conf, contMesh, discMesh, veloIdx, admIdx, lossy=False,
+                                             params=OctreeParams(minLevel=confFMM["minLevel"],
+                                                                 maxLevel=confFMM["maxLevel"],
+                                                                 expansionOrder=confFMM["expansionOrder"],
+                                                                 maxElementsPerCell=confFMM["maxElementsPerCell"],
+                                                                 c0=confFMM["c0"]))
+                              , sort='tottime', filename='octreeFMM.prof')
+        for f in range(len(conf['freqList'])):  # frequency loop
+            print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz started!")
+            freqDependConfig(conf, f)
+
+            if fmm == 3:
+                # initialize Robin boundary condition and fill in vector entries
+                vs = np.zeros((discMesh['numNodes'], 1), dtype=float)
+                Y = np.zeros((1, discMesh['numNodes']), dtype=float)
+                vs[veloIdx, 0] = conf['vBC']  # column vector for velocity
+                Y[0, admIdx] = conf['YBC']
+                Y = np.diag(Y[0])  # diagonal matrix for admittance
+
+                # initialize, calculate and assemble global system matrices
+                G, H, c0 = Profiler.run(lambda: matrixAssembly(conf, discMesh, contMesh, discMesh['numNodes'], discMesh['nodes'], integrateSingular), sort='tottime', filename='matrices.prof')
+                Gsk = conf['sk'] * G
+                H += np.diag(
+                    c0[0])  # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
+
+                # solve BEM equation: (H-GY)p = Gvs
+                b = np.matmul(Gsk, vs)
+                A = H - np.matmul(Gsk, Y)
+
+                # save results
+                p_array[:, f] = Profiler.run(lambda: np.linalg.solve(A, b)[:, 0], sort='tottime', filename='solve.prof')
+
+                octree._A = A
+                octree._rhs = b
+
+            Profiler.run(octree.setup, sort='tottime', filename='setupFMM.prof')
+            Profiler.run(octree.solve, sort='tottime', filename='solveFMM.prof')
+            if fmm == 3:
+                p_array_fmm[:, f] = octree.x
+                reportFmmError(f)
+            elif fmm == 2:
+                p_array_fmm[:, f] = octree.x
+            else:
+                p_array[:, f] = octree.x
+            print("Calculation of acoustic pressure at physical nodes for " + str(
+                conf['freqList'][f]) + " Hz successful!")
+
+    if fmm == 2:
+        reportFmmError(None)
         p_array = p_array_fmm
 
+    if fmm in [2, 3]:
+        exit()
 
 ##### PROCESSING: FIELD POINT EVALUATION ###################################### 
        

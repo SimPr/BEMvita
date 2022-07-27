@@ -3,7 +3,6 @@ MultiplicationMode_REGULAR = 1
 MultiplicationMode_G_ONLY = 2
 MultiplicationMode_H_ONLY = 3
 MultiplicationMode_LOSSY = 4
-MultiplicationMode_RHS = 5
 
 
 # NodeData is a 2d numpy int array, that stores information for every OctreeNode.

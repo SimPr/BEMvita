@@ -1,7 +1,8 @@
 import numpy as np
 
+
 class Conf:
-    def __init__(self, conf):
+    def __init__(self, conf, lossy):
         self.conf = conf
         self.testcase:str = conf['testcase']
         self.intExt:int = conf['intExt']
@@ -26,11 +27,10 @@ class Conf:
             self.locationVeloBC = conf['locationVeloBC']
             self.locationAdmBC = conf['locationAdmBC']
 
-
         self.frq = conf['frq']
         self.omega = conf['omega']
         self.k = conf['k']
-        if "k_a" in conf:
+        if lossy:
             self.k = conf['k_a']
         self.YBC = conf['YBC']
         self.sk = conf['sk']

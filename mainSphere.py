@@ -164,7 +164,7 @@ def BEM3D():
                                                                  expansionOrder=confFMM["expansionOrder"],
                                                                  maxElementsPerCell=confFMM["maxElementsPerCell"],
                                                                  c0=confFMM["c0"]))
-                              , sort='tottime', filename='octree.prof')
+                              , sort='tottime', filename='octreeFMM.prof')
 
         for f in range(len(conf['freqList'])):  # frequency loop
             print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz started!")
@@ -179,37 +179,30 @@ def BEM3D():
                 Y = np.diag(Y[0])  # diagonal matrix for admittance
 
                 # initialize, calculate and assemble global system matrices
-                G, H, c0 = matrixAssembly(conf, discMesh, contMesh, discMesh['numNodes'], discMesh['nodes'],
-                                          integrateSingular)
+                G, H, c0 = Profiler.run(lambda: matrixAssembly(conf, discMesh, contMesh, discMesh['numNodes'], discMesh['nodes'], integrateSingular), sort='tottime', filename='matrices.prof')
                 Gsk = conf['sk'] * G
                 H += np.diag(
                     c0[0])  # add sum of integral free term to diagonal entries (dirac function =1, otherwise 0)
 
                 # solve BEM equation: (H-GY)p = Gvs
-                b = np.matmul(Gsk, vs)  # multiplication (otherwise elementwise)
+                b = np.matmul(Gsk, vs)
                 A = H - np.matmul(Gsk, Y)
 
                 # save results
-                p_array[:, f] = np.linalg.solve(A, b)[:, 0]
+                p_array[:, f] = Profiler.run(lambda: np.linalg.solve(A, b)[:, 0], sort='tottime', filename='solve.prof')
 
                 octree._A = A
                 octree._rhs = b
 
-            Profiler.run(octree.setup, sort='tottime', filename='setup.prof')
-
-            x = b.flatten()
-            r = octree.mulRegular(x)
-            _r = A @ x
-
-            Profiler.run(octree.solve, sort='tottime', filename='solve.prof')
-            print(Profiler.t)
+            Profiler.run(octree.setup, sort='tottime', filename='setupFMM.prof')
+            Profiler.run(octree.solve, sort='tottime', filename='solveFMM.prof')
             if fmm == 3:
-                p_array_fmm[:, f] = -octree.x
+                p_array_fmm[:, f] = octree.x
                 reportFmmError(f)
             elif fmm == 2:
-                p_array_fmm[:, f] = -octree.x
+                p_array_fmm[:, f] = octree.x
             else:
-                p_array[:, f] = -octree.x
+                p_array[:, f] = octree.x
             print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz successful!")
 
     if fmm == 2:

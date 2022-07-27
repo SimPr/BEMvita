@@ -213,24 +213,24 @@ def BEM3D():
         octree = Profiler.run(lambda: Octree(conf, contMesh, discMesh, veloIdx, admIdx, lossy=True,
                                              params=OctreeParams(minLevel=confFMM["minLevel"], maxLevel=confFMM["maxLevel"], expansionOrder=confFMM["expansionOrder"],
                                                                  maxElementsPerCell=confFMM["maxElementsPerCell"], c0=confFMM["c0"]))
-                              , sort='tottime', filename='octree.prof')
+                              , sort='tottime', filename='octreeFMM.prof')
         for f in range(len(conf['freqList'])):  # frequency loop
             print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz started!")
             freqDependConfig(conf, f)
             viscothermalFreqDependConfig(conf, f)
 
-            DT1, DT2 = Profiler.run(lambda: tangentialDerivativeMatrices(conf, contMesh, discMesh), sort='tottime', filename='tangential.prof')
+            DT1, DT2 = tangentialDerivativeMatrices(conf, contMesh, discMesh)
 
             if fmm == 3:
                 _G_a, _G_h, _G_v, _H_a, _H_h, _H_v, _C0 = Profiler.run(
                     lambda: assembleViscothermalMatrices(conf, discMesh, contMesh, discMesh["numNodes"], discMesh["nodes"], integrateSingular), sort='tottime',
-                    filename='matricesOld.prof')
+                    filename='matrices.prof')
 
                 avoidDenseInversion = True
                 _S, _rhs = Profiler.run(
                     lambda: assembleViscothermalSystem1VarPa(conf, discMesh, _G_a, _G_h, _G_v, _H_a, _H_h, _H_v, _C0, DT1, DT2, vb_n, vb_t1, vb_t2, p_inc,
-                                                             addIncidentPressure, avoidDenseInversion), sort='tottime', filename='systemOld.prof')
-                p_a_array[:, f] = solveSystem(_S, _rhs, 1)[:, 0]
+                                                             addIncidentPressure, avoidDenseInversion), sort='tottime', filename='system.prof')
+                p_a_array[:, f] = Profiler.run(lambda: solveSystem(_S, _rhs, 1)[:, 0], sort='tottime', filename='solve.prof')
 
                 octree._G_a = _G_a
                 octree._H_a = _H_a
@@ -238,23 +238,13 @@ def BEM3D():
                 octree._rhs = _rhs
 
             G_h, G_v, H_h, H_v, C0 = Profiler.run(lambda:assembleViscothermalMatricesFMM(conf, discMesh, contMesh, discMesh["numNodes"], discMesh["nodes"], integrateSingular),
-                                                  sort='tottime', filename='matrices.prof')
+                                                  sort='tottime', filename='matricesFMM.prof')
 
             lhsFactor, rhsFactor, phi_a = Profiler.run(lambda:assembleViscothermalSystem1VarPaFMM(conf, discMesh, G_h, G_v, H_h, H_v, C0, DT1, DT2, vb_n, vb_t1, vb_t2),
-                                                       sort='tottime', filename='system.prof')
+                                                       sort='tottime', filename='systemFMM.prof')
 
-            Profiler.run(lambda: octree.setupLossy(lhsFactor, rhsFactor, phi_a), sort='tottime', filename='setup.prof')
-
-            x = _rhs.flatten()
-            g = octree.mulG(x)
-            _g = _G_a @ x
-            h = octree.mulH(x)
-            _h = _H_a @ x
-            r = octree.mulLossy(x)
-            _r = _S @ x
-
-            Profiler.run(octree.solve, sort='tottime', filename='solve.prof')
-            print(Profiler.t)
+            Profiler.run(lambda: octree.setupLossy(lhsFactor, rhsFactor, phi_a), sort='tottime', filename='setupFMM.prof')
+            Profiler.run(octree.solve, sort='tottime', filename='solveFMM.prof')
 
             if fmm == 3:
                 p_a_array_fmm[:, f] = octree.x
