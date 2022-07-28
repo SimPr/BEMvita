@@ -204,7 +204,7 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self._rhs = None
 
         self.lossy = lossy
-        self.mode = MultiplicationMode_LOSSY if lossy else MultiplicationMode_REGULAR
+        self.mode = None
 
         self.confFMM: ConfFMM = ConfFMM(confFMM)
         self.conf: Conf = Conf(conf, self.lossy)
@@ -501,9 +501,15 @@ class Octree(scipy.sparse.linalg.LinearOperator):
 
         self.resetAllNodes()
 
+        self.mode = MultiplicationMode_G_ONLY
+        self.buildNearField()
         if self.lossy:
+            self.mode = MultiplicationMode_H_ONLY
+            self.buildNearField()
             self.b = self.mulG(self.rhsFactor)
         else:
+            self.mode = MultiplicationMode_REGULAR
+            self.buildNearField()
             self.b = self.mulG(self.flux) * self.conf.sk
 
     def buildNearField(self):
