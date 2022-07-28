@@ -96,11 +96,13 @@ def BEM3D():
     else:
         p_array = None
 
-    # 0: no FMM
-    # 1: FMM
-    # 2: compare FMM to normal BEM
-    # 3: compare FMM to normal BEM inside every iteration (useful for debugging)
-    fmm = 3
+    confFMM = configFMM()
+    fullConf = {
+        "conf": conf,
+        "confFMM": confFMM,
+    }
+
+    fmm = confFMM['mode']
 
     if fmm in [2, 3]:
         p_a_array_fmm = p_a_array.copy()
@@ -191,29 +193,19 @@ def BEM3D():
         print("Average Relative Imaginary Error: " + str(np.average(ir)))
 
     if fmm in [1, 2, 3]:
-        confFMM = configFMM()
-
-        fullConf = {
-            "conf": conf,
-            "confFMM": confFMM,
-        }
-
         from fmm.profiler import Profiler
         Profiler.init(fullConf)
 
         from fmm.numbaHelper import compileNonFmmSpecificFunctions
         compileNonFmmSpecificFunctions()
 
-        from fmm.octree import Octree, OctreeParams
+        from fmm.octree import Octree
         from fmm.kernel import assembleViscothermalMatricesFMM, assembleViscothermalSystem1VarPaFMM
 
         freqDependConfig(conf, 0)
         viscothermalFreqDependConfig(conf, 0)
 
-        octree = Profiler.run(lambda: Octree(conf, contMesh, discMesh, veloIdx, admIdx, lossy=True,
-                                             params=OctreeParams(minLevel=confFMM["minLevel"], maxLevel=confFMM["maxLevel"], expansionOrder=confFMM["expansionOrder"],
-                                                                 maxElementsPerCell=confFMM["maxElementsPerCell"], c0=confFMM["c0"]))
-                              , sort='tottime', filename='octreeFMM.prof')
+        octree = Profiler.run(lambda: Octree(conf, contMesh, discMesh, veloIdx, admIdx, confFMM, lossy=True), sort='tottime', filename='octreeFMM.prof')
         for f in range(len(conf['freqList'])):  # frequency loop
             print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz started!")
             freqDependConfig(conf, f)
@@ -264,7 +256,7 @@ def BEM3D():
     if safeResults:
         np.save('./out/p_a_array.npy', p_a_array)
 
-    if fmm in [2, 3]:
+    if confFMM['stopAfterBEM']:
         exit()
     
 ##### PROCESSING: FIELD POINT EVALUATION ###################################### 

@@ -284,18 +284,48 @@ def viscothermalFreqDependConfig(conf,curFreq):
 ######## ADDITIONAL ROUTINES FOR FMM ##########################
 
 def configFMM():
-    expansionOrder = 9
+    # tree depth parameters
     minLevel = 3
     maxLevel = 3
-    maxElementsPerCell = 128
+    maxElementsPerCell = 128    # if maxLevel > minLevel, this is used to decide whether to further subdivide a cell
+
+    # expansion order parameters
+    # expansionOrder may be:
+    # 1. int
+    # 2. sequence of int
+    # 3. function expansionOrder(level: int): -> int
+    expansionOrder = 9
+    # if expansionOrder == None, it is instead decided based on (6.73 in Liu2009)
     c0 = 5.0
+
+    # Gmres parameters (same as scipy.sparse.linalg.gmres)
+    tol = 10 ** -8
+    atol = None
+    maxiter = 500
+    restart = 500
+
+    # Mode
+    # 0: no FMM
+    # 1: FMM
+    # 2: compare FMM to normal BEM
+    # 3: compare FMM to normal BEM inside every iteration (useful for debugging)
+    mode = 3
+
+    # Stops the program after the BEM (useful to compare memory of BEM)
+    stopAfterBEM = True
 
     confFMM = {
         "expansionOrder": expansionOrder,
         "minLevel": minLevel,
         "maxLevel": maxLevel,
         "maxElementsPerCell": maxElementsPerCell,
-        "c0": c0
+        "c0": c0,
+        "tol": tol,
+        "atol": atol,
+        "maxiter": maxiter,
+        "restart": restart,
+        "mode": mode,
+        "stopAfterBEM": stopAfterBEM
     }
 
     return confFMM

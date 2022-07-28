@@ -4,13 +4,12 @@ import fmm.fmmMath
 import fmm.octreeKernel
 from typing import Optional
 from kernel import getAllGaussPoints, getAllShapeIntFunctions, singularIntegration, regularIntegration, singularityCheck
-from fmm.conf import Conf
+from fmm.conf import Conf, ConfFMM
 from fmm.contMesh import ContMesh
 from fmm.discMesh import DiscMesh
 from scipy import sparse
 import scipy.sparse.linalg
 from fmm.const import *
-import joblib
 
 
 def printMatrix(matrix):
@@ -189,34 +188,13 @@ class OctreeNode:
         self.tree.onmCache = np.asarray(self.tree.cache["M2L"]["ONM"])
 
 
-class OctreeParams:
-    def __init__(self, maxElementsPerCell=64, minLevel=2, maxLevel=4, expansionOrder=None, c0=5.0, maxK=1 + 1j):
-        """
-        Creates an OctreeParams object that can be used to define optional parameters for the octree generation.
-        :param maxElementsPerCell: If an octree cell contains more elements, it will be split into eight children.
-        :param minLevel: Lower bound for leaf level. At least level 2 is required to have far field interactions.
-        :param maxLevel: Upper bound for leaf level.
-        :param expansionOrder: Manually define expansion order. Can be a scalar int, a sequence of ints or a function that takes the level and returns the
-        expansionOrder
-        :param c0: Parameter used to adaptively determine the expansion order. Higher values mean higher expansion orders. (6.73 in Liu2009)
-        :param maxK: Maximum wave number for which the octree is used. This is required to adaptively determine the maximum required expansion order. (6.73
-        in Liu2009)
-        """
-        self.maxElementsPerCell = maxElementsPerCell
-        self.minLevel = minLevel
-        self.maxLevel = maxLevel
-        self.expansionOrder = expansionOrder
-        self.maxK = maxK
-        self.c0 = c0
-
-
 class Octree(scipy.sparse.linalg.LinearOperator):
     MAXIMUM_NUM_LEVELS = 21  # 64 bit can contain 21 3-tuples
     TOLERANCE = 1e-16  # ensures no nodes are at the domain of the unit cube
     GP = getAllGaussPoints()
     NUM_GP = 6
 
-    def __init__(self, conf, contMesh, discMesh, veloIdx, admIdx, lossy: bool = False, params: OctreeParams = None):
+    def __init__(self, conf, contMesh, discMesh, veloIdx, admIdx, confFMM, lossy: bool = False):
         # These values are for debugging and can be set to the values from the conventional BEM
         # In the matrix vector multiplication functions, they can be used to compare the FMM results to the BEM results.
         self._A = None
@@ -225,21 +203,18 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self._S = None
         self._rhs = None
 
-        if params is None:
-            # default parameters
-            params = OctreeParams()
-
         self.lossy = lossy
         self.mode = MultiplicationMode_LOSSY if lossy else MultiplicationMode_REGULAR
 
-        self.maxElementsPerCell = params.maxElementsPerCell
-        self.minLevel = params.minLevel
-        self.maxLevel = params.maxLevel
-        self.cache = None
-
+        self.confFMM: ConfFMM = ConfFMM(confFMM)
         self.conf: Conf = Conf(conf, self.lossy)
         self.contMesh = ContMesh(contMesh)
         self.discMesh = DiscMesh(discMesh)
+
+        self.cache = None
+        self.maxElementsPerCell = self.confFMM.maxElementsPerCell
+        self.minLevel = self.confFMM.minLevel
+        self.maxLevel = self.confFMM.maxLevel
 
         shapeInt_dict = list(getAllShapeIntFunctions(self.conf.conf, self.contMesh.elementType, Octree.GP)[Octree.NUM_GP].values())
 
@@ -277,23 +252,26 @@ class Octree(scipy.sparse.linalg.LinearOperator):
         self.clusters = [[] for _ in range(self.maxLevel + 1)]
         self.expansionOrders = np.ones(self.maxLevel + 1, dtype=np.int32)
         self.numLevelNodes = [0 for _ in range(self.maxLevel + 1)]
-        if params.expansionOrder is None:
+        if self.confFMM.expansionOrder is None:
+            maxOmega = 2*np.pi*np.max(self.conf.freqList)
+            maxK = maxOmega / self.conf.c
+            maxK = np.abs(maxK)
             for i in range(self.maxLevel + 1):
                 # (6.73 in Liu2009)
                 D = self.rootDiameter / (2 ** i)
-                self.expansionOrders[i] = int(params.maxK * D + params.c0 * np.log(params.maxK * D + np.pi))
+                self.expansionOrders[i] = int(maxK * D + self.confFMM.c0 * np.log(maxK * D + np.pi))
         else:
             # constant expansion order
-            if isinstance(params.expansionOrder, int):
-                self.expansionOrders *= params.expansionOrder
+            if isinstance(self.confFMM.expansionOrder, int):
+                self.expansionOrders *= self.confFMM.expansionOrder
             # function as expansion order
-            elif callable(params.expansionOrder):
+            elif callable(self.confFMM.expansionOrder):
                 for i in range(self.maxLevel + 1):
-                    self.expansionOrders[i] = params.expansionOrder(i)
+                    self.expansionOrders[i] = self.confFMM.expansionOrder(i)
             # iterable as expansion order
             else:
                 i = 0
-                for o in iter(params.expansionOrder):
+                for o in iter(self.confFMM.expansionOrder):
                     self.expansionOrders[i] = o
                     i += 1
                     # if too many values are specified, stop
@@ -458,18 +436,11 @@ class Octree(scipy.sparse.linalg.LinearOperator):
             m2mCache.append(levelCache)
         self.inmCache = np.asarray(m2mCache)
 
-    def iterate(self, func, minLevel=0, downward=True, parallel=False):
-        if parallel:
-            def iterateNode(node: OctreeNode):
+    def iterate(self, func, minLevel=0, downward=True):
+        def iterateLevel(level):
+            node: OctreeNode
+            for node in self.clusters[level]:
                 func(node)
-
-            def iterateLevel(level):
-                joblib.Parallel(n_jobs=8, prefer="threads")(joblib.delayed(iterateNode)(node) for node in self.clusters[level])
-        else:
-            def iterateLevel(level):
-                node: OctreeNode
-                for node in self.clusters[level]:
-                    func(node)
 
         if downward:
             for i in range(minLevel, len(self.clusters)):
@@ -717,5 +688,9 @@ class Octree(scipy.sparse.linalg.LinearOperator):
     def solve(self):
         self.solverIterations = 0
         self.x = np.zeros(self.discMesh.numNodes, dtype=np.complex128)
-        solved = scipy.sparse.linalg.gmres(self, self.b, maxiter=500, restart=500, tol=10 ** -12, atol=None)
+        solved = scipy.sparse.linalg.gmres(self, self.b,
+                                           maxiter=self.confFMM.maxiter,
+                                           restart=self.confFMM.restart,
+                                           tol=self.confFMM.tol,
+                                           atol=self.confFMM.atol)
         self.x = solved[0]

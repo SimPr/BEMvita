@@ -2,20 +2,20 @@ import numpy as np
 
 
 class Conf:
-    def __init__(self, conf, lossy):
+    def __init__(self, conf: dict, lossy: bool):
         self.conf = conf
-        self.testcase:str = conf['testcase']
-        self.intExt:int = conf['intExt']
-        self.elementShape:str = conf['elementShape']
-        self.polynomialOrder:int = conf['polynomialOrder']
-        self.discAlpha:float = conf['discAlpha']
-        self.errorNorm:int = conf['errorNorm']
-        self.numPhysNodes:int = conf['numPhysNodes']
-        self.freqList:np.ndarray = conf['freqList']
-        self.vBC:complex = conf['vBC']
-        self.c:float = conf['c']
-        self.rho:float = conf['rho']
-        self.taggedBC:bool = 'tagNameVeloBC' in conf
+        self.testcase: str = conf['testcase']
+        self.intExt: int = conf['intExt']
+        self.elementShape: str = conf['elementShape']
+        self.polynomialOrder: int = conf['polynomialOrder']
+        self.discAlpha: float = conf['discAlpha']
+        self.errorNorm: int = conf['errorNorm']
+        self.numPhysNodes: int = conf['numPhysNodes']
+        self.freqList: np.ndarray = conf['freqList']
+        self.vBC: complex = conf['vBC']
+        self.c: float = conf['c']
+        self.rho: float = conf['rho']
+        self.taggedBC: bool = 'tagNameVeloBC' in conf
 
         if self.taggedBC:
             self.tagNameVeloBC = conf['tagNameVeloBC']
@@ -35,3 +35,16 @@ class Conf:
         self.YBC = conf['YBC']
         self.sk = conf['sk']
 
+
+class ConfFMM:
+    def __init__(self, confFMM: dict):
+        self.confFMM = confFMM
+        self.expansionOrder = confFMM['expansionOrder']
+        self.minLevel = confFMM['minLevel']
+        self.maxLevel = confFMM['maxLevel']
+        self.maxElementsPerCell = confFMM['maxElementsPerCell']
+        self.c0 = confFMM['c0']
+        self.tol = confFMM['tol']
+        self.atol = confFMM['atol']
+        self.maxiter = confFMM['maxiter']
+        self.restart = confFMM['restart']

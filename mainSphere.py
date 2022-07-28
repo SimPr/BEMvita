@@ -72,11 +72,14 @@ def BEM3D():
     # initialize solution array
     p_array = np.zeros((discMesh['numNodes'],len(conf['freqList'])),dtype=complex)
 
-    # 0: no FMM
-    # 1: FMM
-    # 2: compare FMM to normal BEM
-    # 3: compare FMM to normal BEM inside every iteration (useful for debugging)
-    fmm = 3
+
+    confFMM = configFMM()
+    fullConf = {
+        "conf": conf,
+        "confFMM": confFMM,
+    }
+
+    fmm = confFMM['mode']
 
     if fmm in [2, 3]:
         p_array_fmm = p_array.copy()
@@ -142,29 +145,16 @@ def BEM3D():
         print("Average Relative Imaginary Error: " + str(np.average(ir)))
 
     if fmm in [1, 2, 3]:
-        confFMM = configFMM()
-
-        fullConf = {
-            "conf": conf,
-            "confFMM": confFMM,
-        }
-
         from fmm.profiler import Profiler
         Profiler.init(fullConf)
 
         from fmm.numbaHelper import compileNonFmmSpecificFunctions
         compileNonFmmSpecificFunctions()
 
-        from fmm.octree import Octree, OctreeParams
+        from fmm.octree import Octree
 
         freqDependConfig(conf, 0)
-        octree = Profiler.run(lambda: Octree(conf, contMesh, discMesh, veloIdx, admIdx, lossy=False,
-                                             params=OctreeParams(minLevel=confFMM["minLevel"],
-                                                                 maxLevel=confFMM["maxLevel"],
-                                                                 expansionOrder=confFMM["expansionOrder"],
-                                                                 maxElementsPerCell=confFMM["maxElementsPerCell"],
-                                                                 c0=confFMM["c0"]))
-                              , sort='tottime', filename='octreeFMM.prof')
+        octree = Profiler.run(lambda: Octree(conf, contMesh, discMesh, veloIdx, admIdx, confFMM, lossy=False), sort='tottime', filename='octreeFMM.prof')
 
         for f in range(len(conf['freqList'])):  # frequency loop
             print("Calculation of acoustic pressure at physical nodes for " + str(conf['freqList'][f]) + " Hz started!")
@@ -209,7 +199,7 @@ def BEM3D():
         reportFmmError(None)
         p_array = p_array_fmm
 
-    if fmm in [2, 3]:
+    if confFMM['stopAfterBEM']:
         exit()
 
 ##### PROCESSING: FIELD POINT EVALUATION ###################################### 
