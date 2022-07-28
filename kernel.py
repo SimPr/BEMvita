@@ -482,8 +482,16 @@ def viscothermalRegularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict
     
     # element matrices and integral free term
     g_el_a,g_el_h,g_el_v,h_el_a,h_el_h,h_el_v,c_el = viscothermalIntegrationKernel(conf,pCoord,elCoord,weightGP,shapeFunc,intFunc,shapeFuncDeriv)
-    
-    return g_el_a,g_el_h,g_el_v,h_el_a,h_el_h,h_el_v,c_el 
+
+    x = elCoord - pCoord
+    R = np.min(np.sqrt(np.sum(x * x, axis=1)))
+
+    # use boundary layer thickness to speed up calculation
+    # the influences outside the boundary layer thickness is negligibly small.
+    if R > 20 * max(conf['delta_v'], conf['delta_h']):
+        return g_el_a, 0, 0, h_el_a, 0, 0, c_el
+    else:
+        return g_el_a,g_el_h,g_el_v,h_el_a,h_el_h,h_el_v,c_el
 
 def viscothermalSingularIntegration(contMesh,conf,cpCoord,el,DOF,singGP_dict):
     """
