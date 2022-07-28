@@ -3,7 +3,7 @@ from fmm.const import *
 from numba import prange
 from fmm.numbaHelper import njit, cache
 import numpy as np
-
+from fmm.gamma import custom_gamma
 """
 Numba functions that reference each other should be in the same source file. Cached numba functions are only updated,
 if the source file is edited. So if function f references function g in a different file and g is changed, f will not
@@ -34,38 +34,6 @@ def initConstants():
 
 
 initConstants()
-
-
-@njit("(c16,)", nogil=True, cache=cache)
-def custom_gamma(z):
-    """
-    Implements the gamma function, because scipy.special.gamma does not allow caching in numba.
-    Uses Lanczos approximation:
-    https://en.wikipedia.org/wiki/Lanczos_approximation
-    """
-    p = np.asarray([676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905,
-                    -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7])
-
-    pLength = 8
-
-    EPSILON = 1e-07
-
-    if z.real < 0.5:
-        y = np.pi / (np.sin(np.pi * z) * custom_gamma(1 - z))  # Reflection formula
-    else:
-        z -= 1
-        x = 0.99999999999980993
-        for i in range(pLength):
-            pval = p[i]
-            div = (z + i + 1)
-            if np.abs(div) < 0.001:
-                div = 1
-            x += pval / div
-        t = z + pLength - 0.5
-        y = np.sqrt(2 * np.pi) * t ** (z + 0.5) * np.exp(-t) * x
-    if np.abs(y.imag) <= EPSILON:
-        y = y.real + 0j
-    return y
 
 
 @njit("(f8,c16[::1])", nogil=True, cache=cache)
