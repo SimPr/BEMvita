@@ -237,6 +237,3 @@ def _dgamma(x):
     return res
 
 
-@njit('(f8,)', cache=True)
-def custom_gamma(x):
-    return _dgamma(x)

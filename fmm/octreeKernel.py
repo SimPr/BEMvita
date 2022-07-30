@@ -3,13 +3,24 @@ from fmm.const import *
 from numba import prange
 from fmm.numbaHelper import njit, cache
 import numpy as np
-from fmm.gamma import custom_gamma
+from fmm.gamma import _dgamma
+import os
+import scipy.special
+
 """
 Numba functions that reference each other should be in the same source file. Cached numba functions are only updated,
 if the source file is edited. So if function f references function g in a different file and g is changed, f will not
 be updated.
 """
 
+
+if os.environ.get("NUMBA_DISABLE_JIT") is None or os.environ.get("NUMBA_DISABLE_JIT") == "0":
+    @njit('(f8,)', cache=True)
+    def custom_gamma(x):
+        return _dgamma(x)
+else:
+    def custom_gamma(x):
+        return scipy.special.gamma(x)
 
 """
 Spherical coordinates are given as (r,theta,phi), where:
@@ -43,6 +54,8 @@ def custom_jv(n, z):
     Hongxue Cai (2022). Bessel Function of Complex Order and Argument
     (https://www.mathworks.com/matlabcentral/fileexchange/9515-bessel-function-of-complex-order-and-argument),
     MATLAB Central File Exchange. Retrieved July 16, 2022.
+
+    Has numerical issues for negative n.
     """
     kMax = 100
     tol = 1e-8
@@ -50,9 +63,10 @@ def custom_jv(n, z):
     result = np.zeros(Np, dtype=np.complex128)
     for m in range(Np):
         result[m] = 0
+        zpow = 1
         for k in range(kMax):
             last = result[m]
-            result[m] += (-0.25 * z[m] * z[m]) ** k / (custom_gamma(k + 1.0) * custom_gamma(n + k + 1.0))
+            result[m] += zpow / (custom_gamma(k + 1.0) * custom_gamma(n + k + 1.0))
             rerr = 0
             ierr = 0
             if np.real(result[m]) != 0:
@@ -61,6 +75,7 @@ def custom_jv(n, z):
                 ierr = np.abs((np.imag(result[m]) - np.imag(last)) / np.imag(result[m]))
             if rerr <= tol and ierr <= tol:
                 break
+            zpow *= (-0.25 * z[m] * z[m])
         result[m] = result[m] * (0.5 * z[m]) ** n
     return result
 
@@ -97,9 +112,13 @@ def sphericalBesselSecond(maxN, z):
     return besselSecondHalfIntegralMatrix(maxN, z) * np.sqrt(0.5 * np.pi / z)
 
 
-@njit(nogil=True, cache=cache)
+#@njit(nogil=True, cache=cache)
 def sphericalHankelFirst(maxN, z):
-    return sphericalBesselFirst(maxN, z) + 1j * sphericalBesselSecond(maxN, z)
+    lenZ = np.shape(z)[0]
+    result = np.zeros((maxN, lenZ), dtype=np.complex128)
+    for i in range(maxN):
+        result[i, :] = scipy.special.spherical_jn(i, z) + 1j * scipy.special.spherical_yn(i, z)
+    return result
 
 
 @njit(nogil=True, cache=cache)
@@ -245,20 +264,9 @@ def FastInm(maxOrder, k: complex, spherical):
     return cache
 
 
-@njit("(i8,c16,f8[::1])", nogil=True, cache=cache)
-def FastOnm(maxOrder, k: complex, spherical):
-    """
-    Outer function ~Onm
-    Formula (6.68) in Liu2009
-    """
-    spherical = spherical.reshape((-1, 3))
-    r = spherical[:, 0]
-    theta = spherical[:, 1]
-    phi = spherical[:, 2]
-    cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, spherical.shape[0]), dtype=np.complex_)
-    hankel = sphericalHankelFirst(maxOrder + 1, k * r)
-    cosTheta = np.cos(theta)
-
+@njit("(i8,f8[::1],f8[::1],c16[:,::1])", nogil=True, cache=cache)
+def OnmKernel(maxOrder, cosTheta, phi, hankel):
+    cache = np.zeros((maxOrder + 1, maxOrder * 2 + 1, len(cosTheta)), dtype=np.complex_)
     associated = np.zeros((maxOrder + 1, maxOrder * 2 + 1, len(cosTheta)), dtype=np.float_)
     for m in range(-maxOrder, maxOrder + 1):
         associated[abs(m):maxOrder + 1, m + maxOrder] = associatedLegendreCache(m, maxOrder, cosTheta)[:]
@@ -270,6 +278,25 @@ def FastOnm(maxOrder, k: complex, spherical):
             cache[n, maxOrder + m, :] = hankel[n] * np.conj(tmp)
 
     return cache
+
+#@njit("(i8,c16,f8[::1])", nogil=True, cache=cache)
+def FastOnm(maxOrder, k: complex, spherical):
+    """
+    Outer function ~Onm
+    Formula (6.68) in Liu2009
+    """
+    spherical = spherical.reshape((-1, 3))
+    r = spherical[:, 0]
+    theta = spherical[:, 1]
+    phi = spherical[:, 2]
+
+    # custom_jv(n, z) has numerical issues for negative n, which is required for the spherical hankel function
+    # The scipy implementation of spherical_jn and spherical_yn is used instead
+    # This means Onm no longer works inside numba, but it is calculated when the octree is set up, so this is not a problem
+    hankel = sphericalHankelFirst(maxOrder + 1, k * r)
+    cosTheta = np.cos(theta)
+    return OnmKernel(maxOrder, cosTheta, phi, hankel)
+
 
 
 @njit("(i8,c16,f8[:, ::1],f8[:, ::1])", nogil=True, cache=cache)
