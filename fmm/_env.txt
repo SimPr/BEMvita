@@ -1,0 +1,12 @@
+New for FMM:
+pip install py3nj
+pip install --upgrade https://github.com/numba/numba-scipy/tarball/master
+
+
+Info:
+py3nj: calculate wigner 3j symbols
+
+numba-scipy:
+Allow numba to understand some scipy functions. Must install from github, because the latest release only
+works with scipy 1.6.2 and scipy.sparse.linalg.gmres has bugs on linux with complex arguments on 1.6.2.
+
