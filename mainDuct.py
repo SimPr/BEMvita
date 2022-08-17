@@ -202,7 +202,7 @@ def BEM3D():
         p_array = p_array_fmm
 
     if confFMM['stopAfterBEM']:
-        exit()
+        sys.exit()
 
 ##### PROCESSING: FIELD POINT EVALUATION ###################################### 
        

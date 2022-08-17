@@ -257,7 +257,7 @@ def BEM3D():
         np.save('./out/p_a_array.npy', p_a_array)
 
     if confFMM['stopAfterBEM']:
-        exit()
+        sys.exit()
     
 ##### PROCESSING: FIELD POINT EVALUATION ###################################### 
     
