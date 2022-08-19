@@ -150,7 +150,8 @@ def BEM3D():
         from fmm.profiler import Profiler
         Profiler.init(fullConf)
 
-        from fmm.numbaHelper import compileNonFmmSpecificFunctions
+        from fmm.numbaHelper import doReportNumbaCompilationTimes, compileNonFmmSpecificFunctions
+        doReportNumbaCompilationTimes(confFMM['reportNumbaCompilationTimes'])
         compileNonFmmSpecificFunctions()
 
         from fmm.octree import Octree

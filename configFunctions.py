@@ -284,6 +284,15 @@ def viscothermalFreqDependConfig(conf,curFreq):
 ######## ADDITIONAL ROUTINES FOR FMM ##########################
 
 def configFMM():
+    # Reports how long it took to compile individual Numba functions
+    reportNumbaCompilationTimes = False
+    # Profiles individual steps of the FMBEM and stores the results in out/prof/previous/<current time>/...
+    doProfiling = False
+    # Additionally copies the results of the most recent run to out/prof/last/...
+    # This is useful to always use the same command to access the most recent profiling results: e.g. snakeviz out/prof/last
+    # When running the program in parallel, this should be disabled, as all processes will write in the same directory, overwriting the other processes
+    useLastDirectory = False
+
     # tree depth parameters
     minLevel = 3
     maxLevel = 3
@@ -315,6 +324,9 @@ def configFMM():
     stopAfterBEM = True
 
     confFMM = {
+        "reportNumbaCompilationTimes": reportNumbaCompilationTimes,
+        "doProfiling": doProfiling,
+        "useLastDirectory": useLastDirectory,
         "expansionOrder": expansionOrder,
         "minLevel": minLevel,
         "maxLevel": maxLevel,

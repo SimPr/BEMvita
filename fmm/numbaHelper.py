@@ -1,5 +1,3 @@
-import builtins
-
 import numpy as np
 from numba.core.registry import CPUDispatcher
 from numba.core.typing.templates import Signature
@@ -61,6 +59,14 @@ def generateSignatures(numbaFunc: Union[CPUDispatcher, Callable]):
         return "[\"" + "\", \"".join(signatureStrings) + "\"]"
 
 
+reportNumbaCompilationTimes = False
+
+
+def doReportNumbaCompilationTimes(flag: bool):
+    global reportNumbaCompilationTimes
+    reportNumbaCompilationTimes = flag
+
+
 def compileNonFmmSpecificFunctions():
     """
     Calls non FMM-specific functions with parameters used by the FMM to avoid lazy compilation.
@@ -84,7 +90,8 @@ def compileNonFmmSpecificFunctions():
 
         end = time()
         dur = end - start
-        print(f.__name__ + " was compiled in " + str(dur) + " seconds.")
+        if reportNumbaCompilationTimes:
+            print(f.__name__ + " was compiled in " + str(dur) + " seconds.")
 
     compileNumba(singularityCheck, [(np.ones(1, dtype=int), np.ones(1, dtype=int)[0]), (np.ones(1, dtype=float), 0)])
     compileNumba(evalDecisionCriterion, (2 * np.arange(12, dtype=float).reshape((4, 3)), np.ones(3, dtype=float)))
@@ -105,10 +112,11 @@ def njit(signature_or_function=None, *decArgs, **decKwargs):
         # after compilation
         end = time()
         dur = end - start
-        if signature_or_function is None or isinstance(signature_or_function, Callable):
-            print(function.__name__ + " has no signature!")
-        else:
-            print(function.__name__ + " was compiled in " + str(dur) + " seconds.")
+        if reportNumbaCompilationTimes:
+            if signature_or_function is None or isinstance(signature_or_function, Callable):
+                print(function.__name__ + " has no signature!")
+            else:
+                print(function.__name__ + " was compiled in " + str(dur) + " seconds.")
         return compiled
 
     return wrapper
