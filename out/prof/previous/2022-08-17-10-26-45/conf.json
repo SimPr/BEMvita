@@ -1,0 +1,46 @@
+{
+    "conf": {
+        "YBC": 0.002421471673624362,
+        "beta": 345.61782637996987,
+        "c": 343.0,
+        "constCoord": 1,
+        "delta_h": 0.006439759608516789,
+        "delta_v": 0.005505961734151465,
+        "discAlpha": 1.0,
+        "elementShape": "quadrilateral",
+        "errorNorm": 2,
+        "freqList": [
+            100
+        ],
+        "gamma": 1.4,
+        "intExt": 1,
+        "l_h": 6.045262946863601e-08,
+        "l_v": 8.543759221771291e-08,
+        "locationAdmBC": "none",
+        "locationVeloBC": "all",
+        "maxRadius": 20.0,
+        "mu": 1.825e-05,
+        "numPhysNodes": 1,
+        "numRadialPts": 80,
+        "numTangentialPts": 1,
+        "phaseShift": 0,
+        "polynomialOrder": 0,
+        "radius": 1.0,
+        "rho": 1.204,
+        "testcase": "additional/sphereQuad4_ref1.msh",
+        "vBC": 0.01
+    },
+    "confFMM": {
+        "atol": null,
+        "c0": 5.0,
+        "expansionOrder": 9,
+        "maxElementsPerCell": 128,
+        "maxLevel": 3,
+        "maxiter": 500,
+        "minLevel": 3,
+        "mode": 3,
+        "restart": 500,
+        "stopAfterBEM": true,
+        "tol": 1e-08
+    }
+}

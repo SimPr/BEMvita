@@ -1,0 +1,8 @@
+octreeFMM.prof: 0.613
+matrices.prof: 852.496
+system.prof: 13.615
+solve.prof: 0.854
+matricesFMM.prof: 159.683
+systemFMM.prof: 10.910
+setupFMM.prof: 118.697
+solveFMM.prof: 21.906
