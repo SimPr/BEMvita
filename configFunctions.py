@@ -20,7 +20,7 @@ def configSphere():
     ## MAIN OPTIONS ##
 
     # model
-    testcase = 'additional/sphereQuad4_ref1.msh'
+    testcase = "sphereTri6_ref0.msh"#'sphere_1m.vtu'
     
     # field point sampling / plotting
     radius = 1. # radius of sphere model
@@ -28,15 +28,15 @@ def configSphere():
     constCoord = 1 # constant coordinate for 2D plots of 3D model: 0/1/2 for x/y/z
     
     # analysis type
-    intExt = 1 # 1/-1 for interior/exterior problem
+    intExt = -1 # 1/-1 for interior/exterior problem
     
     # integration properties
-    elementShape = 'quadrilateral' # element type: triangular/quadrilateral
-    polynomialOrder = 0  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
-    numPhysNodes = 1 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
+    elementShape = 'triangular' # element type: triangular/quadrilateral
+    polynomialOrder = 2 # order for pressure approximation: 0/1/2 for constant/linear/quadratic
+    numPhysNodes = 6 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
     
     # frequencies 
-    freqList = np.arange(100,120,50)
+    freqList = np.arange(100,102,50)
     #freqList = np.concatenate((np.arange(5,50,5),np.arange(50,160.1,25),np.arange(168,172.025,0.025),np.arange(180,330.1,25),np.arange(338,342.025,0.025),np.arange(350,670.1,25),np.arange(678,682.025,0.025),np.arange(690,750,25))) # for various freq ranges: np.concatenate((np.arange(),np.arange()))
     
     # boundary conditions
@@ -44,7 +44,7 @@ def configSphere():
     if useCoordOrTagBC == 0:
         locationVeloBC, locationAdmBC = 'all', 'none'  # domains for boundary conditions, chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
     else:
-        tagNameVeloBC, tagNameAdmBC = 'front', 'back' # name of geometrical element groups for BCs
+        tagNameVeloBC, tagNameAdmBC = 'front', 'end' # name of geometrical element groups for BCs
     vBC = .01 # [m/s] structural velocity
     
     # error evaluation
@@ -126,6 +126,77 @@ def configDuct():
             'evalCoord':evalCoord,
             'evalLocation':evalLocation,
             'constCoord':constCoord,
+            'intExt':intExt,
+            'elementShape':elementShape,
+            'polynomialOrder':polynomialOrder,
+            'discAlpha':alpha,
+            'errorNorm':norm,
+            'numPhysNodes':numPhysNodes,
+            'freqList':freqList,
+            'vBC':vBC}
+    
+    if useCoordOrTagBC == 0:
+        conf['locationVeloBC'] = locationVeloBC 
+        conf['locationAdmBC'] = locationAdmBC
+    else:
+        conf['tagNameVeloBC'] = tagNameVeloBC
+        conf['tagNameAdmBC'] = tagNameAdmBC
+    
+    return conf
+
+def configImpTube():
+    """
+    Defines and stores all frequency independend model configuration properties.
+    The parameters given here are specific to a sphere as testcase.
+    Note:   Triangular or quadrilateral sphere meshes of different order (for both, 
+            geometry and physics) can be used.
+    
+    [out]  conf     Dictionary including all testcase specific configuration parameters
+    """
+    
+    ## MAIN OPTIONS ##
+
+    # model
+    testcase = 'calibration_plate_in_impedance_tube.msh'
+    
+    # field point sampling / plotting
+    #radius = 1. # radius of sphere model
+    #maxRadius, numRadialPts, numTangentialPts, phaseShift = 20*radius, 80, 1, 0 # properties for spherical FP sampling  
+    #constCoord = 1 # constant coordinate for 2D plots of 3D model: 0/1/2 for x/y/z
+    
+    # analysis type
+    intExt = 1 # 1/-1 for interior/exterior problem
+    
+    # integration properties
+    elementShape = 'triangular' # element type: triangular/quadrilateral
+    polynomialOrder = 2  # order for pressure approximation: 0/1/2 for constant/linear/quadratic
+    numPhysNodes = 6 # number nodes for pressure approximation (depends on element type and order): 1/3/4/6/8/9
+    
+    # frequencies 
+    freqList = np.arange(100,102,50)
+    #freqList = np.concatenate((np.arange(5,50,5),np.arange(50,160.1,25),np.arange(168,172.025,0.025),np.arange(180,330.1,25),np.arange(338,342.025,0.025),np.arange(350,670.1,25),np.arange(678,682.025,0.025),np.arange(690,750,25))) # for various freq ranges: np.concatenate((np.arange(),np.arange()))
+    
+    # boundary conditions
+    useCoordOrTagBC = 0 # use coordinate values or mesh tags for application of boundary conditions, chose from 0 (coordinate)/ 1 (tags)
+    if useCoordOrTagBC == 0:
+        locationVeloBC, locationAdmBC = 'zMin', 'zMax'  # domains for boundary conditions, chose from xMin/xMax/yMin/yMax/zMin/zMax/all/none
+    else:
+        tagNameVeloBC, tagNameAdmBC = 'front', 'end' # name of geometrical element groups for BCs
+    vBC = .01 # [m/s] structural velocity
+    
+    # error evaluation
+    norm = 2
+
+    ##  REMAINING OPTIONS (automatically evaluated) ##
+    alpha = getDiscAlpha(polynomialOrder,elementShape) 
+    
+    conf = {'testcase':testcase,
+            #'radius':radius,
+            #'maxRadius':maxRadius,
+            #'numRadialPts':numRadialPts,
+            #'numTangentialPts':numTangentialPts,
+            #'phaseShift':phaseShift,
+            #'constCoord':constCoord,
             'intExt':intExt,
             'elementShape':elementShape,
             'polynomialOrder':polynomialOrder,
@@ -303,7 +374,7 @@ def configFMM():
     # 1. int
     # 2. sequence of int
     # 3. function expansionOrder(level: int): -> int
-    expansionOrder = 9
+    expansionOrder = 5
     # if expansionOrder == None, it is instead decided based on (6.73 in Liu2009)
     c0 = 5.0
 
@@ -318,10 +389,10 @@ def configFMM():
     # 1: FMM
     # 2: compare FMM to normal BEM
     # 3: compare FMM to normal BEM inside every iteration (useful for debugging)
-    mode = 3
+    mode = 0
 
     # Stops the program after the BEM (useful to compare memory of BEM)
-    stopAfterBEM = True
+    stopAfterBEM = False
 
     confFMM = {
         "reportNumbaCompilationTimes": reportNumbaCompilationTimes,

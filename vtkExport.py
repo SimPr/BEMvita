@@ -74,7 +74,7 @@ def vtkExport_contGeometry(contMesh):
     points = contMesh['nodes']
     cells = [(contMesh['elementType'], contMesh['elements'])]
     meshio.write_points_cells(
-        "./out/contGeometry.vtk",
+        "./out/contGeometry.vtu",
         points,
         cells) 
     

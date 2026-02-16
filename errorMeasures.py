@@ -27,6 +27,29 @@ def discreteErrorNorm(referenceSol,numericSol,m):
     Nn = len(referenceSol)
     eps = (np.sum(np.abs(referenceSol - numericSol)**m,axis=0)/Nn)**(1/m)
     refNorm = (np.sum(np.abs(referenceSol)**m,axis=0)/Nn)**(1/m)
-    epsRel = eps/refNorm*100
+    epsRel = eps/refNorm
 
     return eps, epsRel
+
+def reportFmmError(referenceSol,fmmSol,index):
+    if index is None:
+        index = slice(None)
+    rfmm = np.real(fmmSol[:, index])
+    rbem = np.real(referenceSol[:, index])
+    ifmm = np.imag(fmmSol[:, index])
+    ibem = np.imag(referenceSol[:, index])
+
+    ra = np.abs(rfmm - rbem)
+    rr = np.abs(ra / rbem)
+
+    ia = np.abs(ifmm - ibem)
+    ir = np.abs(ia / ibem)
+
+    print("Maximum Absolute Real Error: " + str(np.max(ra)))
+    print("Average Absolute Real Error: " + str(np.average(ra)))
+    print("Maximum Relative Real Error: " + str(np.max(rr)))
+    print("Average Relative Real Error: " + str(np.average(rr)))
+    print("Maximum Absolute Imaginary Error: " + str(np.max(ia)))
+    print("Average Absolute Imaginary Error: " + str(np.average(ia)))
+    print("Maximum Relative Imaginary Error: " + str(np.max(ir)))
+    print("Average Relative Imaginary Error: " + str(np.average(ir)))

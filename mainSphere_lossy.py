@@ -4,15 +4,15 @@
 @author: Simone Preuss <simone.preuss@tum.de>
 """
 
-def BEM3D():
+def BEM3D(testcase):
     """
     Assemble the viscothermal uncondensed, partially condensed or fully condensed 
     BEM, solve for the acoustic pressure, thermal pressure and viscous velocity, 
     evaluate the error comparing to analytical models and visualize the results.
-
+    
     """
        
-##### PREPROCESSING ###########################################################
+    ##### PREPROCESSING ###########################################################
     
     # main options (rest in configurationData.py)
     numUnknowns = 1 #10/4/1: Number of physical unknowns, depending on whether the systen was partially/fully condensed using the Schur-complement
@@ -22,12 +22,12 @@ def BEM3D():
         
     integrateSingular = True    
     evaluateFieldPoints, fpGeometry = False, "sphereExtTriMesh.stl" # optionally use additional mesh file as field points
-    exportResults, exportName = False, "testSphere"
+    exportResults = False
     evaluateAnalytic = True
     evaluateError, plotError = True, False
-    plotMesh = True
+    plotMesh = False
     plotResults = True
-  
+      
     # main routine package / function imports
     from configFunctions import freqDependConfig, viscothermalFreqDependConfig, materialProps, viscothermalMaterialProps, configSphere
     from auxiliaryFunctions import getTaggedBoundaryIndices, getCartesianBoundaryIndices, evalProcessTimeAndPeakMemory
@@ -39,16 +39,10 @@ def BEM3D():
     from scipy.sparse import lil_matrix, save_npz, load_npz
     import sys
     import os
-    
-    # create target directory if non existent
-    if not os.path.exists("out"):
-        os.mkdir("out")
-        print("The sub-directory ./out is now created.")
-    else:    
-        print("The sub-directory ./out already exists.")
-  
+      
     # load frequency independend model configurations and material properties
     conf = configSphere()
+    conf["testcase"] = testcase
     materialProps(conf)
     viscothermalMaterialProps(conf)
     
@@ -59,12 +53,21 @@ def BEM3D():
     discMesh = discMeshConversion(contMesh,conf) # returns dic
     addTangentialsToDiscMesh(conf,contMesh,discMesh)
     DT1,DT2 = tangentialDerivativeMatrices(conf,contMesh,discMesh)
-   
+    
+    exportName = "sphere_"+str(discMesh["numNodes"])+"DOFs_"+str(conf["freqList"][0])+"Hz"
+    
+    # create target directory if non existent
+    if not os.path.exists(exportName):
+        os.mkdir(exportName)
+        print("The sub-directory ./"+exportName+" is now created.")
+    else:    
+        print("The sub-directory ./"+exportName+" already exists.")
+       
     # get indices for boundary conditions
     try: veloIdx,admIdx = getCartesianBoundaryIndices(conf["locationVeloBC"],conf["locationAdmBC"],discMesh["nodes"]) # depending on useCoordOrTagBC in configSphere() one or the other command will work
     except KeyError: veloIdx,admIdx = getTaggedBoundaryIndices(conf["tagNameVeloBC"],conf["tagNameAdmBC"],discMesh)
     
-##### PROCESSING: BOUNDARY SOLUTION ###########################################
+    ##### PROCESSING: BOUNDARY SOLUTION ###########################################
     
     ## testcase specific excitation ##
     vb_n = lil_matrix((discMesh["numNodes"],1),dtype=float)
@@ -85,16 +88,16 @@ def BEM3D():
     ## testcase specific excitation ##
     
     # initialize solution array
-    # p_a_array = np.memmap('./out/p_a_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
-    # dp_a_array = np.memmap('./out/dp_a_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
-    # p_h_array = np.memmap('./out/p_h_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
-    # dp_h_array = np.memmap('./out/dp_h_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
-    # v_vx_array = np.memmap('./out/v_vx_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
-    # dv_vx_array = np.memmap('./out/dv_vx_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
-    # v_vy_array = np.memmap('./out/v_vy_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
-    # dv_vy_array = np.memmap('./out/dv_vy_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
-    # v_vz_array = np.memmap('./out/v_vz_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
-    # dv_vz_array = np.memmap('./out/dv_vz_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # p_a_array = np.memmap('./'+exportName+'/p_a_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # dp_a_array = np.memmap('./'+exportName+'/dp_a_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # p_h_array = np.memmap('./'+exportName+'/p_h_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # dp_h_array = np.memmap('./'+exportName+'/dp_h_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # v_vx_array = np.memmap('./'+exportName+'/v_vx_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # dv_vx_array = np.memmap('./'+exportName+'/dv_vx_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # v_vy_array = np.memmap('./'+exportName+'/v_vy_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # dv_vy_array = np.memmap('./'+exportName+'/dv_vy_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # v_vz_array = np.memmap('./'+exportName+'/v_vz_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
+    # dv_vz_array = np.memmap('./'+exportName+'/dv_vz_array.mymemmap', dtype=complex, mode='w+', shape=(discMesh["numNodes"],len(conf["freqList"])))
     p_a_array = np.zeros((discMesh["numNodes"],len(conf["freqList"])),dtype=complex)
     dp_a_array = np.zeros((discMesh["numNodes"],len(conf["freqList"])),dtype=complex)
     p_h_array = np.zeros((discMesh["numNodes"],len(conf["freqList"])),dtype=complex)
@@ -120,31 +123,32 @@ def BEM3D():
         #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem",(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,4),30)      
         #evalProcessTimeAndPeakMemory("kernel","assembleViscothermalSystem",(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,1),30)      
         #sys.exit()
+        # repeated executation of following command overwrites S
         S,rhs,G_ainvH_a,G_hinvH_h,G_vinvH_v,v_vx_temp,v_vy_temp,v_vz_temp = assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,C0,DT1,DT2,vb_n,vb_t1,vb_t2,p_inc,addIncidentPressure,numUnknowns)    
         
         if safeMatrices:
-            np.save('./out/G_a.npy', G_a)
-            np.save('./out/H_a.npy', H_a)
-            np.save('./out/C0.npy', C0)
-            save_npz('./out/G_h.npz', G_h)
-            save_npz('./out/G_v.npz', G_v)
-            save_npz('./out/H_h.npz', H_h)
-            save_npz('./out/H_v.npz', H_v)
-            save_npz('./out/DT1.npz', DT1)
-            save_npz('./out/DT2.npz', DT2)
-            save_npz('./out/vb_n.npz', vb_n)
-            save_npz('./out/vb_t1.npz', vb_t1)
-            save_npz('./out/vb_t2.npz', vb_t2)
+            np.save('./'+exportName+'/G_a.npy', G_a)
+            np.save('./'+exportName+'/H_a.npy', H_a)
+            np.save('./'+exportName+'/C0.npy', C0)
+            save_npz('./'+exportName+'/G_h.npz', G_h)
+            save_npz('./'+exportName+'/G_v.npz', G_v)
+            save_npz('./'+exportName+'/H_h.npz', H_h)
+            save_npz('./'+exportName+'/H_v.npz', H_v)
+            save_npz('./'+exportName+'/DT1.npz', DT1)
+            save_npz('./'+exportName+'/DT2.npz', DT2)
+            save_npz('./'+exportName+'/vb_n.npz', vb_n)
+            save_npz('./'+exportName+'/vb_t1.npz', vb_t1)
+            save_npz('./'+exportName+'/vb_t2.npz', vb_t2)
             if addIncidentPressure: 
-                save_npz('./out/p_inc.npz', p_inc)          
+                save_npz('./'+exportName+'/p_inc.npz', p_inc)          
             if numUnknowns in [10,4]: 
-                save_npz('./out/S.npz', S)
-                save_npz('./out/rhs.npz', rhs)
+                save_npz('./'+exportName+'/S.npz', S)
+                save_npz('./'+exportName+'/rhs.npz', rhs)
             else:
-                np.save('./out/S.npy', S)
-                np.save('./out/rhs.npy', rhs)
+                np.save('./'+exportName+'/S.npy', S)
+                np.save('./'+exportName+'/rhs.npy', rhs)
             
-            print("Saving matrices to ./out successfull!")
+            print("Saving matrices to ./"+exportName+" successfull!")
                 
         del C0,G_a,G_h,G_v,H_a,H_h,H_v,DT1,DT2
         
@@ -169,19 +173,19 @@ def BEM3D():
         del p_a,dp_a,p_h,dp_h,v_vx,dv_vx,v_vy,dv_vy,v_vz,dv_vz 
         
         print("Calculation of acoustic/thermal pressure and viscous velocity at physical nodes for "+ str(conf["freqList"][f])+" Hz successful!")
-
+    
     del vb_n,vb_t1,vb_t2 # delete remaining BC variables outside of frequency loop
     
     if safeResults:
-        np.save('./out/p_a_array.npy', p_a_array)
-        np.save('./out/p_h_array.npy', p_h_array)
-        np.save('./out/v_vx_array.npy', v_vx_array)
-        np.save('./out/v_vy_array.npy', v_vy_array)
-        np.save('./out/v_vz_array.npy', v_vz_array)
+        np.save('./'+exportName+'/p_a_array.npy', p_a_array)
+        np.save('./'+exportName+'/p_h_array.npy', p_h_array)
+        np.save('./'+exportName+'/v_vx_array.npy', v_vx_array)
+        np.save('./'+exportName+'/v_vy_array.npy', v_vy_array)
+        np.save('./'+exportName+'/v_vz_array.npy', v_vz_array)
         
-        print("Saving boundary results to ./out successfull!")
+        print("Saving boundary results to ./"+exportName+" successfull!")
     
-##### PROCESSING: FIELD POINT EVALUATION ###################################### 
+    ##### PROCESSING: FIELD POINT EVALUATION ###################################### 
     
     if evaluateFieldPoints: 
         
@@ -205,11 +209,11 @@ def BEM3D():
         numFP, FPcoord = fpMesh["numNodes"], np.hstack((fpMesh["nodes"][:,0:1],fpMesh["nodes"][:,2:3],fpMesh["nodes"][:,1:2]))*2.5 
         
         # initialize solution array
-        # p_a_fp_array = np.memmap('./out/p_a_fp_array.mymemmap', dtype=complex, mode='w+', shape=(numFP,len(conf["freqList"])))
-        # p_h_fp_array = np.memmap('./out/p_h_fp_array.mymemmap', dtype=complex, mode='w+', shape=(numFP,len(conf["freqList"])))
-        # v_vx_fp_array = np.memmap('./out/v_vx_fp_array.mymemmap', dtype=complex, mode='w+', shape=(numFP,len(conf["freqList"])))
-        # v_vy_fp_array = np.memmap('./out/v_vy_fp_array.mymemmap', dtype=complex, mode='w+', shape=(numFP,len(conf["freqList"])))
-        # v_vz_fp_array = np.memmap('./out/v_vz_fp_array.mymemmap', dtype=complex, mode='w+', shape=(numFP,len(conf["freqList"])))
+        # p_a_fp_array = np.memmap('./'+exportName+'/p_a_fp_array.mymemmap', dtype=complex, mode='w+', shape=(numFP,len(conf["freqList"])))
+        # p_h_fp_array = np.memmap('./'+exportName+'/p_h_fp_array.mymemmap', dtype=complex, mode='w+', shape=(numFP,len(conf["freqList"])))
+        # v_vx_fp_array = np.memmap('./'+exportName+'/v_vx_fp_array.mymemmap', dtype=complex, mode='w+', shape=(numFP,len(conf["freqList"])))
+        # v_vy_fp_array = np.memmap('./'+exportName+'/v_vy_fp_array.mymemmap', dtype=complex, mode='w+', shape=(numFP,len(conf["freqList"])))
+        # v_vz_fp_array = np.memmap('./'+exportName+'/v_vz_fp_array.mymemmap', dtype=complex, mode='w+', shape=(numFP,len(conf["freqList"])))
         p_a_fp_array = np.zeros((numFP,len(conf["freqList"])),dtype=complex)
         p_h_fp_array = np.zeros((numFP,len(conf["freqList"])),dtype=complex)
         v_vx_fp_array = np.zeros((numFP,len(conf["freqList"])),dtype=complex)
@@ -255,15 +259,15 @@ def BEM3D():
             print("Calculation of acoustic/thermal pressure and viscous velocity at field points for "+ str(conf["freqList"][f])+" Hz successful!")
         
         if safeResults:
-            np.save('./out/p_a_fp_array.npy', p_a_fp_array)
-            np.save('./out/p_h_fp_array.npy', p_h_fp_array)
-            np.save('./out/v_vx_fp_array.npy', v_vx_fp_array)
-            np.save('./out/v_vy_fp_array.npy', v_vy_fp_array)
-            np.save('./out/v_vz_fp_array.npy', v_vz_fp_array)
+            np.save('./'+exportName+'/p_a_fp_array.npy', p_a_fp_array)
+            np.save('./'+exportName+'/p_h_fp_array.npy', p_h_fp_array)
+            np.save('./'+exportName+'/v_vx_fp_array.npy', v_vx_fp_array)
+            np.save('./'+exportName+'/v_vy_fp_array.npy', v_vy_fp_array)
+            np.save('./'+exportName+'/v_vz_fp_array.npy', v_vz_fp_array)
             
-            print("Saving field points results to ./out successfull!")
-
-##### PROCESSING: ANALYTIC VALIDATION #########################################
+            print("Saving field points results to ./"+exportName+" successfull!")
+    
+    ##### PROCESSING: ANALYTIC VALIDATION #########################################
     
     if evaluateAnalytic: 
         
@@ -274,9 +278,9 @@ def BEM3D():
         __,theta,__,numAnPts = mappingCartesianToSpherical(discMesh['nodes'])
         
         # initialize solution array
-        # p_a_analytic_array = np.memmap('./out/p_a_analytic_array.mymemmap', dtype=complex, mode='w+', shape=(numAnPts,len(conf["freqList"])))
-        # v_vn_analytic_array = np.memmap('./out/v_vn_analytic_array.mymemmap', dtype=complex, mode='w+', shape=(numAnPts,len(conf["freqList"])))
-        # v_vt_analytic_array = np.memmap('./out/v_vt_analytic_array.mymemmap', dtype=complex, mode='w+', shape=(numAnPts,len(conf["freqList"])))
+        # p_a_analytic_array = np.memmap('./'+exportName+'/p_a_analytic_array.mymemmap', dtype=complex, mode='w+', shape=(numAnPts,len(conf["freqList"])))
+        # v_vn_analytic_array = np.memmap('./'+exportName+'/v_vn_analytic_array.mymemmap', dtype=complex, mode='w+', shape=(numAnPts,len(conf["freqList"])))
+        # v_vt_analytic_array = np.memmap('./'+exportName+'/v_vt_analytic_array.mymemmap', dtype=complex, mode='w+', shape=(numAnPts,len(conf["freqList"])))
         p_a_analytic_array = np.zeros((numAnPts,len(conf["freqList"])),dtype=complex)
         v_vn_analytic_array = np.zeros((numAnPts,len(conf["freqList"])),dtype=complex)
         v_vt_analytic_array = np.zeros((numAnPts,len(conf["freqList"])),dtype=complex)
@@ -291,6 +295,7 @@ def BEM3D():
             
             # calculate analytic solution
             p_a_analytic,v_vn_analytic,v_vt_analytic = viscousOscillatingSphere(conf,discMesh,theta)
+            v_vn_analytic *= -1
             
             # save frequency specific fieldpoint results                   
             p_a_analytic_array[:,f:f+1] = p_a_analytic
@@ -301,14 +306,14 @@ def BEM3D():
             print("Calculation of analytic solution for "+ str(conf["freqList"][f])+" Hz successful!")
         
         if safeResults:
-            np.save('./out/p_a_analytic_array.npy', p_a_analytic_array)
-            np.save('./out/v_vn_analytic_array.npy', v_vn_analytic_array)
-            np.save('./out/v_vt_analytic_array.npy', v_vt_analytic_array)
+            np.save('./'+exportName+'/p_a_analytic_array.npy', p_a_analytic_array)
+            np.save('./'+exportName+'/v_vn_analytic_array.npy', v_vn_analytic_array)
+            np.save('./'+exportName+'/v_vt_analytic_array.npy', v_vt_analytic_array)
             
-            print("Saving analytical results to ./out successfull!")
+            print("Saving analytical results to ."+exportName+" successfull!")
        
-##### ERROR EVALUATION ########################################################
-   
+    ##### ERROR EVALUATION ########################################################
+       
     if evaluateError: # for all frequencies at once
         
         from errorMeasures import discreteErrorNorm
@@ -329,9 +334,18 @@ def BEM3D():
         if plotError: 
             errorFreqPlot(conf["freqList"],eps_p_a,epsRel_p_a)   
             errorFreqPlot(conf["freqList"],eps_v_vn,epsRel_v_vn) 
-            errorFreqPlot(conf["freqList"],eps_v_vt,epsRel_v_vt)        
+            errorFreqPlot(conf["freqList"],eps_v_vt,epsRel_v_vt)
     
-##### POSTPROCESSING: PLOTTING ################################################
+        if safeResults:
+            np.save('./'+exportName+'/epsRel_p_a.npy', epsRel_p_a)
+            np.save('./'+exportName+'/epsRel_v_vn.npy', epsRel_v_vn)
+            np.save('./'+exportName+'/epsRel_v_vt.npy', epsRel_v_vt)
+            np.save('./'+exportName+'/v_vn_array.npy', v_vn_array)
+            np.save('./'+exportName+'/v_vt_array.npy', v_vt_array)
+            
+            print("Saving analytical results to ."+exportName+" successfull!")      
+    
+    ##### POSTPROCESSING: PLOTTING ################################################
     
     if plotMesh:
         
@@ -345,7 +359,7 @@ def BEM3D():
         from plotting import coord2DPlot,coord3DPlot,contMeshPlot
         from plotting import multiFreq1DAbsPlot,multiFreq1DPlot,quiver2DPlot,quiver3DPlot
         from plotting import singleValueFreqPlot,line2DPlotFP,triSurf3DPlotFP
-
+    
         if not evaluateAnalytic:  
             from localCoordinates import mappingCartesianToSpherical
             __,theta,__,__ = mappingCartesianToSpherical(discMesh['nodes'])
@@ -358,21 +372,26 @@ def BEM3D():
         # surface points
         # coordinate visualization
         #coord2DPlot(discMesh['nodes'].T,constPlane=1)
-        coord3DPlot(discMesh['nodes'])
+        #coord3DPlot(discMesh['nodes'])
         # absolute values
-        multiFreq1DAbsPlot(conf['freqList'],0,np.rad2deg(theta),"theta","[deg]",p_a_array,p_a_analytic_array,0,"acoustic pressure","[Pa]")
-        multiFreq1DAbsPlot(conf['freqList'],0,np.rad2deg(theta),"theta","[deg]",p_h_array,0,0,"thermal pressure","[Pa]")
+        #multiFreq1DAbsPlot(conf['freqList'],0,np.rad2deg(theta),"theta","[deg]",p_a_array,p_a_analytic_array,0,"acoustic pressure","[Pa]")
+        #multiFreq1DAbsPlot(conf['freqList'],0,np.rad2deg(theta),"theta","[deg]",p_h_array,0,0,"thermal pressure","[Pa]")
         multiFreq1DAbsPlot(conf['freqList'],0,np.rad2deg(theta),"theta","[deg]",v_vn_array,v_vn_analytic_array,0,"normal viscous velocity","[m/s]")
-        multiFreq1DAbsPlot(conf['freqList'],0,np.rad2deg(theta),"theta","[deg]",v_vt_array,v_vt_analytic_array,0,"tangential viscous velocity","[m/s]")
+        #multiFreq1DAbsPlot(conf['freqList'],0,np.rad2deg(theta),"theta","[deg]",v_vt_array,v_vt_analytic_array,0,"tangential viscous velocity","[m/s]")
+        
+        #multiFreq1DPlot(conf['freqList'],0,np.rad2deg(theta),"theta","[deg]",p_a_array,p_a_analytic_array,0,"Acoustic pressure","[Pa]")
+        #multiFreq1DPlot(conf['freqList'],0,np.rad2deg(theta),"theta","[deg]",p_h_array,0,0,"thermal pressure","[Pa]")
+        #multiFreq1DPlot(conf['freqList'],0,np.rad2deg(theta),"theta","[deg]",v_vn_array,v_vn_analytic_array,0,"Normal viscous velocity","[m/s]")
+        #multiFreq1DPlot(conf['freqList'],0,np.rad2deg(theta),"theta","[deg]",v_vt_array,v_vt_analytic_array,0,"Tangential viscous velocity","[m/s]")
         # real, imaginary and absolute values
         #multiFreq1DPlot(conf['freqList'][f],0,np.rad2deg(theta),"theta","[deg]",p_a_array[:,f],p_a_analytic_array[:,f],0,"Acoustic pressure","[Pa]")
         #multiFreq1DPlot(conf['freqList'][f],0,np.rad2deg(theta),"theta","[deg]",p_h_array[:,f],0,0,"Thermal pressure","[Pa]")
         #multiFreq1DPlot(conf['freqList'][f],0,np.rad2deg(theta),"theta","[deg]",v_vn_array[:,f],v_vn_analytic_array[:,f],0,"Normal viscous velocity","[m/s]")
         #multiFreq1DPlot(conf['freqList'][f],0,np.rad2deg(theta),"theta","[deg]",v_vt_array[:,f],v_vt_analytic_array[:,f],0,"Tangential viscous velocity","[m/s]")
-        quiver2DPlot(conf['freqList'][f],discMesh['nodes'],v_vx_array[:,f].real,v_vy_array[:,f].real,v_vz_array[:,f].real,"Real v_v","[m/s]",-45)
-        quiver3DPlot(conf['freqList'][f],discMesh['nodes'],v_vx_array[:,f].real,v_vy_array[:,f].real,v_vz_array[:,f].real,"Real v_v","[m/s]",-45)
+        #quiver2DPlot(conf['freqList'][f],discMesh['nodes'],v_vx_array[:,f].real,v_vy_array[:,f].real,v_vz_array[:,f].real,"Real v_v","[m/s]",-45)
+        #quiver3DPlot(conf['freqList'][f],discMesh['nodes'],v_vx_array[:,f].real,v_vy_array[:,f].real,v_vz_array[:,f].real,"Real v_v","[m/s]",-45)
         #singleValueFreqPlot(conf["freqList"][:,None],np.mean(np.abs(p_a_array), axis=0)[:,None],np.mean(np.abs(p_a_analytic_array), axis=0)[:,None])
- 
+     
         # field points
         if evaluateFieldPoints:
             # coordinate visualization
@@ -387,15 +406,15 @@ def BEM3D():
             triSurf3DPlotFP(conf['freqList'][f],FPcoord.T,p_h_fp_array[:,f],"p_h","[Pa]",conf['constCoord'],-45)   
             #quiver3DPlot(conf['freqList'][f],FPcoord,v_vx_fp_array[:,f].real,v_vy_fp_array[:,f].real,v_vz_fp_array[:,f].real,"Real v_v","[m/s]",-45)
             #quiver2DPlot(conf['freqList'][f],FPcoord,v_vx_fp_array[:,f].real,v_vy_fp_array[:,f].real,v_vz_fp_array[:,f].real,"Real v_v","[m/s]",-45)
-
+    
         #sys.exit()
-
-##### POSTPROCESSING: EXPORT ##################################################
+    
+    ##### POSTPROCESSING: EXPORT ##################################################
       
     if exportResults:
         
         from vtkExport import vtkExport_discNodesNodalCoord, vtkExport_ContNodesBoundaryValues,vtkExport_CellBoundaryValues, vtuExport_PointCloud, vtkExport_discGeometry, vtkExport_contGeometry
- 
+     
         #vtkExport_ContNodesBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in continuous nodes of testcase geometry
         #vtkExport_ContNodesBoundaryValues(fpMesh,p_fp_array,exportName) # export fieldpoint results in continuous nodes of fieldpoint geometry
         #vtkExport_CellBoundaryValues(contMesh,p_fp_array,exportName) # export fieldpoint results in center nodes of testcase geometry
@@ -405,21 +424,22 @@ def BEM3D():
         #vtuExport_PointCloud(discMesh,vs,Y,veloIdx,admIdx) # export values and coordinates of boundary conditions    
         vtkExport_discNodesNodalCoord(discMesh,conf) # export normals and tangentials in discontinuous nodes as vector quantities  
         
-        print("Export of .vtk files to ./out successfull!") 
+        print("Export of .vtk files to ./'+exportName+' successfull!") 
                 
     return #wd_dict
         
-##### SYSTEM CALL #############################################################
+# ##### SYSTEM CALL #############################################################
 
 if __name__ == "__main__": # root process to call from terminal with arguments 
-    import sys
+    import sys, re
     from plotting import multipage
-    from matplotlib.pyplot import ion, ioff
+    from matplotlib.pyplot import ion, ioff, show
     #import cProfile
     ion()
-    BEM3D()
+    #BEM3D()
+    testcase = sys.argv[1] # if testcase should be given to BEM3D() as argument
+    BEM3D(testcase)
     ioff()
-    multipage("figures.pdf")
-    #testcase = sys.argv[1] # if testcase should be given to BEM3D() as argument
-    #BEM3D(testcase)
+    testcase_prefix = re.sub('\.vtu$', '', testcase)
+    multipage(testcase_prefix+"_figures.pdf")
     #cProfile.run("BEM3D()",filename="BEMpyStats.prof") # to profile speed of code (visualize with conda snakeviz or pip tuna)

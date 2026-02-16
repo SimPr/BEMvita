@@ -30,7 +30,7 @@ def BEM3D():
     
     # main options (rest in configurationData.py)
     integrateSingular = True
-    evaluateFieldPoints, fpGeometry = True, 'ductIntTriMesh_yPlane.stl' # optionally use additional mesh file as field points
+    evaluateFieldPoints, fpGeometry = False, 'ductIntTriMesh_yPlane.stl' # optionally use additional mesh file as field points
     exportResults, saveResults, exportName = False, False, 'ductIntTriMesh_yPlane'
     evaluateAnalytic = True
     evaluateError, plotError = True, True
@@ -320,20 +320,20 @@ def BEM3D():
         
         # plotting calls
         # coordinate visualization
-        coord2DPlot(FPcoord.T,conf['constCoord'])
-        coord3DPlot(FPcoord)
-        contMeshPlot(fpMesh,"triangular",False,False,False,-45,0.2) 
+        #coord2DPlot(FPcoord.T,conf['constCoord'])
+        #coord3DPlot(FPcoord)
+        #contMeshPlot(fpMesh,"triangular",False,False,False,-45,0.2) 
         # line results    
         #line2DPlotFP(conf,FPcoord.T,f,p_fp_array,p_analytic_array,conf['constCoord'])
         #linePlotDuct(conf,evalCoords,evalIdx,FPcoord,p_array,p_analytic_array,p_fp_array)
         #linePlotDuct(conf,evalCoords,evalIdx,FPcoord,0,p_analytic_array,p_fp_array)
         linePlotDuct(conf,evalCoords,evalIdx,0,p_array,p_analytic_array,0)
         #multiFreq1DPlot(conf['freqList'],FPcoord[:,0],evalCoords,"x","[m]",p_array[evalIdx,:],p_analytic_array,p_fp_array,"acoustic pressure","[Pa]")
-        multiFreq1DPlot(conf['freqList'],FPcoord[:,0],evalCoords,"x","[m]",p_array[evalIdx,:],p_analytic_array,p_fp_array,"Acoustic pressure","[Pa]")
+        #multiFreq1DPlot(conf['freqList'],FPcoord[:,0],evalCoords,"x","[m]",p_array[evalIdx,:],p_analytic_array,p_fp_array,"Acoustic pressure","[Pa]")
         contourPlotDuct(conf,f,evalCoords,evalIdx,20,p_array,discMesh['nodes'])
         # grid results
         #gridPlotFPDuct(conf,FPcoord,f,p_fp_array)
-        triSurf3DPlotFP(conf['freqList'][f],FPcoord.T,p_fp_array[:,f],"acoustic pressure","[Pa]",conf['constCoord'],-45)
+        #triSurf3DPlotFP(conf['freqList'][f],FPcoord.T,p_fp_array[:,f],"acoustic pressure","[Pa]",conf['constCoord'],-45)
         #contour2DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         #contour3DPlotFPDuct(conf,FPcoord,f,p_fp_array)
         

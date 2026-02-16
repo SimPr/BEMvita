@@ -4,6 +4,7 @@
 @author: Simone Preuss <simone.preuss@tum.de>
 """
 
+#@profile
 def BEM3D():
     """
     Assemble the viscothermal fully condensed BEM, solve for the acoustic pressure
@@ -17,15 +18,15 @@ def BEM3D():
     addIncidentPressure = False
     avoidDenseInversion = True
     calcLosslessPressure = False
-    safeMatrices = True
-    safeResults = True
+    safeMatrices = False
+    safeResults = False
         
     integrateSingular = True    
     evaluateFieldPoints, fpGeometry = False, "sphereExtTriMesh.stl" # optionally use additional mesh file as field points
     exportResults, exportName = False, "testSphere"
     evaluateAnalytic = True
     evaluateError, plotError = True, False
-    plotMesh = True
+    plotMesh = False
     plotResults = True
   
     # main routine package / function imports
@@ -191,6 +192,11 @@ def BEM3D():
         print("Average Absolute Imaginary Error: " + str(np.average(ia)))
         print("Maximum Relative Imaginary Error: " + str(np.max(ir)))
         print("Average Relative Imaginary Error: " + str(np.average(ir)))
+        
+        from errorMeasures import discreteErrorNorm
+        eps_p_a, epsRel_p_a = discreteErrorNorm(np.hstack((rbem,ibem)),np.hstack((rfmm,ifmm)),2) # compare boundary solution to analytical solution       
+        print("Absolute and relative L2-error for the [real,imag] acoustic pressure at 100 Hz:"+ str(eps_p_a)+" Pa, "+str(epsRel_p_a/100)) 
+
 
     if fmm in [1, 2, 3]:
         from fmm.profiler import Profiler
@@ -250,7 +256,7 @@ def BEM3D():
 
     if fmm == 2:
         reportFmmError(None)
-        p_a_array = p_a_array_fmm
+        #p_a_array = p_a_array_fmm
 
     del vb_n,vb_t1,vb_t2 # delete remaining BC variables outside of frequency loop
     
@@ -357,12 +363,19 @@ def BEM3D():
         from localCoordinates import mapping3DVecFromGlobalToNodal
             
         
-        eps_p_a, epsRel_p_a = discreteErrorNorm(p_a_analytic_array,p_a_array,conf["errorNorm"]) # compare boundary solution to analytical solution
-        
-        print("Absolute and relative L"+str(conf['errorNorm'])+"-error for the acoustic pressure at "+str(conf['freqList'])+" Hz:"+ str(eps_p_a)+" Pa, "+str(epsRel_p_a)+" %") 
+        eps_p_a, epsRel_p_a = discreteErrorNorm(np.hstack((p_a_analytic_array.real,p_a_analytic_array.imag)),np.hstack((p_a_array.real,p_a_array.imag)),conf["errorNorm"]) # compare boundary solution to analytical solution       
+        print("Absolute and relative L"+str(conf['errorNorm'])+"-error for the [real,imag] acoustic pressure at "+str(conf['freqList'])+" Hz:"+ str(eps_p_a)+" Pa, "+str(epsRel_p_a)+" %") 
         
         if plotError: 
             errorFreqPlot(conf["freqList"],eps_p_a,epsRel_p_a)
+            
+        if fmm in [2, 3]: 
+            eps_p_a, epsRel_p_a = discreteErrorNorm(np.hstack((p_a_array.real,p_a_array.imag)),np.hstack((p_a_array_fmm.real,p_a_array_fmm.imag)),conf["errorNorm"]) # compare boundary solution to analytical solution       
+            print("Absolute and relative FMM L"+str(conf['errorNorm'])+"-error for the [real,imag] acoustic pressure at "+str(conf['freqList'])+" Hz:"+ str(eps_p_a)+" Pa, "+str(epsRel_p_a)+" %") 
+            
+            if plotError: 
+                errorFreqPlot(conf["freqList"],eps_p_a,epsRel_p_a)
+            
        
     
 ##### POSTPROCESSING: PLOTTING ################################################
@@ -388,9 +401,11 @@ def BEM3D():
         # surface points
         # coordinate visualization
         #coord2DPlot(discMesh['nodes'].T,constPlane=1)
-        coord3DPlot(discMesh['nodes'])
+        #coord3DPlot(discMesh['nodes'])
         # absolute values
         multiFreq1DAbsPlot(conf['freqList'],0,np.rad2deg(theta),"theta","[deg]",p_a_array,p_a_analytic_array,0,"acoustic pressure","[Pa]")
+        if fmm in [2, 3]:
+            multiFreq1DAbsPlot(conf['freqList'],np.rad2deg(theta),np.rad2deg(theta),"theta","[deg]",p_a_array,p_a_analytic_array,p_a_array_fmm,"FMM acoustic pressure","[Pa]")
         # real, imaginary and absolute values
         #multiFreq1DPlot(conf['freqList'][f],0,np.rad2deg(theta),"theta","[deg]",p_a_array[:,f],p_a_analytic_array[:,f],0,"Acoustic pressure","[Pa]")
         #singleValueFreqPlot(conf["freqList"][:,None],np.mean(np.abs(p_a_array), axis=0)[:,None],0)
@@ -434,6 +449,7 @@ if __name__ == "__main__": # root process to call from terminal with arguments
     import sys
     from plotting import multipage
     from matplotlib.pyplot import ion, ioff
+
     #import cProfile
     ion()
     BEM3D()

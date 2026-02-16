@@ -958,7 +958,7 @@ def multiFreq1DPlot(freqList,FPcoord1D,coord1D,coord_name,coord_unit,x_array,x_a
 from matplotlib.backends.backend_pdf import PdfPages
 
 def multipage(filename, figs=None, dpi=200):
-    pp = PdfPages("./out/"+filename)
+    pp = PdfPages(filename)
     if figs is None:
         figs = [pyplot.figure(n) for n in pyplot.get_fignums()]
     for fig in figs:

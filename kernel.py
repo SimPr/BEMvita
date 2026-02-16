@@ -302,8 +302,8 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
     G = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # single layer potential
     H = np.zeros((numCollocFieldPoints,discMesh['numNodes']),dtype=complex) # double layer potential
     c0 = np.zeros((1,numCollocFieldPoints),dtype=float) # integral free term (one for every cp)
-    countSing = 0 # counter to check total number of regular/singular integrations
-    countReg = 0
+    #countSing = 0 # counter to check total number of regular/singular integrations
+    #countReg = 0
 
     ## MATRIX ASSEMBLY ##
     for pte in range(numCollocFieldPoints): # collocation/field point loop
@@ -323,12 +323,12 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
             if isSingular:
                 # singular integration via polar coordinate transformation with fix GP number
                 g_el,h_el,c_el = singularIntegration(contMesh,conf,pCoord,el,DOF,GP_dict[singNumGP_1D])
-                countSing += 1
+                #countSing += 1
                 
             else:
                 # regular Gauss integration with adaptive GP number
                 g_el,h_el,c_el = regularIntegration(contMesh,conf,pCoord,el,GP_dict,shapeInt_dict)
-                countReg += 1
+                #countReg += 1
             
             # fill matrices with element arrays
             G[pte,discMesh['numNodPerEl']*el:discMesh['numNodPerEl']*(el+1)] = g_el
@@ -337,11 +337,11 @@ def matrixAssembly(conf,discMesh,contMesh,numCollocFieldPoints,pointsCoord,perfo
             
         if conf['intExt'] == -1: 
             c0[0,pte] += 1 # complementary for exterior problems
-        outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
-        print(outputMsgC0) # output message to check accuracy
+        #outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
+        #print(outputMsgC0) # output message to check accuracy
     
-    print("Performed singular integrations:", countSing)   
-    print("Performed regular integrations:", countReg)
+    #print("Performed singular integrations:", countSing)   
+    #print("Performed regular integrations:", countReg)
     
     return G,H,c0
 
@@ -640,8 +640,8 @@ def assembleViscothermalMatrices(conf,discMesh,contMesh,numCollocFieldPoints,poi
             
         if conf['intExt'] == -1: 
             c0[pte] += 1 # complementary for exterior problems
-        outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[pte],8))
-        print(outputMsgC0) # output message to check accuracy
+        #outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[pte],8))
+        #print(outputMsgC0) # output message to check accuracy
             
     return G_a,G_h.tocsc(),G_v.tocsc(),H_a,H_h.tocsc(),H_v.tocsc(),c0
 
@@ -700,7 +700,7 @@ def assembleViscothermalSystem(conf,discMesh,G_a,G_h,G_v,H_a,H_h,H_v,c0,DT1,DT2,
     
     # add the integral free term to the double layer potentials (this should be done beforehand)
     for i in range(nN): # add the integral free term for H_a by looping through diagonal entries to avoid creating a new dense diag matrix
-        H_a[i,i] += c0[i]          
+        H_a[i,i] += c0[i]   # overwrites original H_a       
     H_h += diags(c0,format="csc") # add the integral free term for H_h by creating a sparse diag matrix          
     H_v += diags(c0,format="csc") # add the integral free term for H_v by creating a sparse diag matrix   
     del c0,i
@@ -1333,7 +1333,7 @@ def assembleViscothermalMatrices_separate(conf,discMesh,contMesh,numCollocFieldP
         if conf['intExt'] == -1: 
             c0[0,pte] += 1 # complementary for exterior problems
 
-        outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
-        print(outputMsgC0) # output message to check accuracy
+        #outputMsgC0 = 'Sum over ' + str(discMesh['numElements']) + ' elements at collocation/field point (' + str(pte+1) + '/' + str(numCollocFieldPoints) + '): c0 = ' + str(np.round(c0[0,pte],8))
+        #print(outputMsgC0) # output message to check accuracy
     
     return G_a,H_a,G_h.tocsc(),H_h.tocsc(),G_v.tocsc(),H_v.tocsc(),c0
